@@ -61,9 +61,10 @@ class CQC_YO_Optimizer {
 			return $this->result( CQC_YO_DB::STATUS_SKIPPED, sprintf( 'Post type "%s" is not in scope.', $post->post_type ) );
 		}
 
-		// Polylang: only the default language is in scope (when enabled).
+		// Polylang: only the default language is in scope (when enabled). Posts in
+		// another language or with no language assigned are skipped.
 		if ( ! self::is_default_language( $post_id, $settings ) ) {
-			return $this->result( CQC_YO_DB::STATUS_SKIPPED, 'Not in the default language (Polylang).' );
+			return $this->result( CQC_YO_DB::STATUS_SKIPPED, 'Not in the default language, or has no language assigned (Polylang).' );
 		}
 
 		$meta = CQC_YO_Yoast_Reader::get_meta( $post_id );
@@ -668,11 +669,14 @@ class CQC_YO_Optimizer {
 	}
 
 	/**
-	 * Polylang: is this post in the site's default language?
+	 * Polylang: is this post explicitly in the site's default language?
 	 *
-	 * Returns true (i.e. "in scope") when the filter is off, when Polylang is not
-	 * active, or when the post has no language assigned — so only posts explicitly
-	 * in a non-default language are excluded.
+	 * Returns true (i.e. "in scope") only when the post's language is exactly the
+	 * default language. Posts in another language AND posts with NO language
+	 * assigned are both treated as out of scope — an unassigned post must be given
+	 * a language in Polylang first, otherwise it leaks across every language.
+	 *
+	 * Always returns true when the filter is off or Polylang is not active.
 	 *
 	 * @param int        $post_id  Post ID.
 	 * @param array|null $settings Settings (fetched if null).
@@ -693,7 +697,7 @@ class CQC_YO_Optimizer {
 			return true;
 		}
 		$lang = pll_get_post_language( (int) $post_id, 'slug' );
-		return ( ! $lang ) || ( $lang === $default );
+		return ( '' !== (string) $lang ) && ( $lang === $default );
 	}
 
 	/**
