@@ -7,6 +7,9 @@ Built for **christopherqueenconsulting.com**.
 ## What it does
 
 - Scans published **posts** whose Yoast SEO score is in the "ok" window (41–70 by default).
+- Also targets posts that have **no focus keyphrase** set (off-by-default-able), suggesting one so a later pass can optimise the rest.
+- **Polylang aware:** when Polylang is active, only posts in the site's **default language** are targeted (toggle in Settings).
+- **Translation refresh:** when changes are applied to the **live** English post and the *CQ Auto Featured Image + AI Translate* plugin is active, the other-language versions are automatically re-translated (fires `do_action('cq_afi_retranslate_post', $post_id)`; toggle in Settings).
 - Re-runs a faithful subset of Yoast's own checks on the server to produce a concrete list of issues (see *How it reads Yoast* below).
 - Sends the post + issue list to your chosen LLM and asks for targeted fixes.
 - Saves the result **as a draft / revision by default** — the live post is never changed until you approve. (You can switch to auto-apply in settings.)
@@ -17,6 +20,7 @@ Built for **christopherqueenconsulting.com**.
 | Feature | Where |
 |---|---|
 | **Settings** — API keys for OpenAI, OpenRouter and Anthropic, model per provider, default provider, what to fix, scope, score window, apply mode | Yoast Optimizer → Settings |
+| **Preview (dry run)** — pick one post and see exactly what would change; **nothing is written** | Yoast Optimizer → Bulk Update |
 | **Bulk update** — find all "ok" posts and process them with a live progress bar | Yoast Optimizer → Bulk Update |
 | **On-save processing** — assesses a post a minute after you save it (after Yoast has written its score) | automatic |
 | **Cron catch-up** — a scheduled sweep (hourly / twice-daily / daily) picks up posts that changed or were missed | automatic |
@@ -29,7 +33,7 @@ Built for **christopherqueenconsulting.com**.
 2. In **Plugins**, activate **CQC Yoast SEO Optimizer**. (Activation creates the tracking table and schedules the cron sweep.)
 3. Go to **Yoast Optimizer → Settings**, paste at least one API key (OpenAI is the default provider), set the model, and click **Test**.
 4. Choose what to fix and your **apply mode** (Draft is recommended).
-5. Run **Yoast Optimizer → Bulk Update** for a first pass, or just let on-save + cron handle posts going forward.
+5. **Recommended first run:** on **Yoast Optimizer → Bulk Update**, use **Preview a single post** to dry-run one post and confirm the output looks right. Then run **Bulk Update** for a first pass. Once you trust it, switch **Apply mode** to **Auto** in Settings. (Or just let on-save + cron handle posts going forward.)
 
 Requires PHP 7.4+ and WordPress 5.8+. Yoast SEO should be active.
 

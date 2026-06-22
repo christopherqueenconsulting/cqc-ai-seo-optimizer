@@ -125,4 +125,32 @@
 		$( '#cqc-yo-start' ).prop( 'disabled', false ).show();
 	} );
 
+	/* ---------------- Bulk: preview a single post (dry run) ---------------- */
+	$( '#cqc-yo-preview-btn' ).on( 'click', function ( e ) {
+		e.preventDefault();
+		var pid = $( '#cqc-yo-preview-id' ).val() || $( '#cqc-yo-preview-select' ).val();
+		var $result = $( '#cqc-yo-preview-result' );
+		var $spinner = $( '#cqc-yo-preview-spinner' );
+		if ( ! pid ) {
+			$result.html( '<div class="notice notice-warning inline"><p>Choose a post or enter a post ID first.</p></div>' );
+			return;
+		}
+		var $btn = $( this );
+		$btn.prop( 'disabled', true );
+		$spinner.addClass( 'is-active' );
+		$result.html( '<p class="description">Running preview — calling the LLM, this can take a few seconds…</p>' );
+		post( 'cqc_yo_preview_one', { post_id: pid } )
+			.done( function ( r ) {
+				$result.html( ( r.data && r.data.html ) ? r.data.html : '<p>' + ( r.data.message || 'Done.' ) + '</p>' );
+			} )
+			.fail( function ( r ) {
+				var msg = r && r.responseJSON && r.responseJSON.data ? r.responseJSON.data.message : 'Preview failed.';
+				$result.html( '<div class="notice notice-error inline"><p>' + msg + '</p></div>' );
+			} )
+			.always( function () {
+				$btn.prop( 'disabled', false );
+				$spinner.removeClass( 'is-active' );
+			} );
+	} );
+
 } )( jQuery );

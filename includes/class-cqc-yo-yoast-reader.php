@@ -98,6 +98,15 @@ class CQC_YO_Yoast_Reader {
 		$min   = (int) $settings['min_score'];
 		$max   = (int) $settings['max_score'];
 
+		// A post with no focus keyphrase usually scores 0 (Yoast cannot analyse
+		// without one) and would never fall in the "ok" window. When keyphrase
+		// suggestion is enabled, treat it as a candidate so the LLM can propose
+		// one — a later pass then optimises the rest against that keyphrase.
+		if ( ! empty( $settings['fix_focus_kw'] ) && ! empty( $settings['include_no_keyphrase'] )
+			&& '' === trim( (string) $meta['focus_keyphrase'] ) ) {
+			return true;
+		}
+
 		if ( $score >= $min && $score <= $max ) {
 			return true;
 		}

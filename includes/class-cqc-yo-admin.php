@@ -31,6 +31,7 @@ class CQC_YO_Admin {
 		// AJAX.
 		add_action( 'wp_ajax_cqc_yo_test_connection', array( $this, 'ajax_test_connection' ) );
 		add_action( 'wp_ajax_cqc_yo_collect_candidates', array( $this, 'ajax_collect_candidates' ) );
+		add_action( 'wp_ajax_cqc_yo_preview_one', array( $this, 'ajax_preview_one' ) );
 		add_action( 'wp_ajax_cqc_yo_process_one', array( $this, 'ajax_process_one' ) );
 		add_action( 'wp_ajax_cqc_yo_apply_pending', array( $this, 'ajax_apply_pending' ) );
 		add_action( 'wp_ajax_cqc_yo_discard_pending', array( $this, 'ajax_discard_pending' ) );
@@ -303,6 +304,30 @@ class CQC_YO_Admin {
 				<div class="notice notice-error inline"><p>The default provider has no API key set. Add one under <a href="<?php echo esc_url( admin_url( 'admin.php?page=' . self::MENU_SLUG . '-settings' ) ); ?>">Settings</a> first.</p></div>
 			<?php endif; ?>
 
+			<?php
+			// A handful of candidates to preview, newest first. only_unhandled=false
+			// so already-handled posts can still be previewed for testing.
+			$preview_candidates = $this->optimizer->find_candidates( $settings, 50, false );
+			?>
+			<div class="cqc-yo-preview-box card" style="max-width:none;padding:12px 16px;margin-bottom:16px;">
+				<h2 style="margin-top:0;">Preview a single post</h2>
+				<p class="description">Dry run one post — see exactly what would change. <strong>Nothing is written</strong> to the post or database. Use this to test before running bulk or enabling Auto mode.</p>
+				<p class="description">The list below holds the same <strong>candidates</strong> bulk would process: posts scoring <?php echo (int) $settings['min_score']; ?>–<?php echo (int) $settings['max_score']; ?> ("ok")<?php echo ( ! empty( $settings['fix_focus_kw'] ) && ! empty( $settings['include_no_keyphrase'] ) ) ? ', plus posts with no focus keyphrase' : ''; ?><?php echo ( ! empty( $settings['polylang_default_only'] ) && function_exists( 'pll_default_language' ) ) ? ' — default language (' . esc_html( (string) pll_default_language( 'slug' ) ) . ') only' : ''; ?>. To preview any other post, type its ID.</p>
+				<p>
+					<select id="cqc-yo-preview-select" style="min-width:320px;max-width:100%;">
+						<option value="">— choose a candidate post —</option>
+						<?php foreach ( $preview_candidates as $cid ) : ?>
+							<option value="<?php echo esc_attr( $cid ); ?>"><?php echo esc_html( ( get_the_title( $cid ) ? get_the_title( $cid ) : '(no title)' ) . ' (#' . $cid . ')' ); ?></option>
+						<?php endforeach; ?>
+					</select>
+					<span style="margin:0 6px;">or post ID</span>
+					<input type="number" id="cqc-yo-preview-id" min="1" style="width:110px;" placeholder="e.g. 123">
+					<button class="button button-secondary" id="cqc-yo-preview-btn" <?php disabled( ! $ready ); ?>>Preview</button>
+					<span class="spinner" id="cqc-yo-preview-spinner" style="float:none;"></span>
+				</p>
+				<div id="cqc-yo-preview-result"></div>
+			</div>
+
 			<p>
 				<label><input type="checkbox" id="cqc-yo-force"> Re-process posts even if already handled</label>
 			</p>
@@ -427,6 +452,31 @@ class CQC_YO_Admin {
 						</td>
 					</tr>
 					<tr>
+						<th scope="row">Missing keyphrases</th>
+						<td>
+							<label><input type="checkbox" name="include_no_keyphrase" value="1" <?php checked( $s['include_no_keyphrase'] ); ?>> Also target posts with <strong>no focus keyphrase</strong> set</label>
+							<p class="description">Such posts usually score 0 and fall outside the "ok" window. With this on, the LLM suggests a keyphrase so a later pass can optimise the rest. Requires "Focus keyphrase" under <em>What to fix</em>.</p>
+						</td>
+					</tr>
+					<?php if ( function_exists( 'pll_default_language' ) ) : ?>
+					<tr>
+						<th scope="row">Language (Polylang)</th>
+						<td>
+							<label><input type="checkbox" name="polylang_default_only" value="1" <?php checked( $s['polylang_default_only'] ); ?>> Only target posts in the <strong>default language</strong> (<code><?php echo esc_html( (string) pll_default_language( 'slug' ) ); ?></code>)</label>
+							<p class="description">Polylang is active. With this on, posts in other languages are skipped by the preview list, bulk update, cron sweep, and on-save processing.</p>
+						</td>
+					</tr>
+					<?php endif; ?>
+					<?php if ( class_exists( 'CQ_Auto_Featured_Image_AI_Translate' ) ) : ?>
+					<tr>
+						<th scope="row">Re-translate on apply</th>
+						<td>
+							<label><input type="checkbox" name="retranslate_on_apply" value="1" <?php checked( $s['retranslate_on_apply'] ); ?>> When a change is written to the <strong>live</strong> post, refresh the other-language versions</label>
+							<p class="description">Detected <strong>CQ Auto Featured Image + AI Translate</strong>. After the optimizer applies changes live (Auto mode, or the Dashboard "Apply to live" button), it asks that plugin to re-translate the existing translations of this post. Runs in the background; no effect in Draft mode (nothing is live yet).</p>
+						</td>
+					</tr>
+					<?php endif; ?>
+					<tr>
 						<th scope="row">Apply mode</th>
 						<td>
 							<label><input type="radio" name="apply_mode" value="draft" <?php checked( $s['apply_mode'], 'draft' ); ?>> Draft / revision — never touch the live post; changes wait for review</label><br>
@@ -522,6 +572,99 @@ class CQC_YO_Admin {
 				'message' => $res['message'],
 			)
 		);
+	}
+
+	public function ajax_preview_one() {
+		$this->verify_ajax();
+		$post_id = isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : 0;
+		if ( ! $post_id ) {
+			wp_send_json_error( array( 'message' => 'Choose a post (or enter a post ID) to preview.' ) );
+		}
+		$res = $this->optimizer->preview_post( $post_id );
+		if ( empty( $res['ok'] ) ) {
+			wp_send_json_error( $res );
+		}
+		$res['title'] = get_the_title( $post_id ) ? get_the_title( $post_id ) : '#' . $post_id;
+		$res['edit']  = get_edit_post_link( $post_id, '' );
+		$res['html']  = $this->render_preview_html( $post_id, $res );
+		wp_send_json_success( $res );
+	}
+
+	/**
+	 * Build the before/after HTML shown for a dry-run preview. Mirrors the
+	 * dashboard review block but renders from the preview payload (nothing is
+	 * stored) and never shows Apply/Discard buttons.
+	 *
+	 * @param int   $pid Post ID.
+	 * @param array $res Preview result from CQC_YO_Optimizer::preview_post().
+	 * @return string
+	 */
+	private function render_preview_html( $pid, array $res ) {
+		$meta    = isset( $res['meta'] ) ? $res['meta'] : CQC_YO_Yoast_Reader::get_meta( $pid );
+		$changes = isset( $res['changes'] ) ? $res['changes'] : array();
+		$issues  = isset( $res['issues'] ) ? $res['issues'] : array();
+
+		ob_start();
+		echo '<div class="cqc-yo-changes">';
+
+		echo '<p class="description">Rank: <strong>' . esc_html( $res['rank'] ?? '' ) . '</strong> (SEO score ' . (int) ( $res['score'] ?? 0 ) . ').';
+		if ( isset( $res['in_scope'] ) && ! $res['in_scope'] ) {
+			echo ' <em>Note: this post type is outside your configured scope, so bulk/cron will not pick it up.</em>';
+		}
+		if ( isset( $res['default_lang'] ) && ! $res['default_lang'] ) {
+			echo ' <em>Note: this post is not in the default language (Polylang), so bulk/cron will skip it.</em>';
+		}
+		echo '</p>';
+
+		if ( ! empty( $issues ) ) {
+			echo '<div class="cqc-yo-diff"><strong>Detected issues</strong><ul style="margin:6px 0 0 18px;list-style:disc;">';
+			foreach ( $issues as $i ) {
+				echo '<li>' . esc_html( $i['message'] ) . '</li>';
+			}
+			echo '</ul></div>';
+		}
+
+		if ( empty( $changes ) ) {
+			echo '<p>No proposed changes.</p></div>';
+			return ob_get_clean();
+		}
+
+		$rows = array(
+			'seo_title'        => array( 'SEO title', $meta['seo_title'] ),
+			'meta_description' => array( 'Meta description', $meta['meta_description'] ),
+			'focus_keyphrase'  => array( 'Focus keyphrase', $meta['focus_keyphrase'] ),
+		);
+		foreach ( $rows as $key => $info ) {
+			if ( ! isset( $changes[ $key ] ) ) {
+				continue;
+			}
+			echo '<div class="cqc-yo-diff"><strong>' . esc_html( $info[0] ) . '</strong>';
+			echo '<div class="cqc-yo-before"><em>Before:</em> ' . esc_html( '' !== $info[1] ? $info[1] : '(empty)' ) . '</div>';
+			echo '<div class="cqc-yo-after"><em>After:</em> ' . esc_html( $changes[ $key ] ) . '</div></div>';
+		}
+
+		if ( isset( $changes['image_alts'] ) && is_array( $changes['image_alts'] ) ) {
+			echo '<div class="cqc-yo-diff"><strong>Image alt text</strong>';
+			foreach ( $changes['image_alts'] as $src => $alt ) {
+				echo '<div class="cqc-yo-after"><code>' . esc_html( basename( (string) $src ) ) . '</code> → ' . esc_html( $alt ) . '</div>';
+			}
+			echo '</div>';
+		}
+
+		if ( isset( $changes['body_html'] ) ) {
+			$excerpt = wp_strip_all_tags( $changes['body_html'] );
+			$excerpt = function_exists( 'mb_substr' ) ? mb_substr( $excerpt, 0, 400 ) : substr( $excerpt, 0, 400 );
+			echo '<div class="cqc-yo-diff"><strong>Body content</strong> <span class="description">(would be saved as a revision in draft mode)</span>';
+			echo '<div class="cqc-yo-after"><em>Preview:</em> ' . esc_html( $excerpt ) . '…</div></div>';
+		}
+
+		if ( ! empty( $changes['notes'] ) ) {
+			echo '<p class="description">Model notes: ' . esc_html( $changes['notes'] ) . '</p>';
+		}
+
+		echo '<p class="description"><strong>This was a preview — nothing was written to the post or database.</strong></p>';
+		echo '</div>';
+		return ob_get_clean();
 	}
 
 	public function ajax_apply_pending() {

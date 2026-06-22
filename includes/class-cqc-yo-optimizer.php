@@ -61,6 +61,11 @@ class CQC_YO_Optimizer {
 			return $this->result( CQC_YO_DB::STATUS_SKIPPED, sprintf( 'Post type "%s" is not in scope.', $post->post_type ) );
 		}
 
+		// Polylang: only the default language is in scope (when enabled).
+		if ( ! self::is_default_language( $post_id, $settings ) ) {
+			return $this->result( CQC_YO_DB::STATUS_SKIPPED, 'Not in the default language (Polylang).' );
+		}
+
 		$meta = CQC_YO_Yoast_Reader::get_meta( $post_id );
 		$hash = $this->content_hash( $post, $meta );
 
@@ -185,6 +190,79 @@ class CQC_YO_Optimizer {
 		);
 
 		return $this->result( CQC_YO_DB::STATUS_OPTIMIZED, $apply['message'], $issues, $changes );
+	}
+
+	/**
+	 * Dry run: assess one post and ask the LLM for improvements, but DO NOT
+	 * persist anything — no tracking row, no pending meta, no revision, no live
+	 * write. Used by the "Preview a single post" tool so you can see exactly what
+	 * would change before running bulk / enabling auto mode.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array{ok: bool, message: string, issues?: array, changes?: array, meta?: array}
+	 */
+	public function preview_post( $post_id ) {
+		$settings = CQC_YO_Settings::get();
+		$post     = get_post( $post_id );
+
+		if ( ! $post || 'trash' === $post->post_status ) {
+			return array(
+				'ok'      => false,
+				'message' => 'Post not found or trashed.',
+			);
+		}
+
+		$in_scope = in_array( $post->post_type, (array) $settings['post_types'], true );
+		$meta     = CQC_YO_Yoast_Reader::get_meta( $post_id );
+		$rank     = CQC_YO_Yoast_Reader::rank( $meta['seo_score'] );
+
+		$client = new CQC_YO_LLM_Client();
+		if ( ! $client->is_ready() ) {
+			return array(
+				'ok'      => false,
+				'message' => 'No LLM provider configured. Add an API key in Settings first.',
+			);
+		}
+
+		$assessment = CQC_YO_Yoast_Reader::assess( $post, $settings );
+		$issues     = $assessment['issues'];
+
+		$base = array(
+			'ok'       => true,
+			'preview'  => true,
+			'post_id'  => (int) $post_id,
+			'rank'     => $rank,
+			'score'    => (int) $meta['seo_score'],
+			'in_scope' => $in_scope,
+			'default_lang' => self::is_default_language( $post_id, $settings ),
+			'issues'   => $issues,
+			'meta'     => $meta,
+			'changes'  => array(),
+		);
+
+		if ( empty( $issues ) ) {
+			$base['message'] = sprintf( 'Checked (rank: %s, score: %d) — no actionable issues detected, so there is nothing to preview.', $rank, (int) $meta['seo_score'] );
+			return $base;
+		}
+
+		$system = $this->build_system_prompt( $settings );
+		$user   = $this->build_user_prompt( $post, $meta, $assessment, $settings );
+
+		$llm = $client->complete_json( $system, $user );
+		if ( is_wp_error( $llm ) ) {
+			return array(
+				'ok'      => false,
+				'message' => 'LLM error: ' . $llm->get_error_message(),
+			);
+		}
+
+		$changes         = $this->normalise_changes( $llm, $post, $meta, $assessment, $settings );
+		$base['changes'] = $changes;
+		$base['message'] = empty( $changes )
+			? 'The model returned no usable changes for this post.'
+			: sprintf( 'Preview only — nothing was written. %d issue(s) detected; proposed changes shown below.', count( $issues ) );
+
+		return $base;
 	}
 
 	/* ------------------------------------------------------------------ *
@@ -489,6 +567,21 @@ class CQC_YO_Optimizer {
 		// Clear any stale pending marker.
 		delete_post_meta( $post->ID, self::PENDING_META );
 
+		// The live English post just changed — ask the translation plugin (if
+		// active) to refresh the other-language versions. Loosely coupled: this
+		// is a no-op unless something listens on 'cq_afi_retranslate_post'.
+		$settings = CQC_YO_Settings::get();
+		if ( ! empty( $settings['retranslate_on_apply'] ) && self::is_default_language( $post->ID, $settings ) ) {
+			/**
+			 * Fires after the optimizer writes changes to a live source-language post.
+			 *
+			 * @param int   $post_id Source post ID.
+			 * @param array $changes The change set that was applied.
+			 */
+			do_action( 'cqc_yo_post_updated_live', $post->ID, $changes );
+			do_action( 'cq_afi_retranslate_post', $post->ID );
+		}
+
 		return array(
 			'message'     => 'Changes applied live to the post and Yoast fields.',
 			'revision_id' => 0,
@@ -575,6 +668,35 @@ class CQC_YO_Optimizer {
 	}
 
 	/**
+	 * Polylang: is this post in the site's default language?
+	 *
+	 * Returns true (i.e. "in scope") when the filter is off, when Polylang is not
+	 * active, or when the post has no language assigned — so only posts explicitly
+	 * in a non-default language are excluded.
+	 *
+	 * @param int        $post_id  Post ID.
+	 * @param array|null $settings Settings (fetched if null).
+	 * @return bool
+	 */
+	public static function is_default_language( $post_id, $settings = null ) {
+		if ( null === $settings ) {
+			$settings = CQC_YO_Settings::get();
+		}
+		if ( empty( $settings['polylang_default_only'] ) ) {
+			return true;
+		}
+		if ( ! function_exists( 'pll_get_post_language' ) || ! function_exists( 'pll_default_language' ) ) {
+			return true; // Polylang not active.
+		}
+		$default = pll_default_language( 'slug' );
+		if ( ! $default ) {
+			return true;
+		}
+		$lang = pll_get_post_language( (int) $post_id, 'slug' );
+		return ( ! $lang ) || ( $lang === $default );
+	}
+
+	/**
 	 * Find candidate post IDs ("ok" rated, in-scope) for bulk/cron runs.
 	 *
 	 * @param array $settings Settings.
@@ -607,6 +729,38 @@ class CQC_YO_Optimizer {
 		// phpcs:ignore WordPress.DB.PreparedSQL
 		$ids = $wpdb->get_col( $wpdb->prepare( $sql, $params ) );
 		$ids = array_map( 'intval', (array) $ids );
+
+		// Also include in-scope posts that have NO focus keyphrase set. These
+		// usually score 0 and so are missed by the "ok" window query above, but
+		// they are exactly the posts that need a keyphrase suggested first.
+		if ( ! empty( $settings['fix_focus_kw'] ) && ! empty( $settings['include_no_keyphrase'] ) ) {
+			$sql_kw = "
+				SELECT p.ID
+				FROM {$wpdb->posts} p
+				LEFT JOIN {$wpdb->postmeta} mk ON mk.post_id = p.ID AND mk.meta_key = '_yoast_wpseo_focuskw'
+				WHERE p.post_status = 'publish'
+				AND p.post_type IN ($placeholders)
+				AND ( mk.meta_id IS NULL OR mk.meta_value = '' )
+				ORDER BY p.post_modified DESC
+				LIMIT %d
+			";
+			$params_kw = array_merge( $post_types, array( (int) $limit ) );
+			// phpcs:ignore WordPress.DB.PreparedSQL
+			$ids_kw = $wpdb->get_col( $wpdb->prepare( $sql_kw, $params_kw ) );
+			$ids    = array_values( array_unique( array_merge( $ids, array_map( 'intval', (array) $ids_kw ) ) ) );
+		}
+
+		// Polylang: drop posts that are not in the default language.
+		if ( ! empty( $settings['polylang_default_only'] ) && function_exists( 'pll_get_post_language' ) ) {
+			$ids = array_values(
+				array_filter(
+					$ids,
+					function ( $id ) use ( $settings ) {
+						return self::is_default_language( $id, $settings );
+					}
+				)
+			);
+		}
 
 		if ( ! $only_unhandled ) {
 			return $ids;

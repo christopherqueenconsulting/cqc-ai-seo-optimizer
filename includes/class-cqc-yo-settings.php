@@ -42,6 +42,19 @@ class CQC_YO_Settings {
 			'post_types'        => array( 'post' ), // Posts only by default.
 			'min_score'         => 41,  // "ok" lower bound (Yoast).
 			'max_score'         => 70,  // "ok" upper bound (Yoast).
+			// Also target posts that have NO focus keyphrase set. These usually
+			// score 0 (Yoast cannot analyse without a keyphrase) and so fall
+			// outside the "ok" window; with this on, the LLM suggests one so a
+			// later pass can optimise the rest. Requires "Focus keyphrase" above.
+			'include_no_keyphrase' => 1,
+			// Polylang: when active, only target posts in the site's DEFAULT
+			// language. Has no effect if Polylang is not installed.
+			'polylang_default_only' => 1,
+			// When a change is applied to the LIVE English post, ask the CQ Auto
+			// Translate plugin to refresh the other-language versions. Has no
+			// effect unless that plugin (which registers the
+			// 'cq_afi_retranslate_post' hook) is active.
+			'retranslate_on_apply'  => 1,
 			'apply_mode'        => 'draft', // draft = save as pending revision, never touch live.
 			'run_on_save'       => 1,
 			'cron_recurrence'   => 'daily',
@@ -105,7 +118,7 @@ class CQC_YO_Settings {
 			$out[ $k ] = isset( $input[ $k ] ) ? sanitize_text_field( $input[ $k ] ) : $defaults[ $k ];
 		}
 
-		foreach ( array( 'fix_meta_desc', 'fix_seo_title', 'fix_focus_kw', 'fix_alt_text', 'fix_body', 'run_on_save', 'enable_logging' ) as $k ) {
+		foreach ( array( 'fix_meta_desc', 'fix_seo_title', 'fix_focus_kw', 'fix_alt_text', 'fix_body', 'run_on_save', 'enable_logging', 'include_no_keyphrase', 'polylang_default_only', 'retranslate_on_apply' ) as $k ) {
 			$out[ $k ] = empty( $input[ $k ] ) ? 0 : 1;
 		}
 
