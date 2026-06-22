@@ -305,9 +305,12 @@ class CQC_YO_Admin {
 			<?php endif; ?>
 
 			<?php
-			// A handful of candidates to preview, newest first. only_unhandled=false
-			// so already-handled posts can still be previewed for testing.
-			$preview_candidates = $this->optimizer->find_candidates( $settings, 50, false );
+			// Candidates to preview, newest first. only_unhandled=false so
+			// already-handled posts can still be previewed for testing. We request a
+			// larger pool because the SQL limit is applied before the Polylang
+			// language filter; over-fetching keeps the default-language list from
+			// being sparse on multilingual sites (e.g. 11 languages).
+			$preview_candidates = array_slice( $this->optimizer->find_candidates( $settings, 200, false ), 0, 50 );
 			?>
 			<div class="cqc-yo-preview-box card" style="max-width:none;padding:12px 16px;margin-bottom:16px;">
 				<h2 style="margin-top:0;">Preview a single post</h2>
