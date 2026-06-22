@@ -1,0 +1,639 @@
+<?php
+/**
+ * The optimizer engine: assess a post, ask the LLM for improvements, then store
+ * those improvements either as a pending draft/revision (default) or apply them
+ * live (auto mode).
+ *
+ * Apply modes:
+ *  - "draft": the live post is NEVER modified. Body improvements are written as a
+ *    WordPress revision (restore from the Revisions screen), and meta/alt changes
+ *    are stored as pending and surfaced in the admin review screen with an Apply
+ *    button. Nothing the public sees changes until you approve.
+ *  - "auto": changes are written to the live post immediately.
+ *
+ * @package CQC_Yoast_Optimizer
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class CQC_YO_Optimizer {
+
+	const PENDING_META = '_cqc_yo_pending';
+
+	/**
+	 * Compute a stable hash for the content we base decisions on. If this hash is
+	 * unchanged and the post is already handled, we skip it.
+	 *
+	 * @param WP_Post $post Post.
+	 * @param array   $meta Yoast meta.
+	 * @return string
+	 */
+	public function content_hash( $post, $meta ) {
+		return sha1(
+			$post->post_content . '|' .
+			$post->post_title . '|' .
+			$meta['focus_keyphrase'] . '|' .
+			$meta['meta_description'] . '|' .
+			$meta['seo_title']
+		);
+	}
+
+	/**
+	 * Assess one post and (if it is an "ok" candidate with issues) generate and
+	 * store improvements.
+	 *
+	 * @param int  $post_id Post ID.
+	 * @param bool $force   Ignore the already-handled short-circuit.
+	 * @return array Result summary: status, message, issues, changes.
+	 */
+	public function process_post( $post_id, $force = false ) {
+		$settings = CQC_YO_Settings::get();
+		$post     = get_post( $post_id );
+
+		if ( ! $post || 'trash' === $post->post_status ) {
+			return $this->result( CQC_YO_DB::STATUS_ERROR, 'Post not found or trashed.' );
+		}
+
+		// Post type allowed?
+		if ( ! in_array( $post->post_type, (array) $settings['post_types'], true ) ) {
+			return $this->result( CQC_YO_DB::STATUS_SKIPPED, sprintf( 'Post type "%s" is not in scope.', $post->post_type ) );
+		}
+
+		$meta = CQC_YO_Yoast_Reader::get_meta( $post_id );
+		$hash = $this->content_hash( $post, $meta );
+
+		// Skip if unchanged and already handled.
+		if ( ! $force && CQC_YO_DB::already_handled( $post_id, $hash ) ) {
+			return $this->result( CQC_YO_DB::STATUS_SKIPPED, 'Already handled and unchanged since last run.' );
+		}
+
+		// Is it an "ok" candidate?
+		if ( ! CQC_YO_Yoast_Reader::is_ok_candidate( $post_id, $settings ) ) {
+			$rank = CQC_YO_Yoast_Reader::rank( $meta['seo_score'] );
+			CQC_YO_DB::upsert(
+				$post_id,
+				array(
+					'status'                   => CQC_YO_DB::STATUS_SKIPPED,
+					'seo_score_before'         => (int) $meta['seo_score'],
+					'readability_score_before' => (int) $meta['readability_score'],
+					'content_hash'             => $hash,
+					'focus_keyphrase'          => $meta['focus_keyphrase'],
+					'message'                  => sprintf( 'Not an "ok" candidate (rank: %s, score: %d).', $rank, (int) $meta['seo_score'] ),
+				)
+			);
+			return $this->result( CQC_YO_DB::STATUS_SKIPPED, sprintf( 'Not "ok" rated (rank %s).', $rank ) );
+		}
+
+		// Assess to get a concrete issue list.
+		$assessment = CQC_YO_Yoast_Reader::assess( $post, $settings );
+		$issues     = $assessment['issues'];
+
+		if ( empty( $issues ) ) {
+			CQC_YO_DB::upsert(
+				$post_id,
+				array(
+					'status'                   => CQC_YO_DB::STATUS_NOCHANGE,
+					'seo_score_before'         => (int) $meta['seo_score'],
+					'readability_score_before' => (int) $meta['readability_score'],
+					'content_hash'             => $hash,
+					'focus_keyphrase'          => $meta['focus_keyphrase'],
+					'issues_json'              => wp_json_encode( array() ),
+					'message'                  => 'Rated "ok" but no actionable issues were detected by the checks.',
+				)
+			);
+			return $this->result( CQC_YO_DB::STATUS_NOCHANGE, 'No actionable issues found.' );
+		}
+
+		// Ask the LLM for improvements.
+		$client = new CQC_YO_LLM_Client();
+		if ( ! $client->is_ready() ) {
+			CQC_YO_DB::upsert(
+				$post_id,
+				array(
+					'status'           => CQC_YO_DB::STATUS_ERROR,
+					'seo_score_before' => (int) $meta['seo_score'],
+					'content_hash'     => $hash,
+					'focus_keyphrase'  => $meta['focus_keyphrase'],
+					'issues_json'      => wp_json_encode( $issues ),
+					'message'          => 'No LLM provider configured. Add an API key in settings.',
+				)
+			);
+			return $this->result( CQC_YO_DB::STATUS_ERROR, 'No LLM provider configured.' );
+		}
+
+		$system = $this->build_system_prompt( $settings );
+		$user   = $this->build_user_prompt( $post, $meta, $assessment, $settings );
+
+		$llm = $client->complete_json( $system, $user );
+		if ( is_wp_error( $llm ) ) {
+			CQC_YO_DB::upsert(
+				$post_id,
+				array(
+					'status'           => CQC_YO_DB::STATUS_ERROR,
+					'seo_score_before' => (int) $meta['seo_score'],
+					'content_hash'     => $hash,
+					'focus_keyphrase'  => $meta['focus_keyphrase'],
+					'issues_json'      => wp_json_encode( $issues ),
+					'provider'         => $client->provider(),
+					'model'            => $client->model(),
+					'message'          => 'LLM error: ' . $llm->get_error_message(),
+				)
+			);
+			return $this->result( CQC_YO_DB::STATUS_ERROR, $llm->get_error_message() );
+		}
+
+		// Normalise + validate the model's proposed changes.
+		$changes = $this->normalise_changes( $llm, $post, $meta, $assessment, $settings );
+
+		if ( empty( $changes ) ) {
+			CQC_YO_DB::upsert(
+				$post_id,
+				array(
+					'status'           => CQC_YO_DB::STATUS_NOCHANGE,
+					'seo_score_before' => (int) $meta['seo_score'],
+					'content_hash'     => $hash,
+					'focus_keyphrase'  => $meta['focus_keyphrase'],
+					'issues_json'      => wp_json_encode( $issues ),
+					'provider'         => $client->provider(),
+					'model'            => $client->model(),
+					'message'          => 'Model returned no usable changes.',
+				)
+			);
+			return $this->result( CQC_YO_DB::STATUS_NOCHANGE, 'Model returned no usable changes.' );
+		}
+
+		// Apply according to mode.
+		$apply = $this->apply_changes( $post, $changes, $settings['apply_mode'] );
+
+		CQC_YO_DB::upsert(
+			$post_id,
+			array(
+				'status'                   => CQC_YO_DB::STATUS_OPTIMIZED,
+				'seo_score_before'         => (int) $meta['seo_score'],
+				'readability_score_before' => (int) $meta['readability_score'],
+				'content_hash'             => $hash,
+				'focus_keyphrase'          => isset( $changes['focus_keyphrase'] ) ? $changes['focus_keyphrase'] : $meta['focus_keyphrase'],
+				'issues_json'              => wp_json_encode( $issues ),
+				'changes_json'             => wp_json_encode( $changes ),
+				'revision_id'              => isset( $apply['revision_id'] ) ? (int) $apply['revision_id'] : null,
+				'provider'                 => $client->provider(),
+				'model'                    => $client->model(),
+				'message'                  => $apply['message'],
+			)
+		);
+
+		return $this->result( CQC_YO_DB::STATUS_OPTIMIZED, $apply['message'], $issues, $changes );
+	}
+
+	/* ------------------------------------------------------------------ *
+	 * Prompt building
+	 * ------------------------------------------------------------------ */
+
+	private function build_system_prompt( $settings ) {
+		return implode(
+			"\n",
+			array(
+				'You are an expert SEO copy editor optimizing WordPress posts to satisfy the Yoast SEO analysis.',
+				'You will be given a post, its focus keyphrase, current SEO fields, and a list of detected issues.',
+				'Fix the issues while preserving the author\'s meaning, voice, facts, and HTML structure.',
+				'Rules:',
+				'- Meta description: 120–156 characters, compelling, includes the focus keyphrase once, no quotes around it.',
+				'- SEO title: <= 60 characters, include the focus keyphrase near the front, no clickbait.',
+				'- Keep all existing HTML tags valid. Only modify body HTML if body changes are requested.',
+				'- For body edits: keep the same overall structure; you may adjust the intro sentence, add the keyphrase naturally, tweak one or two subheadings, and smooth keyphrase density. Do NOT fabricate facts or add filler.',
+				'- For image alt text: write concise, descriptive alt text (under ~125 chars) describing the image; include the keyphrase only where it genuinely fits.',
+				'- Never invent statistics, names, dates, prices, or claims.',
+				'Respond with ONLY a single JSON object matching the requested schema.',
+			)
+		);
+	}
+
+	private function build_user_prompt( $post, $meta, $assessment, $settings ) {
+		$keyword = $meta['focus_keyphrase'];
+		$issues  = array();
+		foreach ( $assessment['issues'] as $i ) {
+			$issues[] = sprintf( '- [%s] %s', $i['area'], $i['message'] );
+		}
+
+		// Only include the image list if alt fixing is on and there are images.
+		$image_block = '';
+		if ( ! empty( $settings['fix_alt_text'] ) ) {
+			$images = array();
+			if ( preg_match_all( '/<img[^>]*>/i', $post->post_content, $tags ) ) {
+				foreach ( $tags[0] as $tag ) {
+					$src = '';
+					$alt = '';
+					if ( preg_match( '/src\s*=\s*("|\')(.*?)\1/i', $tag, $s ) ) {
+						$src = $s[2];
+					}
+					if ( preg_match( '/alt\s*=\s*("|\')(.*?)\1/i', $tag, $a ) ) {
+						$alt = $a[2];
+					}
+					$images[] = array(
+						'src'         => $src,
+						'current_alt' => $alt,
+					);
+				}
+			}
+			if ( $images ) {
+				$image_block = "\n\nImages in the post (provide alt text keyed by src):\n" . wp_json_encode( $images );
+			}
+		}
+
+		// Cap body length sent to the model to control token cost.
+		$body = $post->post_content;
+		if ( strlen( $body ) > 18000 ) {
+			$body = substr( $body, 0, 18000 ) . "\n<!-- truncated for analysis -->";
+		}
+
+		$schema = array(
+			'focus_keyphrase'  => 'string (suggested keyphrase; echo the existing one if it is already good)',
+			'meta_description' => 'string (120-156 chars) or null if no change needed',
+			'seo_title'        => 'string (<=60 chars) or null if no change needed',
+			'body_html'        => 'string full revised post HTML, or null if no body change needed',
+			'image_alts'       => 'object mapping image src => alt text, or {} if none',
+			'notes'            => 'short string explaining what you changed',
+		);
+
+		$flags = array(
+			'allow_meta_description' => (bool) $settings['fix_meta_desc'],
+			'allow_seo_title'        => (bool) $settings['fix_seo_title'],
+			'allow_focus_keyphrase'  => (bool) $settings['fix_focus_kw'],
+			'allow_image_alts'       => (bool) $settings['fix_alt_text'],
+			'allow_body_html'        => (bool) $settings['fix_body'],
+		);
+
+		return implode(
+			"\n",
+			array(
+				'POST TITLE: ' . get_the_title( $post ),
+				'FOCUS KEYPHRASE: ' . ( '' !== $keyword ? $keyword : '(none set — suggest one based on the content)' ),
+				'CURRENT SEO TITLE: ' . ( '' !== $meta['seo_title'] ? $meta['seo_title'] : $assessment['effective_title'] ),
+				'CURRENT META DESCRIPTION: ' . ( '' !== $meta['meta_description'] ? $meta['meta_description'] : '(empty)' ),
+				'WORD COUNT: ' . $assessment['word_count'],
+				'',
+				'DETECTED ISSUES TO FIX:',
+				implode( "\n", $issues ),
+				$image_block,
+				'',
+				'PERMISSIONS (only change fields whose flag is true): ' . wp_json_encode( $flags ),
+				'',
+				'POST BODY HTML:',
+				$body,
+				'',
+				'Return JSON with exactly these keys: ' . wp_json_encode( array_keys( $schema ) ),
+				'Field guidance: ' . wp_json_encode( $schema ),
+				'Set a field to null (or {} for image_alts) when no change is needed or not permitted.',
+			)
+		);
+	}
+
+	/* ------------------------------------------------------------------ *
+	 * Validate + normalise model output
+	 * ------------------------------------------------------------------ */
+
+	private function normalise_changes( $llm, $post, $meta, $assessment, $settings ) {
+		$changes = array();
+
+		// Focus keyphrase.
+		if ( ! empty( $settings['fix_focus_kw'] ) && ! empty( $llm['focus_keyphrase'] ) ) {
+			$kw = sanitize_text_field( $llm['focus_keyphrase'] );
+			if ( $kw && $kw !== $meta['focus_keyphrase'] ) {
+				$changes['focus_keyphrase'] = $kw;
+			}
+		}
+
+		// Meta description.
+		if ( ! empty( $settings['fix_meta_desc'] ) && ! empty( $llm['meta_description'] ) && is_string( $llm['meta_description'] ) ) {
+			$md = trim( wp_strip_all_tags( $llm['meta_description'] ) );
+			// Clamp to a safe length.
+			if ( function_exists( 'mb_substr' ) && mb_strlen( $md ) > 160 ) {
+				$md = mb_substr( $md, 0, 156 );
+			}
+			if ( $md && $md !== $meta['meta_description'] ) {
+				$changes['meta_description'] = $md;
+			}
+		}
+
+		// SEO title.
+		if ( ! empty( $settings['fix_seo_title'] ) && ! empty( $llm['seo_title'] ) && is_string( $llm['seo_title'] ) ) {
+			$st = trim( wp_strip_all_tags( $llm['seo_title'] ) );
+			if ( $st && $st !== $meta['seo_title'] ) {
+				$changes['seo_title'] = $st;
+			}
+		}
+
+		// Image alts.
+		if ( ! empty( $settings['fix_alt_text'] ) && ! empty( $llm['image_alts'] ) && is_array( $llm['image_alts'] ) ) {
+			$alts = array();
+			foreach ( $llm['image_alts'] as $src => $alt ) {
+				$alt = trim( wp_strip_all_tags( (string) $alt ) );
+				if ( '' !== $alt ) {
+					$alts[ (string) $src ] = $alt;
+				}
+			}
+			if ( $alts ) {
+				$changes['image_alts'] = $alts;
+			}
+		}
+
+		// Body HTML.
+		if ( ! empty( $settings['fix_body'] ) && ! empty( $llm['body_html'] ) && is_string( $llm['body_html'] ) ) {
+			$new_body = $this->sanitize_body( $llm['body_html'] );
+			// Guard against the model returning something drastically shorter
+			// (likely a truncation or refusal) — require >= 60% of original length.
+			if ( $new_body && strlen( $new_body ) >= ( strlen( $post->post_content ) * 0.6 ) && $new_body !== $post->post_content ) {
+				$changes['body_html'] = $new_body;
+			}
+		}
+
+		// Apply alt-text changes into the body too (if we are not already
+		// replacing the whole body), so alt edits survive.
+		if ( isset( $changes['image_alts'] ) && ! isset( $changes['body_html'] ) ) {
+			$updated_body = $this->inject_alt_text( $post->post_content, $changes['image_alts'] );
+			if ( $updated_body !== $post->post_content ) {
+				$changes['body_html'] = $updated_body;
+			}
+		}
+
+		if ( ! empty( $llm['notes'] ) ) {
+			$changes['notes'] = sanitize_text_field( $llm['notes'] );
+		}
+
+		// Remove notes-only "changes".
+		$actionable = array_diff( array_keys( $changes ), array( 'notes' ) );
+		return empty( $actionable ) ? array() : $changes;
+	}
+
+	/**
+	 * Allow the post's existing HTML tag set through. Uses post kses so we keep
+	 * iframes/embeds the author already had.
+	 */
+	private function sanitize_body( $html ) {
+		return wp_kses_post( $html );
+	}
+
+	/**
+	 * Inject / replace alt attributes on <img> tags by matching src.
+	 *
+	 * @param string $html  Body HTML.
+	 * @param array  $alts  src => alt.
+	 * @return string
+	 */
+	private function inject_alt_text( $html, array $alts ) {
+		return preg_replace_callback(
+			'/<img[^>]*>/i',
+			function ( $m ) use ( $alts ) {
+				$tag = $m[0];
+				$src = '';
+				if ( preg_match( '/src\s*=\s*("|\')(.*?)\1/i', $tag, $s ) ) {
+					$src = $s[2];
+				}
+				if ( '' === $src || ! isset( $alts[ $src ] ) ) {
+					return $tag;
+				}
+				$alt = esc_attr( $alts[ $src ] );
+				if ( preg_match( '/alt\s*=\s*("|\').*?\1/i', $tag ) ) {
+					$tag = preg_replace( '/alt\s*=\s*("|\').*?\1/i', 'alt="' . $alt . '"', $tag );
+				} else {
+					$tag = preg_replace( '/<img/i', '<img alt="' . $alt . '"', $tag, 1 );
+				}
+				return $tag;
+			},
+			$html
+		);
+	}
+
+	/* ------------------------------------------------------------------ *
+	 * Applying changes
+	 * ------------------------------------------------------------------ */
+
+	/**
+	 * Apply the change set per mode.
+	 *
+	 * @param WP_Post $post    Post.
+	 * @param array   $changes Change set.
+	 * @param string  $mode    draft|auto.
+	 * @return array{message: string, revision_id?: int}
+	 */
+	public function apply_changes( $post, array $changes, $mode ) {
+		if ( 'auto' === $mode ) {
+			return $this->apply_live( $post, $changes );
+		}
+		return $this->apply_as_draft( $post, $changes );
+	}
+
+	/**
+	 * Draft mode: do not touch the live post. Store meta/alt changes as pending,
+	 * and write the improved body as a WordPress revision the user can restore.
+	 */
+	private function apply_as_draft( $post, array $changes ) {
+		// Store pending meta/alt/body so the review screen can apply later.
+		update_post_meta( $post->ID, self::PENDING_META, wp_slash( $changes ) );
+
+		$revision_id = 0;
+		if ( ! empty( $changes['body_html'] ) && function_exists( '_wp_put_post_revision' ) ) {
+			$revision_id = $this->create_body_revision( $post, $changes['body_html'] );
+		}
+
+		$parts = array();
+		foreach ( array( 'meta_description', 'seo_title', 'focus_keyphrase', 'image_alts', 'body_html' ) as $k ) {
+			if ( isset( $changes[ $k ] ) ) {
+				$parts[] = $k;
+			}
+		}
+
+		$message = sprintf(
+			'Draft saved. Proposed changes (%s) are pending your approval — the live post is unchanged.%s',
+			implode( ', ', $parts ),
+			$revision_id ? sprintf( ' Body saved as revision #%d (restore it from the post\'s Revisions screen).', $revision_id ) : ''
+		);
+
+		return array(
+			'message'     => $message,
+			'revision_id' => $revision_id,
+		);
+	}
+
+	/**
+	 * Auto mode: write changes to the live post and Yoast meta immediately.
+	 */
+	private function apply_live( $post, array $changes ) {
+		// Save a revision of the current state first so there is an undo point.
+		if ( function_exists( 'wp_save_post_revision' ) ) {
+			wp_save_post_revision( $post->ID );
+		}
+
+		if ( isset( $changes['body_html'] ) ) {
+			// Remove our save hook to avoid re-queuing while we write.
+			wp_update_post(
+				array(
+					'ID'           => $post->ID,
+					'post_content' => wp_slash( $changes['body_html'] ),
+				)
+			);
+		}
+
+		if ( isset( $changes['meta_description'] ) ) {
+			update_post_meta( $post->ID, '_yoast_wpseo_metadesc', wp_slash( $changes['meta_description'] ) );
+		}
+		if ( isset( $changes['seo_title'] ) ) {
+			update_post_meta( $post->ID, '_yoast_wpseo_title', wp_slash( $changes['seo_title'] ) );
+		}
+		if ( isset( $changes['focus_keyphrase'] ) ) {
+			update_post_meta( $post->ID, '_yoast_wpseo_focuskw', wp_slash( $changes['focus_keyphrase'] ) );
+		}
+
+		// Clear any stale pending marker.
+		delete_post_meta( $post->ID, self::PENDING_META );
+
+		return array(
+			'message'     => 'Changes applied live to the post and Yoast fields.',
+			'revision_id' => 0,
+		);
+	}
+
+	/**
+	 * Create a revision of the parent post containing the improved body, without
+	 * changing the live (current) content.
+	 *
+	 * @param WP_Post $post     Parent post.
+	 * @param string  $new_body Improved HTML.
+	 * @return int Revision ID (0 on failure).
+	 */
+	private function create_body_revision( $post, $new_body ) {
+		$data                 = $post->to_array();
+		$data['post_content'] = $new_body;
+		// _wp_put_post_revision derives the parent from ID and forces type/status.
+		$revision_id = _wp_put_post_revision( $data );
+		if ( is_wp_error( $revision_id ) || ! $revision_id ) {
+			return 0;
+		}
+		return (int) $revision_id;
+	}
+
+	/**
+	 * Apply the pending change set for a post to the live post (used by the
+	 * review screen's Apply button).
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array{ok: bool, message: string}
+	 */
+	public function apply_pending( $post_id ) {
+		$post = get_post( $post_id );
+		if ( ! $post ) {
+			return array(
+				'ok'      => false,
+				'message' => 'Post not found.',
+			);
+		}
+		$changes = get_post_meta( $post_id, self::PENDING_META, true );
+		if ( empty( $changes ) || ! is_array( $changes ) ) {
+			return array(
+				'ok'      => false,
+				'message' => 'No pending changes for this post.',
+			);
+		}
+
+		$this->apply_live( $post, $changes );
+
+		CQC_YO_DB::upsert(
+			$post_id,
+			array(
+				'status'  => CQC_YO_DB::STATUS_APPLIED,
+				'message' => 'Pending changes applied live by admin.',
+			)
+		);
+
+		return array(
+			'ok'      => true,
+			'message' => 'Pending changes applied to the live post.',
+		);
+	}
+
+	/**
+	 * Discard pending changes for a post.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array{ok: bool, message: string}
+	 */
+	public function discard_pending( $post_id ) {
+		delete_post_meta( $post_id, self::PENDING_META );
+		CQC_YO_DB::upsert(
+			$post_id,
+			array(
+				'status'  => CQC_YO_DB::STATUS_NOCHANGE,
+				'message' => 'Pending changes discarded by admin.',
+			)
+		);
+		return array(
+			'ok'      => true,
+			'message' => 'Pending changes discarded.',
+		);
+	}
+
+	/**
+	 * Find candidate post IDs ("ok" rated, in-scope) for bulk/cron runs.
+	 *
+	 * @param array $settings Settings.
+	 * @param int   $limit    Max IDs.
+	 * @param bool  $only_unhandled Skip posts already handled at current hash.
+	 * @return int[]
+	 */
+	public function find_candidates( $settings, $limit = 200, $only_unhandled = true ) {
+		global $wpdb;
+
+		$post_types = (array) $settings['post_types'];
+		$min        = (int) $settings['min_score'];
+		$max        = (int) $settings['max_score'];
+
+		$placeholders = implode( ',', array_fill( 0, count( $post_types ), '%s' ) );
+
+		// Posts whose Yoast SEO score is within the "ok" window.
+		$sql = "
+			SELECT p.ID
+			FROM {$wpdb->posts} p
+			INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_yoast_wpseo_linkdex'
+			WHERE p.post_status = 'publish'
+			AND p.post_type IN ($placeholders)
+			AND CAST(m.meta_value AS UNSIGNED) BETWEEN %d AND %d
+			ORDER BY p.post_modified DESC
+			LIMIT %d
+		";
+
+		$params = array_merge( $post_types, array( $min, $max, (int) $limit ) );
+		// phpcs:ignore WordPress.DB.PreparedSQL
+		$ids = $wpdb->get_col( $wpdb->prepare( $sql, $params ) );
+		$ids = array_map( 'intval', (array) $ids );
+
+		if ( ! $only_unhandled ) {
+			return $ids;
+		}
+
+		// Filter out posts already handled at their current content hash.
+		$out = array();
+		foreach ( $ids as $id ) {
+			$post = get_post( $id );
+			if ( ! $post ) {
+				continue;
+			}
+			$meta = CQC_YO_Yoast_Reader::get_meta( $id );
+			$hash = $this->content_hash( $post, $meta );
+			if ( ! CQC_YO_DB::already_handled( $id, $hash ) ) {
+				$out[] = $id;
+			}
+		}
+		return $out;
+	}
+
+	private function result( $status, $message, $issues = array(), $changes = array() ) {
+		return array(
+			'status'  => $status,
+			'message' => $message,
+			'issues'  => $issues,
+			'changes' => $changes,
+		);
+	}
+}

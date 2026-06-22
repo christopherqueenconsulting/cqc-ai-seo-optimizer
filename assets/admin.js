@@ -1,0 +1,128 @@
+/* global CQC_YO, jQuery */
+( function ( $ ) {
+	'use strict';
+
+	function post( action, data ) {
+		return $.post( CQC_YO.ajaxUrl, $.extend( { action: action, nonce: CQC_YO.nonce }, data || {} ) );
+	}
+
+	/* ---------------- Settings: test connection ---------------- */
+	$( document ).on( 'click', '.cqc-yo-test', function ( e ) {
+		e.preventDefault();
+		var provider = $( this ).data( 'provider' );
+		var $out = $( '.cqc-yo-test-result[data-provider="' + provider + '"]' );
+		$out.removeClass( 'ok err' ).text( 'Testing…' );
+		post( 'cqc_yo_test_connection', { provider: provider } )
+			.done( function ( r ) {
+				$out.addClass( 'ok' ).text( r.data.message );
+			} )
+			.fail( function ( r ) {
+				var msg = r && r.responseJSON && r.responseJSON.data ? r.responseJSON.data.message : 'Test failed.';
+				$out.addClass( 'err' ).text( msg );
+			} );
+	} );
+
+	/* ---------------- Dashboard: review toggle ---------------- */
+	$( document ).on( 'click', '.cqc-yo-review', function () {
+		var pid = $( this ).data( 'post' );
+		$( '#cqc-yo-review-' + pid ).toggle();
+	} );
+
+	/* ---------------- Dashboard: apply / discard pending ---------------- */
+	$( document ).on( 'click', '.cqc-yo-apply', function () {
+		var $btn = $( this );
+		var pid = $btn.data( 'post' );
+		var $res = $btn.closest( '.cqc-yo-actions' ).find( '.cqc-yo-action-result' );
+		$btn.prop( 'disabled', true );
+		$res.text( 'Applying…' );
+		post( 'cqc_yo_apply_pending', { post_id: pid } )
+			.done( function ( r ) { $res.text( r.data.message ); } )
+			.fail( function () { $res.text( 'Failed.' ); $btn.prop( 'disabled', false ); } );
+	} );
+
+	$( document ).on( 'click', '.cqc-yo-discard', function () {
+		var $btn = $( this );
+		var pid = $btn.data( 'post' );
+		var $res = $btn.closest( '.cqc-yo-actions' ).find( '.cqc-yo-action-result' );
+		if ( ! window.confirm( 'Discard the proposed changes for this post?' ) ) { return; }
+		$res.text( 'Discarding…' );
+		post( 'cqc_yo_discard_pending', { post_id: pid } )
+			.done( function ( r ) { $res.text( r.data.message ); } )
+			.fail( function () { $res.text( 'Failed.' ); } );
+	} );
+
+	/* ---------------- Bulk update ---------------- */
+	var bulk = { ids: [], index: 0, running: false, force: false };
+
+	function renderProgress() {
+		var total = bulk.ids.length;
+		var done = bulk.index;
+		var pct = total ? Math.round( ( done / total ) * 100 ) : 0;
+		$( '#cqc-yo-bar-fill' ).css( 'width', pct + '%' );
+		$( '#cqc-yo-progress-text' ).text( done + ' / ' + total + ' processed (' + pct + '%)' );
+	}
+
+	function logRow( r ) {
+		var titleCell = r.edit ? '<a href="' + r.edit + '" target="_blank">' + r.title + '</a>' : r.title;
+		var $tr = $( '<tr/>' );
+		$tr.append( '<td>' + titleCell + '</td>' );
+		$tr.append( '<td><span class="cqc-yo-badge cqc-yo-' + r.status + '">' + r.status + '</span></td>' );
+		$tr.append( $( '<td/>' ).text( r.message ) );
+		$( '#cqc-yo-log tbody' ).prepend( $tr );
+	}
+
+	function processNext() {
+		if ( ! bulk.running || bulk.index >= bulk.ids.length ) {
+			bulk.running = false;
+			$( '#cqc-yo-start' ).prop( 'disabled', false ).show();
+			$( '#cqc-yo-stop' ).hide();
+			if ( bulk.index >= bulk.ids.length && bulk.ids.length ) {
+				$( '#cqc-yo-progress-text' ).append( ' — done.' );
+			}
+			return;
+		}
+		var pid = bulk.ids[ bulk.index ];
+		post( 'cqc_yo_process_one', { post_id: pid, force: bulk.force ? 1 : 0 } )
+			.done( function ( r ) { logRow( r.data ); } )
+			.fail( function () { logRow( { title: '#' + pid, status: 'error', message: 'Request failed.' } ); } )
+			.always( function () {
+				bulk.index++;
+				renderProgress();
+				setTimeout( processNext, 400 );
+			} );
+	}
+
+	$( '#cqc-yo-start' ).on( 'click', function () {
+		var $btn = $( this );
+		bulk.force = $( '#cqc-yo-force' ).is( ':checked' );
+		$btn.prop( 'disabled', true ).text( 'Finding candidates…' );
+		post( 'cqc_yo_collect_candidates', { force: bulk.force ? 1 : 0 } )
+			.done( function ( r ) {
+				bulk.ids = r.data.ids || [];
+				bulk.index = 0;
+				$btn.text( 'Find candidates & start' );
+				if ( ! bulk.ids.length ) {
+					$btn.prop( 'disabled', false );
+					$( '#cqc-yo-progress' ).show();
+					$( '#cqc-yo-progress-text' ).text( 'No candidates found in the "ok" score range.' );
+					return;
+				}
+				bulk.running = true;
+				$( '#cqc-yo-progress, #cqc-yo-log' ).show();
+				$btn.hide();
+				$( '#cqc-yo-stop' ).show();
+				renderProgress();
+				processNext();
+			} )
+			.fail( function () {
+				$btn.prop( 'disabled', false ).text( 'Find candidates & start' );
+			} );
+	} );
+
+	$( '#cqc-yo-stop' ).on( 'click', function () {
+		bulk.running = false;
+		$( this ).hide();
+		$( '#cqc-yo-start' ).prop( 'disabled', false ).show();
+	} );
+
+} )( jQuery );

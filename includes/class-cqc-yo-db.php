@@ -1,0 +1,236 @@
+<?php
+/**
+ * Tracking table data layer.
+ *
+ * One row per post that the plugin has assessed. We store the scores at the time
+ * of assessment, a hash of the content we acted on, the outcome, and timestamps.
+ * The content hash + status let us skip posts that have not changed and have
+ * already been handled, so we never repeat work unnecessarily.
+ *
+ * @package CQC_Yoast_Optimizer
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class CQC_YO_DB {
+
+	const DB_VERSION_OPTION = 'cqc_yo_db_version';
+	const DB_VERSION        = '1.0.0';
+
+	// Status values stored in the `status` column.
+	const STATUS_PENDING   = 'pending';   // Queued, not yet processed.
+	const STATUS_SKIPPED   = 'skipped';   // Not "ok" rated, nothing to do.
+	const STATUS_OPTIMIZED = 'optimized'; // LLM produced a draft revision.
+	const STATUS_NOCHANGE  = 'no_change'; // Assessed but LLM suggested nothing.
+	const STATUS_ERROR     = 'error';     // Something failed (see message).
+	const STATUS_APPLIED   = 'applied';   // Draft revision was published live.
+
+	/**
+	 * Fully-qualified table name including WP prefix.
+	 *
+	 * @return string
+	 */
+	public static function table() {
+		global $wpdb;
+		return $wpdb->prefix . CQC_YO_TABLE;
+	}
+
+	/**
+	 * Create / upgrade the table. Safe to call repeatedly (dbDelta).
+	 */
+	public static function install() {
+		global $wpdb;
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+		$table           = self::table();
+		$charset_collate = $wpdb->get_charset_collate();
+
+		$sql = "CREATE TABLE {$table} (
+			id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+			post_id BIGINT(20) UNSIGNED NOT NULL,
+			status VARCHAR(20) NOT NULL DEFAULT 'pending',
+			seo_score_before SMALLINT NULL,
+			seo_score_after SMALLINT NULL,
+			readability_score_before SMALLINT NULL,
+			content_hash CHAR(40) NULL,
+			focus_keyphrase VARCHAR(191) NULL,
+			issues_json LONGTEXT NULL,
+			changes_json LONGTEXT NULL,
+			revision_id BIGINT(20) UNSIGNED NULL,
+			provider VARCHAR(20) NULL,
+			model VARCHAR(100) NULL,
+			message TEXT NULL,
+			assessed_at DATETIME NULL,
+			updated_at DATETIME NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY post_id (post_id),
+			KEY status (status)
+		) {$charset_collate};";
+
+		dbDelta( $sql );
+		update_option( self::DB_VERSION_OPTION, self::DB_VERSION );
+	}
+
+	/**
+	 * Run install() if the stored DB version is behind the code.
+	 */
+	public static function maybe_upgrade() {
+		if ( get_option( self::DB_VERSION_OPTION ) !== self::DB_VERSION ) {
+			self::install();
+		}
+	}
+
+	/**
+	 * Drop the table (used by uninstall.php).
+	 */
+	public static function uninstall() {
+		global $wpdb;
+		$table = self::table();
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$wpdb->query( "DROP TABLE IF EXISTS {$table}" );
+		delete_option( self::DB_VERSION_OPTION );
+	}
+
+	/**
+	 * Fetch the tracking row for a post, or null.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array|null
+	 */
+	public static function get_record( $post_id ) {
+		global $wpdb;
+		$table = self::table();
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE post_id = %d", $post_id ), ARRAY_A );
+		return $row ? $row : null;
+	}
+
+	/**
+	 * Insert or update the tracking row for a post.
+	 *
+	 * @param int   $post_id Post ID.
+	 * @param array $data    Column => value pairs.
+	 * @return int|false Row id on insert, true on update, false on failure.
+	 */
+	public static function upsert( $post_id, array $data ) {
+		global $wpdb;
+		$table = self::table();
+
+		$data['post_id']    = $post_id;
+		$data['updated_at'] = current_time( 'mysql' );
+
+		$existing = self::get_record( $post_id );
+
+		if ( $existing ) {
+			$wpdb->update( $table, $data, array( 'post_id' => $post_id ) );
+			return true;
+		}
+
+		if ( empty( $data['assessed_at'] ) ) {
+			$data['assessed_at'] = current_time( 'mysql' );
+		}
+		$wpdb->insert( $table, $data );
+		return $wpdb->insert_id;
+	}
+
+	/**
+	 * Has this post already been handled for its current content?
+	 *
+	 * Returns true when we have a row whose content_hash matches the supplied
+	 * hash AND whose status is a "done" state. That means the post has not
+	 * changed since we last acted, so we can safely skip it.
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $hash    Current content hash.
+	 * @return bool
+	 */
+	public static function already_handled( $post_id, $hash ) {
+		$row = self::get_record( $post_id );
+		if ( ! $row ) {
+			return false;
+		}
+		$done = array( self::STATUS_OPTIMIZED, self::STATUS_NOCHANGE, self::STATUS_SKIPPED, self::STATUS_APPLIED );
+		return in_array( $row['status'], $done, true ) && $row['content_hash'] === $hash;
+	}
+
+	/**
+	 * Paginated history for the admin status table.
+	 *
+	 * @param array $args status, per_page, page, orderby, order.
+	 * @return array{rows: array, total: int}
+	 */
+	public static function query( array $args = array() ) {
+		global $wpdb;
+		$table = self::table();
+
+		$defaults = array(
+			'status'   => '',
+			'per_page' => 25,
+			'page'     => 1,
+			'orderby'  => 'updated_at',
+			'order'    => 'DESC',
+		);
+		$args = wp_parse_args( $args, $defaults );
+
+		$allowed_orderby = array( 'updated_at', 'assessed_at', 'seo_score_before', 'seo_score_after', 'post_id', 'status' );
+		$orderby         = in_array( $args['orderby'], $allowed_orderby, true ) ? $args['orderby'] : 'updated_at';
+		$order           = 'ASC' === strtoupper( $args['order'] ) ? 'ASC' : 'DESC';
+
+		$where  = '1=1';
+		$params = array();
+		if ( ! empty( $args['status'] ) ) {
+			$where   .= ' AND status = %s';
+			$params[] = $args['status'];
+		}
+
+		$per_page = max( 1, (int) $args['per_page'] );
+		$offset   = ( max( 1, (int) $args['page'] ) - 1 ) * $per_page;
+
+		// Total count.
+		// phpcs:ignore WordPress.DB.PreparedSQL
+		$count_sql = "SELECT COUNT(*) FROM {$table} WHERE {$where}";
+		$total     = $params
+			? (int) $wpdb->get_var( $wpdb->prepare( $count_sql, $params ) ) // phpcs:ignore
+			: (int) $wpdb->get_var( $count_sql ); // phpcs:ignore
+
+		// Rows.
+		$sql        = "SELECT * FROM {$table} WHERE {$where} ORDER BY {$orderby} {$order} LIMIT %d OFFSET %d";
+		$params_all = array_merge( $params, array( $per_page, $offset ) );
+		// phpcs:ignore WordPress.DB.PreparedSQL
+		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $params_all ), ARRAY_A );
+
+		return array(
+			'rows'  => $rows ? $rows : array(),
+			'total' => $total,
+		);
+	}
+
+	/**
+	 * Aggregate counts by status for the dashboard summary.
+	 *
+	 * @return array status => count
+	 */
+	public static function status_counts() {
+		global $wpdb;
+		$table = self::table();
+		// phpcs:ignore WordPress.DB.PreparedSQL
+		$rows = $wpdb->get_results( "SELECT status, COUNT(*) AS c FROM {$table} GROUP BY status", ARRAY_A );
+		$out  = array();
+		foreach ( (array) $rows as $r ) {
+			$out[ $r['status'] ] = (int) $r['c'];
+		}
+		return $out;
+	}
+
+	/**
+	 * Delete the tracking row for a post (e.g. when a post is deleted).
+	 *
+	 * @param int $post_id Post ID.
+	 */
+	public static function delete_record( $post_id ) {
+		global $wpdb;
+		$wpdb->delete( self::table(), array( 'post_id' => $post_id ) );
+	}
+}

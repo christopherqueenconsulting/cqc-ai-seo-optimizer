@@ -1,0 +1,267 @@
+<?php
+/**
+ * LLM client. One small abstraction over OpenAI, OpenRouter and Anthropic.
+ *
+ * All three are chat-completion-style JSON APIs. We send a system + user message
+ * and ask for a strict JSON object back, then decode it. The caller (optimizer)
+ * owns the prompt and the schema.
+ *
+ * @package CQC_Yoast_Optimizer
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class CQC_YO_LLM_Client {
+
+	const OPENAI_URL     = 'https://api.openai.com/v1/chat/completions';
+	const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
+	const ANTHROPIC_URL  = 'https://api.anthropic.com/v1/messages';
+
+	/** @var string */
+	private $provider;
+
+	/** @var string */
+	private $model;
+
+	/** @var string */
+	private $api_key;
+
+	/**
+	 * @param string|null $provider Force a provider, else use default setting.
+	 */
+	public function __construct( $provider = null ) {
+		$settings       = CQC_YO_Settings::get();
+		$this->provider = $provider ? $provider : $settings['default_provider'];
+		$this->api_key  = CQC_YO_Settings::api_key( $this->provider );
+
+		$model_map = array(
+			'openai'     => $settings['openai_model'],
+			'openrouter' => $settings['openrouter_model'],
+			'anthropic'  => $settings['anthropic_model'],
+		);
+		$this->model = isset( $model_map[ $this->provider ] ) ? $model_map[ $this->provider ] : '';
+	}
+
+	public function provider() {
+		return $this->provider;
+	}
+
+	public function model() {
+		return $this->model;
+	}
+
+	public function is_ready() {
+		return '' !== $this->api_key && '' !== $this->model;
+	}
+
+	/**
+	 * Send a chat request and return the decoded JSON object from the model.
+	 *
+	 * @param string $system System prompt.
+	 * @param string $user   User prompt.
+	 * @return array|WP_Error Decoded associative array, or WP_Error.
+	 */
+	public function complete_json( $system, $user ) {
+		if ( ! $this->is_ready() ) {
+			return new WP_Error( 'cqc_yo_not_ready', sprintf( 'No API key/model configured for provider "%s".', $this->provider ) );
+		}
+
+		switch ( $this->provider ) {
+			case 'anthropic':
+				$result = $this->call_anthropic( $system, $user );
+				break;
+			case 'openrouter':
+				$result = $this->call_openai_compatible( self::OPENROUTER_URL, $system, $user, true );
+				break;
+			case 'openai':
+			default:
+				$result = $this->call_openai_compatible( self::OPENAI_URL, $system, $user, false );
+				break;
+		}
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		return $this->decode_json_blob( $result );
+	}
+
+	/**
+	 * OpenAI + OpenRouter share the same request shape.
+	 *
+	 * @param string $url             Endpoint.
+	 * @param string $system          System prompt.
+	 * @param string $user            User prompt.
+	 * @param bool   $is_openrouter   Adds referer headers OpenRouter likes.
+	 * @return string|WP_Error Raw model text.
+	 */
+	private function call_openai_compatible( $url, $system, $user, $is_openrouter ) {
+		$body = array(
+			'model'       => $this->model,
+			'messages'    => array(
+				array(
+					'role'    => 'system',
+					'content' => $system,
+				),
+				array(
+					'role'    => 'user',
+					'content' => $user,
+				),
+			),
+			'temperature' => 0.4,
+		);
+
+		// Ask for JSON output where supported. Harmless if ignored.
+		$body['response_format'] = array( 'type' => 'json_object' );
+
+		$headers = array(
+			'Authorization' => 'Bearer ' . $this->api_key,
+			'Content-Type'  => 'application/json',
+		);
+		if ( $is_openrouter ) {
+			$headers['HTTP-Referer'] = home_url( '/' );
+			$headers['X-Title']      = 'CQC Yoast Optimizer';
+		}
+
+		$response = wp_remote_post(
+			$url,
+			array(
+				'headers' => $headers,
+				'body'    => wp_json_encode( $body ),
+				'timeout' => 60,
+			)
+		);
+
+		if ( is_wp_error( $response ) ) {
+			return $response;
+		}
+
+		$code = wp_remote_retrieve_response_code( $response );
+		$raw  = wp_remote_retrieve_body( $response );
+		if ( $code < 200 || $code >= 300 ) {
+			return new WP_Error( 'cqc_yo_http', sprintf( '%s API error (HTTP %d): %s', $this->provider, $code, self::truncate( $raw ) ) );
+		}
+
+		$data = json_decode( $raw, true );
+		if ( ! isset( $data['choices'][0]['message']['content'] ) ) {
+			return new WP_Error( 'cqc_yo_parse', 'Unexpected API response shape: ' . self::truncate( $raw ) );
+		}
+		return (string) $data['choices'][0]['message']['content'];
+	}
+
+	/**
+	 * Anthropic Messages API.
+	 *
+	 * @param string $system System prompt.
+	 * @param string $user   User prompt.
+	 * @return string|WP_Error Raw model text.
+	 */
+	private function call_anthropic( $system, $user ) {
+		$body = array(
+			'model'      => $this->model,
+			'max_tokens' => 2000,
+			'system'     => $system . "\n\nRespond with a single valid JSON object and nothing else.",
+			'messages'   => array(
+				array(
+					'role'    => 'user',
+					'content' => $user,
+				),
+			),
+			'temperature' => 0.4,
+		);
+
+		$response = wp_remote_post(
+			self::ANTHROPIC_URL,
+			array(
+				'headers' => array(
+					'x-api-key'         => $this->api_key,
+					'anthropic-version' => '2023-06-01',
+					'Content-Type'      => 'application/json',
+				),
+				'body'    => wp_json_encode( $body ),
+				'timeout' => 60,
+			)
+		);
+
+		if ( is_wp_error( $response ) ) {
+			return $response;
+		}
+
+		$code = wp_remote_retrieve_response_code( $response );
+		$raw  = wp_remote_retrieve_body( $response );
+		if ( $code < 200 || $code >= 300 ) {
+			return new WP_Error( 'cqc_yo_http', sprintf( 'Anthropic API error (HTTP %d): %s', $code, self::truncate( $raw ) ) );
+		}
+
+		$data = json_decode( $raw, true );
+		if ( ! isset( $data['content'][0]['text'] ) ) {
+			return new WP_Error( 'cqc_yo_parse', 'Unexpected Anthropic response shape: ' . self::truncate( $raw ) );
+		}
+		return (string) $data['content'][0]['text'];
+	}
+
+	/**
+	 * Decode a model text blob into an array, tolerating code fences / prose.
+	 *
+	 * @param string $text Model output.
+	 * @return array|WP_Error
+	 */
+	private function decode_json_blob( $text ) {
+		$text = trim( $text );
+
+		// Strip ```json ... ``` fences if present.
+		if ( preg_match( '/```(?:json)?\s*(.+?)```/is', $text, $m ) ) {
+			$text = trim( $m[1] );
+		}
+
+		$decoded = json_decode( $text, true );
+		if ( is_array( $decoded ) ) {
+			return $decoded;
+		}
+
+		// Last resort: grab the outermost {...} block.
+		if ( preg_match( '/\{.*\}/s', $text, $m ) ) {
+			$decoded = json_decode( $m[0], true );
+			if ( is_array( $decoded ) ) {
+				return $decoded;
+			}
+		}
+
+		return new WP_Error( 'cqc_yo_json', 'Could not parse JSON from model output: ' . self::truncate( $text ) );
+	}
+
+	private static function truncate( $s, $len = 500 ) {
+		$s = (string) $s;
+		return strlen( $s ) > $len ? substr( $s, 0, $len ) . '…' : $s;
+	}
+
+	/**
+	 * Lightweight connectivity test used by the settings page.
+	 *
+	 * @return array{ok: bool, message: string}
+	 */
+	public function test_connection() {
+		if ( ! $this->is_ready() ) {
+			return array(
+				'ok'      => false,
+				'message' => sprintf( 'Provider "%s" has no API key or model set.', $this->provider ),
+			);
+		}
+		$res = $this->complete_json(
+			'You are a connectivity test. Reply with JSON.',
+			'Return {"ok": true} exactly.'
+		);
+		if ( is_wp_error( $res ) ) {
+			return array(
+				'ok'      => false,
+				'message' => $res->get_error_message(),
+			);
+		}
+		return array(
+			'ok'      => true,
+			'message' => sprintf( 'Connected to %s using model %s.', $this->provider, $this->model ),
+		);
+	}
+}

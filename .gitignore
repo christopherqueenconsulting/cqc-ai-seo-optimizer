@@ -1,0 +1,24 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
+
+# PHP / Composer (in case tooling is added later)
+/vendor/
+composer.lock
+*.log
+
+# Node (in case build tooling is added later)
+/node_modules/
+npm-debug.log*
+
+# Build artifacts
+/dist/
+*.zip
+
+# Local env / secrets — never commit API keys
+.env
+*.local

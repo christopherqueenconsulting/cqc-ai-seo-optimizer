@@ -1,0 +1,92 @@
+# CQC Yoast SEO Optimizer
+
+A WordPress plugin that finds posts Yoast SEO rates **"ok"** (orange) and uses an LLM (OpenAI / OpenRouter / Anthropic) to generate the improvements needed to push them toward **"good"** (green) — improving the meta description, SEO title, focus keyphrase, image alt text, and body content.
+
+Built for **christopherqueenconsulting.com**.
+
+## What it does
+
+- Scans published **posts** whose Yoast SEO score is in the "ok" window (41–70 by default).
+- Re-runs a faithful subset of Yoast's own checks on the server to produce a concrete list of issues (see *How it reads Yoast* below).
+- Sends the post + issue list to your chosen LLM and asks for targeted fixes.
+- Saves the result **as a draft / revision by default** — the live post is never changed until you approve. (You can switch to auto-apply in settings.)
+- Tracks every post it has assessed in a custom database table so it never repeats work unnecessarily.
+
+## Features
+
+| Feature | Where |
+|---|---|
+| **Settings** — API keys for OpenAI, OpenRouter and Anthropic, model per provider, default provider, what to fix, scope, score window, apply mode | Yoast Optimizer → Settings |
+| **Bulk update** — find all "ok" posts and process them with a live progress bar | Yoast Optimizer → Bulk Update |
+| **On-save processing** — assesses a post a minute after you save it (after Yoast has written its score) | automatic |
+| **Cron catch-up** — a scheduled sweep (hourly / twice-daily / daily) picks up posts that changed or were missed | automatic |
+| **Tracking table** — one row per post with scores, content hash, issues, changes and status, to avoid duplicate work | `{prefix}_cqc_yo_tracking` |
+| **Review & apply** — see before/after for each proposed change and apply or discard pending drafts | Yoast Optimizer → Dashboard |
+
+## Install
+
+1. Copy the `cqc-yoast-optimizer` folder into `wp-content/plugins/`.
+2. In **Plugins**, activate **CQC Yoast SEO Optimizer**. (Activation creates the tracking table and schedules the cron sweep.)
+3. Go to **Yoast Optimizer → Settings**, paste at least one API key (OpenAI is the default provider), set the model, and click **Test**.
+4. Choose what to fix and your **apply mode** (Draft is recommended).
+5. Run **Yoast Optimizer → Bulk Update** for a first pass, or just let on-save + cron handle posts going forward.
+
+Requires PHP 7.4+ and WordPress 5.8+. Yoast SEO should be active.
+
+## Apply modes
+
+- **Draft / revision (default & recommended).** The live post is never touched. Body improvements are written as a WordPress **revision** (restore them from the post's *Revisions* screen). Meta/title/keyphrase/alt changes are stored as **pending** and shown on the Dashboard with **Apply** / **Discard** buttons.
+- **Auto.** Changes are written to the live post and Yoast fields immediately. A revision of the previous state is saved first so you can undo.
+
+## How it reads Yoast (important)
+
+Yoast computes the per-check recommendations you see in the editor metabox ("meta description too short", "keyphrase not in introduction", etc.) **in JavaScript, in the editor**. Those individual results are **not stored in the database** — only the final numeric scores are (`_yoast_wpseo_linkdex` for SEO, `_yoast_wpseo_content_score` for readability).
+
+So a server-side plugin cannot read Yoast's literal recommendation text. This plugin instead:
+
+1. Uses the stored Yoast score to decide a post is "ok" rated, then
+2. **Re-implements the most impactful Yoast checks on the server** (meta description length & keyphrase, keyphrase in title/intro/subheadings, keyphrase density, content length, image alt text) to build the concrete issue list the LLM acts on.
+
+These checks mirror Yoast's documented thresholds. After changes are applied and you next open the post (or the cron re-reads it), Yoast recalculates its own score normally.
+
+## API keys & security
+
+Keys are stored in `wp_options` (as every plugin storing credentials must) and are lightly obfuscated at rest using AES derived from your WordPress salts. This is obfuscation, not a secrets vault — protect your database and use a strong, unique `wp-config.php` salt set. Leaving a key field blank on save keeps the existing key.
+
+## Tracking table schema
+
+`{prefix}_cqc_yo_tracking` — one row per post:
+
+`post_id`, `status` (pending / skipped / optimized / no_change / applied / error), `seo_score_before`, `readability_score_before`, `content_hash`, `focus_keyphrase`, `issues_json`, `changes_json`, `revision_id`, `provider`, `model`, `message`, `assessed_at`, `updated_at`.
+
+The `content_hash` + `status` pair is how duplicate work is avoided: if a post's content is unchanged since it was last handled, it is skipped.
+
+## Uninstall
+
+Deleting the plugin from the Plugins screen runs `uninstall.php`, which drops the tracking table, removes options and pending-change meta, and clears the cron.
+
+## File layout
+
+```
+cqc-yoast-optimizer/
+├── cqc-yoast-optimizer.php        Bootstrap, constants, activation/cron setup
+├── uninstall.php                  Full cleanup on delete
+├── includes/
+│   ├── class-cqc-yo-plugin.php        Orchestrator
+│   ├── class-cqc-yo-db.php            Tracking table data layer
+│   ├── class-cqc-yo-settings.php      Settings + key obfuscation
+│   ├── class-cqc-yo-yoast-reader.php  Reads Yoast meta + server-side checks
+│   ├── class-cqc-yo-llm-client.php    OpenAI / OpenRouter / Anthropic client
+│   ├── class-cqc-yo-optimizer.php     Core: assess → prompt → apply
+│   ├── class-cqc-yo-cron.php          save_post hook + cron sweep
+│   └── class-cqc-yo-admin.php         Settings, bulk update, dashboard, AJAX
+└── assets/
+    ├── admin.js
+    └── admin.css
+```
+
+## Notes & limitations
+
+- LLM output is validated (lengths clamped, HTML run through `wp_kses_post`, body rejected if it shrinks more than 40%), but **review the changes** — especially body edits — before applying. Draft mode exists for exactly this reason.
+- The plugin does not call any Yoast internals, so it is resilient to Yoast updates, but it also cannot force Yoast to recompute a score headlessly. Scores refresh when the post is opened in the editor.
+- Bulk processing runs one post per request from the browser with a short delay to stay within typical PHP/API rate limits.

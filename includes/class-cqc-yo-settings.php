@@ -1,0 +1,223 @@
+<?php
+/**
+ * Settings access + sane defaults. API keys are stored in the options table.
+ *
+ * Note on key storage: WordPress has no built-in secret vault, so keys live in
+ * wp_options like every other plugin's credentials. We lightly obfuscate them at
+ * rest (base64 + a salt derived from WP auth salts) to avoid plain-text in DB
+ * dumps. This is obfuscation, not strong encryption — protect the DB itself.
+ *
+ * @package CQC_Yoast_Optimizer
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class CQC_YO_Settings {
+
+	/**
+	 * Default settings.
+	 *
+	 * @return array
+	 */
+	public static function defaults() {
+		return array(
+			'default_provider'  => 'openai', // openai | openrouter | anthropic
+			'openai_key'        => '',
+			'openai_model'      => 'gpt-4o-mini',
+			'openrouter_key'    => '',
+			'openrouter_model'  => 'openai/gpt-4o-mini',
+			'anthropic_key'     => '',
+			'anthropic_model'   => 'claude-3-5-sonnet-latest',
+
+			// What the plugin is allowed to change.
+			'fix_meta_desc'     => 1,
+			'fix_seo_title'     => 1,
+			'fix_focus_kw'      => 1,
+			'fix_alt_text'      => 1,
+			'fix_body'          => 1,
+
+			// Scope / behaviour.
+			'post_types'        => array( 'post' ), // Posts only by default.
+			'min_score'         => 41,  // "ok" lower bound (Yoast).
+			'max_score'         => 70,  // "ok" upper bound (Yoast).
+			'apply_mode'        => 'draft', // draft = save as pending revision, never touch live.
+			'run_on_save'       => 1,
+			'cron_recurrence'   => 'daily',
+			'cron_batch_size'   => 15,
+			'enable_logging'    => 1,
+		);
+	}
+
+	/**
+	 * Get merged settings.
+	 *
+	 * @return array
+	 */
+	public static function get() {
+		$saved = get_option( CQC_YO_OPTION_KEY, array() );
+		if ( ! is_array( $saved ) ) {
+			$saved = array();
+		}
+		return wp_parse_args( $saved, self::defaults() );
+	}
+
+	/**
+	 * Single value helper.
+	 *
+	 * @param string $key     Setting key.
+	 * @param mixed  $default Fallback.
+	 * @return mixed
+	 */
+	public static function value( $key, $default = null ) {
+		$all = self::get();
+		return array_key_exists( $key, $all ) ? $all[ $key ] : $default;
+	}
+
+	/**
+	 * Persist settings after sanitising.
+	 *
+	 * @param array $input Raw input (usually $_POST).
+	 * @return array Saved settings.
+	 */
+	public static function save( array $input ) {
+		$defaults = self::defaults();
+		$current  = self::get();
+		$out      = array();
+
+		$out['default_provider'] = in_array( $input['default_provider'] ?? '', array( 'openai', 'openrouter', 'anthropic' ), true )
+			? $input['default_provider']
+			: $defaults['default_provider'];
+
+		// API keys: only overwrite if a non-empty value was submitted, so a blank
+		// field does not wipe an existing key. Stored obfuscated.
+		foreach ( array( 'openai_key', 'openrouter_key', 'anthropic_key' ) as $k ) {
+			$submitted = isset( $input[ $k ] ) ? trim( (string) $input[ $k ] ) : '';
+			if ( '' !== $submitted && '********' !== $submitted ) {
+				$out[ $k ] = self::encrypt( $submitted );
+			} else {
+				$out[ $k ] = $current[ $k ]; // keep existing (already encrypted).
+			}
+		}
+
+		foreach ( array( 'openai_model', 'openrouter_model', 'anthropic_model' ) as $k ) {
+			$out[ $k ] = isset( $input[ $k ] ) ? sanitize_text_field( $input[ $k ] ) : $defaults[ $k ];
+		}
+
+		foreach ( array( 'fix_meta_desc', 'fix_seo_title', 'fix_focus_kw', 'fix_alt_text', 'fix_body', 'run_on_save', 'enable_logging' ) as $k ) {
+			$out[ $k ] = empty( $input[ $k ] ) ? 0 : 1;
+		}
+
+		$pt = isset( $input['post_types'] ) ? (array) $input['post_types'] : array();
+		$pt = array_values( array_filter( array_map( 'sanitize_key', $pt ) ) );
+		$out['post_types'] = $pt ? $pt : $defaults['post_types'];
+
+		$out['min_score'] = isset( $input['min_score'] ) ? max( 1, min( 100, (int) $input['min_score'] ) ) : $defaults['min_score'];
+		$out['max_score'] = isset( $input['max_score'] ) ? max( 1, min( 100, (int) $input['max_score'] ) ) : $defaults['max_score'];
+		if ( $out['min_score'] > $out['max_score'] ) {
+			$tmp              = $out['min_score'];
+			$out['min_score'] = $out['max_score'];
+			$out['max_score'] = $tmp;
+		}
+
+		$out['apply_mode']      = 'auto' === ( $input['apply_mode'] ?? '' ) ? 'auto' : 'draft';
+		$out['cron_recurrence'] = in_array( $input['cron_recurrence'] ?? '', array( 'hourly', 'twicedaily', 'daily' ), true )
+			? $input['cron_recurrence']
+			: $defaults['cron_recurrence'];
+		$out['cron_batch_size'] = isset( $input['cron_batch_size'] ) ? max( 1, min( 100, (int) $input['cron_batch_size'] ) ) : $defaults['cron_batch_size'];
+
+		update_option( CQC_YO_OPTION_KEY, $out );
+
+		// Re-sync cron schedule if the recurrence changed.
+		self::resync_cron( $out['cron_recurrence'] );
+
+		return $out;
+	}
+
+	/**
+	 * Reschedule cron when recurrence changes.
+	 *
+	 * @param string $recurrence Schedule slug.
+	 */
+	private static function resync_cron( $recurrence ) {
+		$ts = wp_next_scheduled( CQC_YO_CRON_HOOK );
+		if ( $ts ) {
+			wp_unschedule_event( $ts, CQC_YO_CRON_HOOK );
+		}
+		wp_schedule_event( time() + 300, $recurrence, CQC_YO_CRON_HOOK );
+	}
+
+	/**
+	 * Return the decrypted API key for a provider.
+	 *
+	 * @param string $provider openai|openrouter|anthropic.
+	 * @return string
+	 */
+	public static function api_key( $provider ) {
+		$map = array(
+			'openai'     => 'openai_key',
+			'openrouter' => 'openrouter_key',
+			'anthropic'  => 'anthropic_key',
+		);
+		if ( ! isset( $map[ $provider ] ) ) {
+			return '';
+		}
+		$stored = self::value( $map[ $provider ], '' );
+		return $stored ? self::decrypt( $stored ) : '';
+	}
+
+	/**
+	 * Whether a given provider has a usable key.
+	 *
+	 * @param string $provider Provider slug.
+	 * @return bool
+	 */
+	public static function provider_ready( $provider ) {
+		return '' !== self::api_key( $provider );
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Lightweight at-rest obfuscation for stored keys.
+	 * ------------------------------------------------------------------- */
+
+	private static function cipher_key() {
+		// Derive a stable key from WP salts. If salts are the defaults this is
+		// weak, but it is strictly better than plaintext.
+		$seed = ( defined( 'AUTH_KEY' ) ? AUTH_KEY : 'cqc' ) . ( defined( 'SECURE_AUTH_SALT' ) ? SECURE_AUTH_SALT : 'yo' );
+		return hash( 'sha256', $seed, true );
+	}
+
+	/**
+	 * @param string $plain Plain text.
+	 * @return string Base64 string, prefixed so we can detect format.
+	 */
+	public static function encrypt( $plain ) {
+		if ( function_exists( 'openssl_encrypt' ) ) {
+			$iv  = substr( hash( 'sha256', self::cipher_key() ), 0, 16 );
+			$enc = openssl_encrypt( $plain, 'AES-256-CBC', self::cipher_key(), 0, $iv );
+			if ( false !== $enc ) {
+				return 'enc:' . $enc;
+			}
+		}
+		// Fallback: base64 only.
+		return 'b64:' . base64_encode( $plain ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+	}
+
+	/**
+	 * @param string $stored Stored value.
+	 * @return string Plain text.
+	 */
+	public static function decrypt( $stored ) {
+		if ( 0 === strpos( $stored, 'enc:' ) && function_exists( 'openssl_decrypt' ) ) {
+			$iv  = substr( hash( 'sha256', self::cipher_key() ), 0, 16 );
+			$dec = openssl_decrypt( substr( $stored, 4 ), 'AES-256-CBC', self::cipher_key(), 0, $iv );
+			return false === $dec ? '' : $dec;
+		}
+		if ( 0 === strpos( $stored, 'b64:' ) ) {
+			return (string) base64_decode( substr( $stored, 4 ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+		}
+		// Legacy / plain.
+		return $stored;
+	}
+}

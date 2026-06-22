@@ -1,0 +1,546 @@
+<?php
+/**
+ * Admin interface: menus, settings page, bulk-update screen, status/history table
+ * with a pending-changes review/apply flow, plus the AJAX endpoints behind them.
+ *
+ * @package CQC_Yoast_Optimizer
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class CQC_YO_Admin {
+
+	const MENU_SLUG  = 'cqc-yo';
+	const CAPABILITY = 'manage_options';
+	const NONCE      = 'cqc_yo_nonce';
+
+	/** @var CQC_YO_Optimizer */
+	private $optimizer;
+
+	public function __construct( CQC_YO_Optimizer $optimizer ) {
+		$this->optimizer = $optimizer;
+	}
+
+	public function register() {
+		add_action( 'admin_menu', array( $this, 'menu' ) );
+		add_action( 'admin_enqueue_scripts', array( $this, 'assets' ) );
+		add_action( 'admin_post_cqc_yo_save_settings', array( $this, 'handle_save_settings' ) );
+
+		// AJAX.
+		add_action( 'wp_ajax_cqc_yo_test_connection', array( $this, 'ajax_test_connection' ) );
+		add_action( 'wp_ajax_cqc_yo_collect_candidates', array( $this, 'ajax_collect_candidates' ) );
+		add_action( 'wp_ajax_cqc_yo_process_one', array( $this, 'ajax_process_one' ) );
+		add_action( 'wp_ajax_cqc_yo_apply_pending', array( $this, 'ajax_apply_pending' ) );
+		add_action( 'wp_ajax_cqc_yo_discard_pending', array( $this, 'ajax_discard_pending' ) );
+
+		// Notice if Yoast missing.
+		add_action( 'admin_notices', array( $this, 'maybe_yoast_notice' ) );
+	}
+
+	public function menu() {
+		add_menu_page(
+			'Yoast Optimizer',
+			'Yoast Optimizer',
+			self::CAPABILITY,
+			self::MENU_SLUG,
+			array( $this, 'render_dashboard' ),
+			'dashicons-search',
+			81
+		);
+		add_submenu_page( self::MENU_SLUG, 'Dashboard & Status', 'Dashboard', self::CAPABILITY, self::MENU_SLUG, array( $this, 'render_dashboard' ) );
+		add_submenu_page( self::MENU_SLUG, 'Bulk Update', 'Bulk Update', self::CAPABILITY, self::MENU_SLUG . '-bulk', array( $this, 'render_bulk' ) );
+		add_submenu_page( self::MENU_SLUG, 'Settings', 'Settings', self::CAPABILITY, self::MENU_SLUG . '-settings', array( $this, 'render_settings' ) );
+	}
+
+	public function assets( $hook ) {
+		if ( false === strpos( $hook, self::MENU_SLUG ) ) {
+			return;
+		}
+		wp_enqueue_style( 'cqc-yo-admin', CQC_YO_URL . 'assets/admin.css', array(), CQC_YO_VERSION );
+		wp_enqueue_script( 'cqc-yo-admin', CQC_YO_URL . 'assets/admin.js', array( 'jquery' ), CQC_YO_VERSION, true );
+		wp_localize_script(
+			'cqc-yo-admin',
+			'CQC_YO',
+			array(
+				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
+				'nonce'   => wp_create_nonce( self::NONCE ),
+			)
+		);
+	}
+
+	public function maybe_yoast_notice() {
+		if ( CQC_YO_Plugin::yoast_active() ) {
+			return;
+		}
+		$screen = get_current_screen();
+		if ( ! $screen || false === strpos( $screen->id, self::MENU_SLUG ) ) {
+			return;
+		}
+		echo '<div class="notice notice-warning"><p><strong>CQC Yoast Optimizer:</strong> Yoast SEO does not appear to be active. The plugin reads Yoast scores and meta — install/activate Yoast SEO for full functionality.</p></div>';
+	}
+
+	/* ================================================================== *
+	 * DASHBOARD / STATUS
+	 * ================================================================== */
+
+	public function render_dashboard() {
+		$this->guard();
+		$counts    = CQC_YO_DB::status_counts();
+		$paged     = isset( $_GET['paged'] ) ? max( 1, (int) $_GET['paged'] ) : 1; // phpcs:ignore WordPress.Security.NonceVerification
+		$status    = isset( $_GET['fstatus'] ) ? sanitize_key( $_GET['fstatus'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+		$per_page  = 25;
+		$result    = CQC_YO_DB::query(
+			array(
+				'status'   => $status,
+				'page'     => $paged,
+				'per_page' => $per_page,
+			)
+		);
+		$rows      = $result['rows'];
+		$total     = $result['total'];
+		$pages     = max( 1, (int) ceil( $total / $per_page ) );
+		$last_cron = get_option( 'cqc_yo_last_cron' );
+		?>
+		<div class="wrap cqc-yo">
+			<h1>Yoast Optimizer — Dashboard</h1>
+
+			<div class="cqc-yo-cards">
+				<?php
+				$labels = array(
+					CQC_YO_DB::STATUS_OPTIMIZED => 'Optimized (pending review)',
+					CQC_YO_DB::STATUS_APPLIED   => 'Applied live',
+					CQC_YO_DB::STATUS_NOCHANGE  => 'No change needed',
+					CQC_YO_DB::STATUS_SKIPPED   => 'Skipped',
+					CQC_YO_DB::STATUS_ERROR     => 'Errors',
+				);
+				foreach ( $labels as $key => $label ) :
+					?>
+					<div class="cqc-yo-card cqc-yo-<?php echo esc_attr( $key ); ?>">
+						<span class="cqc-yo-num"><?php echo (int) ( $counts[ $key ] ?? 0 ); ?></span>
+						<span class="cqc-yo-label"><?php echo esc_html( $label ); ?></span>
+					</div>
+				<?php endforeach; ?>
+			</div>
+
+			<?php if ( $last_cron ) : ?>
+				<p class="description">Last cron sweep: <?php echo esc_html( $last_cron['time'] ); ?> — processed <?php echo (int) $last_cron['processed']; ?> of <?php echo (int) $last_cron['found']; ?> found.</p>
+			<?php endif; ?>
+
+			<h2 style="margin-top:20px;">History</h2>
+			<form method="get">
+				<input type="hidden" name="page" value="<?php echo esc_attr( self::MENU_SLUG ); ?>">
+				<label>Filter:
+					<select name="fstatus" onchange="this.form.submit()">
+						<option value="">All</option>
+						<?php foreach ( $labels as $key => $label ) : ?>
+							<option value="<?php echo esc_attr( $key ); ?>" <?php selected( $status, $key ); ?>><?php echo esc_html( $label ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</label>
+			</form>
+
+			<table class="widefat striped cqc-yo-table">
+				<thead>
+					<tr>
+						<th>Post</th>
+						<th>Status</th>
+						<th>SEO score</th>
+						<th>Keyphrase</th>
+						<th>Provider</th>
+						<th>Detail</th>
+						<th>Updated</th>
+						<th>Actions</th>
+					</tr>
+				</thead>
+				<tbody>
+				<?php if ( empty( $rows ) ) : ?>
+					<tr><td colspan="8">No records yet. Run a bulk update or save a post to get started.</td></tr>
+				<?php else : ?>
+					<?php foreach ( $rows as $row ) : ?>
+						<?php
+						$pid     = (int) $row['post_id'];
+						$title   = get_the_title( $pid );
+						$edit    = get_edit_post_link( $pid );
+						$pending = get_post_meta( $pid, CQC_YO_Optimizer::PENDING_META, true );
+						$changes = $row['changes_json'] ? json_decode( $row['changes_json'], true ) : array();
+						?>
+						<tr>
+							<td>
+								<?php if ( $edit ) : ?>
+									<a href="<?php echo esc_url( $edit ); ?>"><?php echo esc_html( $title ? $title : '(no title) #' . $pid ); ?></a>
+								<?php else : ?>
+									<?php echo esc_html( $title ? $title : '#' . $pid ); ?>
+								<?php endif; ?>
+							</td>
+							<td><span class="cqc-yo-badge cqc-yo-<?php echo esc_attr( $row['status'] ); ?>"><?php echo esc_html( $row['status'] ); ?></span></td>
+							<td><?php echo esc_html( (string) $row['seo_score_before'] ); ?></td>
+							<td><?php echo esc_html( (string) $row['focus_keyphrase'] ); ?></td>
+							<td><?php echo esc_html( (string) $row['provider'] ); ?></td>
+							<td class="cqc-yo-detail"><?php echo esc_html( (string) $row['message'] ); ?></td>
+							<td><?php echo esc_html( (string) $row['updated_at'] ); ?></td>
+							<td>
+								<?php if ( ! empty( $pending ) && is_array( $pending ) ) : ?>
+									<button class="button button-small cqc-yo-review" data-post="<?php echo esc_attr( $pid ); ?>">Review</button>
+								<?php elseif ( ! empty( $changes ) ) : ?>
+									<button class="button button-small cqc-yo-review" data-post="<?php echo esc_attr( $pid ); ?>">View</button>
+								<?php endif; ?>
+							</td>
+						</tr>
+						<tr class="cqc-yo-review-row" id="cqc-yo-review-<?php echo esc_attr( $pid ); ?>" style="display:none;">
+							<td colspan="8">
+								<?php $this->render_changes_block( $pid, $changes, ! empty( $pending ) ); ?>
+							</td>
+						</tr>
+					<?php endforeach; ?>
+				<?php endif; ?>
+				</tbody>
+			</table>
+
+			<?php if ( $pages > 1 ) : ?>
+				<div class="tablenav"><div class="tablenav-pages">
+					<?php
+					$base = add_query_arg(
+						array(
+							'page'    => self::MENU_SLUG,
+							'fstatus' => $status,
+							'paged'   => '%#%',
+						),
+						admin_url( 'admin.php' )
+					);
+					echo wp_kses_post(
+						paginate_links(
+							array(
+								'base'    => $base,
+								'format'  => '',
+								'current' => $paged,
+								'total'   => $pages,
+							)
+						)
+					);
+					?>
+				</div></div>
+			<?php endif; ?>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Render a before/after change block for one post.
+	 *
+	 * @param int   $pid       Post ID.
+	 * @param array $changes   Change set.
+	 * @param bool  $is_pending Whether changes are pending (show Apply/Discard).
+	 */
+	private function render_changes_block( $pid, $changes, $is_pending ) {
+		$meta = CQC_YO_Yoast_Reader::get_meta( $pid );
+		echo '<div class="cqc-yo-changes">';
+
+		if ( empty( $changes ) ) {
+			echo '<p>No stored change detail.</p></div>';
+			return;
+		}
+
+		$rows = array(
+			'seo_title'        => array( 'SEO title', $meta['seo_title'] ),
+			'meta_description' => array( 'Meta description', $meta['meta_description'] ),
+			'focus_keyphrase'  => array( 'Focus keyphrase', $meta['focus_keyphrase'] ),
+		);
+		foreach ( $rows as $key => $info ) {
+			if ( ! isset( $changes[ $key ] ) ) {
+				continue;
+			}
+			echo '<div class="cqc-yo-diff"><strong>' . esc_html( $info[0] ) . '</strong>';
+			echo '<div class="cqc-yo-before"><em>Before:</em> ' . esc_html( $info[1] !== '' ? $info[1] : '(empty)' ) . '</div>';
+			echo '<div class="cqc-yo-after"><em>After:</em> ' . esc_html( $changes[ $key ] ) . '</div></div>';
+		}
+
+		if ( isset( $changes['image_alts'] ) && is_array( $changes['image_alts'] ) ) {
+			echo '<div class="cqc-yo-diff"><strong>Image alt text</strong>';
+			foreach ( $changes['image_alts'] as $src => $alt ) {
+				echo '<div class="cqc-yo-after"><code>' . esc_html( basename( (string) $src ) ) . '</code> → ' . esc_html( $alt ) . '</div>';
+			}
+			echo '</div>';
+		}
+
+		if ( isset( $changes['body_html'] ) ) {
+			echo '<div class="cqc-yo-diff"><strong>Body content</strong> <span class="description">(revised — restore from the post\'s Revisions screen, or apply below)</span></div>';
+		}
+
+		if ( ! empty( $changes['notes'] ) ) {
+			echo '<p class="description">Model notes: ' . esc_html( $changes['notes'] ) . '</p>';
+		}
+
+		if ( $is_pending ) {
+			echo '<p class="cqc-yo-actions">';
+			echo '<button class="button button-primary cqc-yo-apply" data-post="' . esc_attr( $pid ) . '">Apply to live post</button> ';
+			echo '<button class="button cqc-yo-discard" data-post="' . esc_attr( $pid ) . '">Discard</button>';
+			echo ' <span class="cqc-yo-action-result"></span>';
+			echo '</p>';
+		}
+
+		echo '</div>';
+	}
+
+	/* ================================================================== *
+	 * BULK UPDATE
+	 * ================================================================== */
+
+	public function render_bulk() {
+		$this->guard();
+		$settings = CQC_YO_Settings::get();
+		$ready    = CQC_YO_Settings::provider_ready( $settings['default_provider'] );
+		?>
+		<div class="wrap cqc-yo">
+			<h1>Bulk Update</h1>
+			<p>This scans published posts whose Yoast SEO score is in the "ok" range
+			(<?php echo (int) $settings['min_score']; ?>–<?php echo (int) $settings['max_score']; ?>),
+			then uses <strong><?php echo esc_html( $settings['default_provider'] ); ?></strong> to generate improvements.
+			Apply mode is <strong><?php echo 'auto' === $settings['apply_mode'] ? 'Auto (writes live)' : 'Draft (pending review)'; ?></strong>.</p>
+
+			<?php if ( ! $ready ) : ?>
+				<div class="notice notice-error inline"><p>The default provider has no API key set. Add one under <a href="<?php echo esc_url( admin_url( 'admin.php?page=' . self::MENU_SLUG . '-settings' ) ); ?>">Settings</a> first.</p></div>
+			<?php endif; ?>
+
+			<p>
+				<label><input type="checkbox" id="cqc-yo-force"> Re-process posts even if already handled</label>
+			</p>
+
+			<p>
+				<button class="button button-primary" id="cqc-yo-start" <?php disabled( ! $ready ); ?>>Find candidates &amp; start</button>
+				<button class="button" id="cqc-yo-stop" style="display:none;">Stop</button>
+			</p>
+
+			<div id="cqc-yo-progress" style="display:none;">
+				<div class="cqc-yo-bar"><div class="cqc-yo-bar-fill" id="cqc-yo-bar-fill"></div></div>
+				<p id="cqc-yo-progress-text"></p>
+			</div>
+
+			<table class="widefat striped cqc-yo-table" id="cqc-yo-log" style="display:none;">
+				<thead><tr><th>Post</th><th>Result</th><th>Detail</th></tr></thead>
+				<tbody></tbody>
+			</table>
+		</div>
+		<?php
+	}
+
+	/* ================================================================== *
+	 * SETTINGS
+	 * ================================================================== */
+
+	public function render_settings() {
+		$this->guard();
+		$s            = CQC_YO_Settings::get();
+		$post_types   = get_post_types( array( 'public' => true ), 'objects' );
+		$saved_notice = isset( $_GET['updated'] ) ? true : false; // phpcs:ignore WordPress.Security.NonceVerification
+		$has_key      = array(
+			'openai'     => CQC_YO_Settings::provider_ready( 'openai' ),
+			'openrouter' => CQC_YO_Settings::provider_ready( 'openrouter' ),
+			'anthropic'  => CQC_YO_Settings::provider_ready( 'anthropic' ),
+		);
+		?>
+		<div class="wrap cqc-yo">
+			<h1>Yoast Optimizer — Settings</h1>
+			<?php if ( $saved_notice ) : ?>
+				<div class="notice notice-success is-dismissible"><p>Settings saved.</p></div>
+			<?php endif; ?>
+
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="cqc_yo_save_settings">
+				<?php wp_nonce_field( 'cqc_yo_settings_save', 'cqc_yo_settings_nonce' ); ?>
+
+				<h2 class="title">LLM providers</h2>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row">Default provider</th>
+						<td>
+							<select name="default_provider">
+								<option value="openai" <?php selected( $s['default_provider'], 'openai' ); ?>>OpenAI (ChatGPT)</option>
+								<option value="openrouter" <?php selected( $s['default_provider'], 'openrouter' ); ?>>OpenRouter</option>
+								<option value="anthropic" <?php selected( $s['default_provider'], 'anthropic' ); ?>>Anthropic (Claude)</option>
+							</select>
+						</td>
+					</tr>
+
+					<tr>
+						<th scope="row">OpenAI API key</th>
+						<td>
+							<input type="password" name="openai_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo $has_key['openai'] ? '******** (saved — leave blank to keep)' : 'sk-...'; ?>">
+							<br><input type="text" name="openai_model" class="regular-text" value="<?php echo esc_attr( $s['openai_model'] ); ?>">
+							<p class="description">Model, e.g. <code>gpt-4o-mini</code>, <code>gpt-4o</code>.</p>
+							<button type="button" class="button cqc-yo-test" data-provider="openai">Test</button> <span class="cqc-yo-test-result" data-provider="openai"></span>
+						</td>
+					</tr>
+
+					<tr>
+						<th scope="row">OpenRouter API key</th>
+						<td>
+							<input type="password" name="openrouter_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo $has_key['openrouter'] ? '******** (saved — leave blank to keep)' : 'sk-or-...'; ?>">
+							<br><input type="text" name="openrouter_model" class="regular-text" value="<?php echo esc_attr( $s['openrouter_model'] ); ?>">
+							<p class="description">Model, e.g. <code>openai/gpt-4o-mini</code>, <code>anthropic/claude-3.5-sonnet</code>.</p>
+							<button type="button" class="button cqc-yo-test" data-provider="openrouter">Test</button> <span class="cqc-yo-test-result" data-provider="openrouter"></span>
+						</td>
+					</tr>
+
+					<tr>
+						<th scope="row">Anthropic API key</th>
+						<td>
+							<input type="password" name="anthropic_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo $has_key['anthropic'] ? '******** (saved — leave blank to keep)' : 'sk-ant-...'; ?>">
+							<br><input type="text" name="anthropic_model" class="regular-text" value="<?php echo esc_attr( $s['anthropic_model'] ); ?>">
+							<p class="description">Model, e.g. <code>claude-3-5-sonnet-latest</code>, <code>claude-3-5-haiku-latest</code>.</p>
+							<button type="button" class="button cqc-yo-test" data-provider="anthropic">Test</button> <span class="cqc-yo-test-result" data-provider="anthropic"></span>
+						</td>
+					</tr>
+				</table>
+
+				<h2 class="title">What to fix</h2>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row">Allowed changes</th>
+						<td>
+							<label><input type="checkbox" name="fix_meta_desc" value="1" <?php checked( $s['fix_meta_desc'] ); ?>> Meta description</label><br>
+							<label><input type="checkbox" name="fix_seo_title" value="1" <?php checked( $s['fix_seo_title'] ); ?>> SEO title</label><br>
+							<label><input type="checkbox" name="fix_focus_kw" value="1" <?php checked( $s['fix_focus_kw'] ); ?>> Focus keyphrase (suggest when missing)</label><br>
+							<label><input type="checkbox" name="fix_alt_text" value="1" <?php checked( $s['fix_alt_text'] ); ?>> Image alt text</label><br>
+							<label><input type="checkbox" name="fix_body" value="1" <?php checked( $s['fix_body'] ); ?>> Body content tweaks</label>
+						</td>
+					</tr>
+				</table>
+
+				<h2 class="title">Scope &amp; behaviour</h2>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row">Post types</th>
+						<td>
+							<?php foreach ( $post_types as $pt ) : ?>
+								<label style="margin-right:12px;"><input type="checkbox" name="post_types[]" value="<?php echo esc_attr( $pt->name ); ?>" <?php checked( in_array( $pt->name, (array) $s['post_types'], true ) ); ?>> <?php echo esc_html( $pt->labels->singular_name ); ?></label>
+							<?php endforeach; ?>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">"OK" score window</th>
+						<td>
+							<input type="number" name="min_score" min="1" max="100" value="<?php echo esc_attr( $s['min_score'] ); ?>" style="width:80px;"> to
+							<input type="number" name="max_score" min="1" max="100" value="<?php echo esc_attr( $s['max_score'] ); ?>" style="width:80px;">
+							<p class="description">Yoast rates 41–70 as "ok". Posts with an SEO score in this range are targeted.</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">Apply mode</th>
+						<td>
+							<label><input type="radio" name="apply_mode" value="draft" <?php checked( $s['apply_mode'], 'draft' ); ?>> Draft / revision — never touch the live post; changes wait for review</label><br>
+							<label><input type="radio" name="apply_mode" value="auto" <?php checked( $s['apply_mode'], 'auto' ); ?>> Auto — write changes to the live post immediately</label>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">On save</th>
+						<td><label><input type="checkbox" name="run_on_save" value="1" <?php checked( $s['run_on_save'] ); ?>> Assess a post shortly after it is saved</label></td>
+					</tr>
+					<tr>
+						<th scope="row">Cron sweep</th>
+						<td>
+							<select name="cron_recurrence">
+								<option value="hourly" <?php selected( $s['cron_recurrence'], 'hourly' ); ?>>Hourly</option>
+								<option value="twicedaily" <?php selected( $s['cron_recurrence'], 'twicedaily' ); ?>>Twice daily</option>
+								<option value="daily" <?php selected( $s['cron_recurrence'], 'daily' ); ?>>Daily</option>
+							</select>
+							batch of <input type="number" name="cron_batch_size" min="1" max="100" value="<?php echo esc_attr( $s['cron_batch_size'] ); ?>" style="width:70px;"> posts per run
+							<p class="description">Catches posts that changed or were missed since the last run.</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">Logging</th>
+						<td><label><input type="checkbox" name="enable_logging" value="1" <?php checked( $s['enable_logging'] ); ?>> Record cron run summaries</label></td>
+					</tr>
+				</table>
+
+				<?php submit_button( 'Save settings' ); ?>
+			</form>
+		</div>
+		<?php
+	}
+
+	public function handle_save_settings() {
+		$this->guard();
+		check_admin_referer( 'cqc_yo_settings_save', 'cqc_yo_settings_nonce' );
+		CQC_YO_Settings::save( wp_unslash( $_POST ) );
+		wp_safe_redirect( admin_url( 'admin.php?page=' . self::MENU_SLUG . '-settings&updated=1' ) );
+		exit;
+	}
+
+	/* ================================================================== *
+	 * AJAX
+	 * ================================================================== */
+
+	private function verify_ajax() {
+		if ( ! current_user_can( self::CAPABILITY ) ) {
+			wp_send_json_error( array( 'message' => 'Insufficient permissions.' ), 403 );
+		}
+		check_ajax_referer( self::NONCE, 'nonce' );
+	}
+
+	public function ajax_test_connection() {
+		$this->verify_ajax();
+		$provider = isset( $_POST['provider'] ) ? sanitize_key( $_POST['provider'] ) : '';
+		$client   = new CQC_YO_LLM_Client( $provider );
+		$res      = $client->test_connection();
+		if ( $res['ok'] ) {
+			wp_send_json_success( $res );
+		}
+		wp_send_json_error( $res );
+	}
+
+	public function ajax_collect_candidates() {
+		$this->verify_ajax();
+		$settings = CQC_YO_Settings::get();
+		$force    = ! empty( $_POST['force'] );
+		$ids      = $this->optimizer->find_candidates( $settings, 1000, ! $force );
+		wp_send_json_success(
+			array(
+				'ids'   => array_values( $ids ),
+				'total' => count( $ids ),
+			)
+		);
+	}
+
+	public function ajax_process_one() {
+		$this->verify_ajax();
+		$post_id = isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : 0;
+		$force   = ! empty( $_POST['force'] );
+		if ( ! $post_id ) {
+			wp_send_json_error( array( 'message' => 'Missing post_id.' ) );
+		}
+		$res   = $this->optimizer->process_post( $post_id, $force );
+		$title = get_the_title( $post_id );
+		wp_send_json_success(
+			array(
+				'post_id' => $post_id,
+				'title'   => $title ? $title : '#' . $post_id,
+				'edit'    => get_edit_post_link( $post_id, '' ),
+				'status'  => $res['status'],
+				'message' => $res['message'],
+			)
+		);
+	}
+
+	public function ajax_apply_pending() {
+		$this->verify_ajax();
+		$post_id = isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : 0;
+		$res     = $this->optimizer->apply_pending( $post_id );
+		$res['ok'] ? wp_send_json_success( $res ) : wp_send_json_error( $res );
+	}
+
+	public function ajax_discard_pending() {
+		$this->verify_ajax();
+		$post_id = isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : 0;
+		$res     = $this->optimizer->discard_pending( $post_id );
+		$res['ok'] ? wp_send_json_success( $res ) : wp_send_json_error( $res );
+	}
+
+	private function guard() {
+		if ( ! current_user_can( self::CAPABILITY ) ) {
+			wp_die( 'You do not have permission to access this page.' );
+		}
+	}
+}

@@ -1,0 +1,54 @@
+.cqc-yo .cqc-yo-cards {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin: 16px 0;
+}
+.cqc-yo-card {
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-left-width: 4px;
+	border-radius: 4px;
+	padding: 14px 18px;
+	min-width: 150px;
+	display: flex;
+	flex-direction: column;
+}
+.cqc-yo-card .cqc-yo-num { font-size: 26px; font-weight: 600; line-height: 1; }
+.cqc-yo-card .cqc-yo-label { color: #50575e; margin-top: 6px; font-size: 12px; }
+.cqc-yo-optimized { border-left-color: #2271b1; }
+.cqc-yo-applied   { border-left-color: #00a32a; }
+.cqc-yo-no_change { border-left-color: #8c8f94; }
+.cqc-yo-skipped   { border-left-color: #dba617; }
+.cqc-yo-error     { border-left-color: #d63638; }
+
+.cqc-yo-badge {
+	display: inline-block;
+	padding: 2px 8px;
+	border-radius: 10px;
+	font-size: 11px;
+	text-transform: capitalize;
+	color: #fff;
+	background: #8c8f94;
+}
+.cqc-yo-badge.cqc-yo-optimized { background: #2271b1; }
+.cqc-yo-badge.cqc-yo-applied   { background: #00a32a; }
+.cqc-yo-badge.cqc-yo-no_change { background: #8c8f94; }
+.cqc-yo-badge.cqc-yo-skipped   { background: #dba617; color: #1d2327; }
+.cqc-yo-badge.cqc-yo-error     { background: #d63638; }
+
+.cqc-yo-table .cqc-yo-detail { max-width: 320px; font-size: 12px; color: #50575e; }
+
+.cqc-yo-changes { background: #f6f7f7; border: 1px solid #dcdcde; border-radius: 4px; padding: 12px 16px; }
+.cqc-yo-diff { margin-bottom: 10px; }
+.cqc-yo-before { color: #777; }
+.cqc-yo-after { color: #1d2327; }
+.cqc-yo-actions { margin-top: 8px; }
+.cqc-yo-action-result { margin-left: 8px; color: #2271b1; }
+
+.cqc-yo-test-result.ok { color: #00a32a; }
+.cqc-yo-test-result.err { color: #d63638; }
+
+.cqc-yo-bar { background: #dcdcde; border-radius: 10px; height: 18px; overflow: hidden; max-width: 600px; }
+.cqc-yo-bar-fill { background: #2271b1; height: 100%; width: 0; transition: width 0.3s ease; }
+#cqc-yo-progress { margin: 16px 0; }
