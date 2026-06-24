@@ -14,6 +14,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Settings access and storage for the plugin.
+ */
 class CQC_YO_Settings {
 
 	/**
@@ -23,30 +26,30 @@ class CQC_YO_Settings {
 	 */
 	public static function defaults() {
 		return array(
-			'default_provider'  => 'openai', // openai | openrouter | anthropic
-			'openai_key'        => '',
-			'openai_model'      => 'gpt-4o-mini',
-			'openrouter_key'    => '',
-			'openrouter_model'  => 'openai/gpt-4o-mini',
-			'anthropic_key'     => '',
-			'anthropic_model'   => 'claude-3-5-sonnet-latest',
+			'default_provider'      => 'openai', // openai | openrouter | anthropic.
+			'openai_key'            => '',
+			'openai_model'          => 'gpt-4o-mini',
+			'openrouter_key'        => '',
+			'openrouter_model'      => 'openai/gpt-4o-mini',
+			'anthropic_key'         => '',
+			'anthropic_model'       => 'claude-3-5-sonnet-latest',
 
 			// What the plugin is allowed to change.
-			'fix_meta_desc'     => 1,
-			'fix_seo_title'     => 1,
-			'fix_focus_kw'      => 1,
-			'fix_alt_text'      => 1,
-			'fix_body'          => 1,
+			'fix_meta_desc'         => 1,
+			'fix_seo_title'         => 1,
+			'fix_focus_kw'          => 1,
+			'fix_alt_text'          => 1,
+			'fix_body'              => 1,
 
 			// Scope / behaviour.
-			'post_types'        => array( 'post' ), // Posts only by default.
-			'min_score'         => 41,  // "ok" lower bound (Yoast).
-			'max_score'         => 70,  // "ok" upper bound (Yoast).
+			'post_types'            => array( 'post' ), // Posts only by default.
+			'min_score'             => 41,  // "ok" lower bound (Yoast).
+			'max_score'             => 70,  // "ok" upper bound (Yoast).
 			// Also target posts that have NO focus keyphrase set. These usually
 			// score 0 (Yoast cannot analyse without a keyphrase) and so fall
 			// outside the "ok" window; with this on, the LLM suggests one so a
 			// later pass can optimise the rest. Requires "Focus keyphrase" above.
-			'include_no_keyphrase' => 1,
+			'include_no_keyphrase'  => 1,
 			// Polylang: when active, only target posts in the site's DEFAULT
 			// language. Has no effect if Polylang is not installed.
 			'polylang_default_only' => 1,
@@ -55,11 +58,11 @@ class CQC_YO_Settings {
 			// effect unless that plugin (which registers the
 			// 'cq_afi_retranslate_post' hook) is active.
 			'retranslate_on_apply'  => 1,
-			'apply_mode'        => 'draft', // draft = save as pending revision, never touch live.
-			'run_on_save'       => 1,
-			'cron_recurrence'   => 'daily',
-			'cron_batch_size'   => 15,
-			'enable_logging'    => 1,
+			'apply_mode'            => 'draft', // draft = save as pending revision, never touch live.
+			'run_on_save'           => 1,
+			'cron_recurrence'       => 'daily',
+			'cron_batch_size'       => 15,
+			'enable_logging'        => 1,
 		);
 	}
 
@@ -79,13 +82,13 @@ class CQC_YO_Settings {
 	/**
 	 * Single value helper.
 	 *
-	 * @param string $key     Setting key.
-	 * @param mixed  $default Fallback.
+	 * @param string $key           Setting key.
+	 * @param mixed  $default_value Fallback.
 	 * @return mixed
 	 */
-	public static function value( $key, $default = null ) {
+	public static function value( $key, $default_value = null ) {
 		$all = self::get();
-		return array_key_exists( $key, $all ) ? $all[ $key ] : $default;
+		return array_key_exists( $key, $all ) ? $all[ $key ] : $default_value;
 	}
 
 	/**
@@ -122,8 +125,8 @@ class CQC_YO_Settings {
 			$out[ $k ] = empty( $input[ $k ] ) ? 0 : 1;
 		}
 
-		$pt = isset( $input['post_types'] ) ? (array) $input['post_types'] : array();
-		$pt = array_values( array_filter( array_map( 'sanitize_key', $pt ) ) );
+		$pt                = isset( $input['post_types'] ) ? (array) $input['post_types'] : array();
+		$pt                = array_values( array_filter( array_map( 'sanitize_key', $pt ) ) );
 		$out['post_types'] = $pt ? $pt : $defaults['post_types'];
 
 		$out['min_score'] = isset( $input['min_score'] ) ? max( 1, min( 100, (int) $input['min_score'] ) ) : $defaults['min_score'];
@@ -190,10 +193,17 @@ class CQC_YO_Settings {
 		return '' !== self::api_key( $provider );
 	}
 
-	/* ---------------------------------------------------------------------
+	/*
+	---------------------------------------------------------------------
 	 * Lightweight at-rest obfuscation for stored keys.
-	 * ------------------------------------------------------------------- */
+	 * -------------------------------------------------------------------
+	 */
 
+	/**
+	 * Derive a stable cipher key from WordPress salts.
+	 *
+	 * @return string Binary SHA-256 hash used as the cipher key.
+	 */
 	private static function cipher_key() {
 		// Derive a stable key from WP salts. If salts are the defaults this is
 		// weak, but it is strictly better than plaintext.
@@ -202,6 +212,8 @@ class CQC_YO_Settings {
 	}
 
 	/**
+	 * Obfuscate a plain-text value for storage.
+	 *
 	 * @param string $plain Plain text.
 	 * @return string Base64 string, prefixed so we can detect format.
 	 */
@@ -218,6 +230,8 @@ class CQC_YO_Settings {
 	}
 
 	/**
+	 * Reverse the at-rest obfuscation for a stored value.
+	 *
 	 * @param string $stored Stored value.
 	 * @return string Plain text.
 	 */

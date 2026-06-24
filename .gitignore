@@ -6,9 +6,10 @@ Thumbs.db
 .idea/
 .vscode/
 
-# PHP / Composer (in case tooling is added later)
+# PHP / Composer (dev-only PHPCS/WPCS tooling)
 /vendor/
-composer.lock
+# composer.lock is committed so CI installs are reproducible.
+!composer.lock
 *.log
 
 # Node (in case build tooling is added later)

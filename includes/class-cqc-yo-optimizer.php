@@ -18,6 +18,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Optimizer engine: assess a post, request improvements from the LLM, then store
+ * or apply the resulting change set per the configured apply mode.
+ */
 class CQC_YO_Optimizer {
 
 	const PENDING_META = '_cqc_yo_pending';
@@ -229,16 +233,16 @@ class CQC_YO_Optimizer {
 		$issues     = $assessment['issues'];
 
 		$base = array(
-			'ok'       => true,
-			'preview'  => true,
-			'post_id'  => (int) $post_id,
-			'rank'     => $rank,
-			'score'    => (int) $meta['seo_score'],
-			'in_scope' => $in_scope,
+			'ok'           => true,
+			'preview'      => true,
+			'post_id'      => (int) $post_id,
+			'rank'         => $rank,
+			'score'        => (int) $meta['seo_score'],
+			'in_scope'     => $in_scope,
 			'default_lang' => self::is_default_language( $post_id, $settings ),
-			'issues'   => $issues,
-			'meta'     => $meta,
-			'changes'  => array(),
+			'issues'       => $issues,
+			'meta'         => $meta,
+			'changes'      => array(),
 		);
 
 		if ( empty( $issues ) ) {
@@ -266,11 +270,19 @@ class CQC_YO_Optimizer {
 		return $base;
 	}
 
-	/* ------------------------------------------------------------------ *
+	/*
+	 * ------------------------------------------------------------------ *
 	 * Prompt building
-	 * ------------------------------------------------------------------ */
+	 * ------------------------------------------------------------------
+	 */
 
-	private function build_system_prompt( $settings ) {
+	/**
+	 * Build the static system prompt instructing the model on SEO editing rules.
+	 *
+	 * @param array $settings Plugin settings.
+	 * @return string System prompt text.
+	 */
+	private function build_system_prompt( $settings ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Kept for a stable internal prompt-builder signature shared with build_user_prompt().
 		return implode(
 			"\n",
 			array(
@@ -289,6 +301,16 @@ class CQC_YO_Optimizer {
 		);
 	}
 
+	/**
+	 * Build the per-post user prompt describing the post, its SEO fields, detected
+	 * issues, and the change permissions derived from settings.
+	 *
+	 * @param WP_Post $post       Post being optimized.
+	 * @param array   $meta       Yoast meta fields.
+	 * @param array   $assessment Assessment data (issues, word count, title).
+	 * @param array   $settings   Plugin settings.
+	 * @return string User prompt text.
+	 */
 	private function build_user_prompt( $post, $meta, $assessment, $settings ) {
 		$keyword = $meta['focus_keyphrase'];
 		$issues  = array();
@@ -369,10 +391,23 @@ class CQC_YO_Optimizer {
 		);
 	}
 
-	/* ------------------------------------------------------------------ *
+	/*
+	 * ------------------------------------------------------------------ *
 	 * Validate + normalise model output
-	 * ------------------------------------------------------------------ */
+	 * ------------------------------------------------------------------
+	 */
 
+	/**
+	 * Validate and normalise the model's raw output into a sanitised change set,
+	 * honouring which fields the settings permit changing.
+	 *
+	 * @param array   $llm        Decoded model response.
+	 * @param WP_Post $post       Post being optimized.
+	 * @param array   $meta       Yoast meta fields.
+	 * @param array   $assessment Assessment data.
+	 * @param array   $settings   Plugin settings.
+	 * @return array Sanitised change set (empty if no actionable changes).
+	 */
 	private function normalise_changes( $llm, $post, $meta, $assessment, $settings ) {
 		$changes = array();
 
@@ -449,6 +484,9 @@ class CQC_YO_Optimizer {
 	/**
 	 * Allow the post's existing HTML tag set through. Uses post kses so we keep
 	 * iframes/embeds the author already had.
+	 *
+	 * @param string $html Body HTML to sanitise.
+	 * @return string Sanitised HTML.
 	 */
 	private function sanitize_body( $html ) {
 		return wp_kses_post( $html );
@@ -485,9 +523,11 @@ class CQC_YO_Optimizer {
 		);
 	}
 
-	/* ------------------------------------------------------------------ *
+	/*
+	 * ------------------------------------------------------------------ *
 	 * Applying changes
-	 * ------------------------------------------------------------------ */
+	 * ------------------------------------------------------------------
+	 */
 
 	/**
 	 * Apply the change set per mode.
@@ -507,6 +547,10 @@ class CQC_YO_Optimizer {
 	/**
 	 * Draft mode: do not touch the live post. Store meta/alt changes as pending,
 	 * and write the improved body as a WordPress revision the user can restore.
+	 *
+	 * @param WP_Post $post    Post being optimized.
+	 * @param array   $changes Change set to stage.
+	 * @return array{message: string, revision_id: int}
 	 */
 	private function apply_as_draft( $post, array $changes ) {
 		// Store pending meta/alt/body so the review screen can apply later.
@@ -538,6 +582,10 @@ class CQC_YO_Optimizer {
 
 	/**
 	 * Auto mode: write changes to the live post and Yoast meta immediately.
+	 *
+	 * @param WP_Post $post    Post being optimized.
+	 * @param array   $changes Change set to apply.
+	 * @return array{message: string, revision_id: int}
 	 */
 	private function apply_live( $post, array $changes ) {
 		// Save a revision of the current state first so there is an undo point.
@@ -580,6 +628,7 @@ class CQC_YO_Optimizer {
 			 * @param array $changes The change set that was applied.
 			 */
 			do_action( 'cqc_yo_post_updated_live', $post->ID, $changes );
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Intentional cross-plugin integration hook consumed by cq-auto-featured-image-ai-translate.
 			do_action( 'cq_afi_retranslate_post', $post->ID );
 		}
 
@@ -730,7 +779,7 @@ class CQC_YO_Optimizer {
 		";
 
 		$params = array_merge( $post_types, array( $min, $max, (int) $limit ) );
-		// phpcs:ignore WordPress.DB.PreparedSQL
+		// phpcs:ignore WordPress.DB.PreparedSQL, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Direct query on the plugin's own custom table; not cacheable.
 		$ids = $wpdb->get_col( $wpdb->prepare( $sql, $params ) );
 		$ids = array_map( 'intval', (array) $ids );
 
@@ -738,7 +787,7 @@ class CQC_YO_Optimizer {
 		// usually score 0 and so are missed by the "ok" window query above, but
 		// they are exactly the posts that need a keyphrase suggested first.
 		if ( ! empty( $settings['fix_focus_kw'] ) && ! empty( $settings['include_no_keyphrase'] ) ) {
-			$sql_kw = "
+			$sql_kw    = "
 				SELECT p.ID
 				FROM {$wpdb->posts} p
 				LEFT JOIN {$wpdb->postmeta} mk ON mk.post_id = p.ID AND mk.meta_key = '_yoast_wpseo_focuskw'
@@ -749,7 +798,7 @@ class CQC_YO_Optimizer {
 				LIMIT %d
 			";
 			$params_kw = array_merge( $post_types, array( (int) $limit ) );
-			// phpcs:ignore WordPress.DB.PreparedSQL
+			// phpcs:ignore WordPress.DB.PreparedSQL, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Direct query on the plugin's own custom table; not cacheable.
 			$ids_kw = $wpdb->get_col( $wpdb->prepare( $sql_kw, $params_kw ) );
 			$ids    = array_values( array_unique( array_merge( $ids, array_map( 'intval', (array) $ids_kw ) ) ) );
 		}
@@ -786,6 +835,15 @@ class CQC_YO_Optimizer {
 		return $out;
 	}
 
+	/**
+	 * Build the standard result array returned by the run/optimize methods.
+	 *
+	 * @param string $status  Status code.
+	 * @param string $message Human-readable message.
+	 * @param array  $issues  Detected issues (optional).
+	 * @param array  $changes Applied change set (optional).
+	 * @return array{status: string, message: string, issues: array, changes: array}
+	 */
 	private function result( $status, $message, $issues = array(), $changes = array() ) {
 		return array(
 			'status'  => $status,

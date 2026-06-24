@@ -15,14 +15,24 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Wires up save and cron events and defers post optimization until Yoast has
+ * written its score.
+ */
 class CQC_YO_Cron {
 
 	const SINGLE_HOOK = 'cqc_yo_process_single';
 
-	/** @var CQC_YO_Optimizer */
+	/**
+	 * Optimizer engine instance.
+	 *
+	 * @var CQC_YO_Optimizer
+	 */
 	private $optimizer;
 
 	/**
+	 * Constructor.
+	 *
 	 * @param CQC_YO_Optimizer $optimizer Engine.
 	 */
 	public function __construct( CQC_YO_Optimizer $optimizer ) {
@@ -67,13 +77,13 @@ class CQC_YO_Cron {
 	}
 
 	/**
-	 * save_post handler.
+	 * Save_post handler.
 	 *
 	 * @param int     $post_id Post ID.
 	 * @param WP_Post $post    Post.
 	 * @param bool    $update  Whether this is an update.
 	 */
-	public function on_save_post( $post_id, $post, $update ) {
+	public function on_save_post( $post_id, $post, $update ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Required by the save_post callback signature.
 		if ( wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) ) {
 			return;
 		}
@@ -98,7 +108,7 @@ class CQC_YO_Cron {
 	 * @param string $meta_key   Meta key.
 	 * @param mixed  $meta_value Value.
 	 */
-	public function on_yoast_score_saved( $meta_id, $object_id, $meta_key, $meta_value ) {
+	public function on_yoast_score_saved( $meta_id, $object_id, $meta_key, $meta_value ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Required by the updated_post_meta/added_post_meta callback signature.
 		if ( '_yoast_wpseo_linkdex' !== $meta_key ) {
 			return;
 		}
@@ -140,7 +150,7 @@ class CQC_YO_Cron {
 		$processed = 0;
 		foreach ( $candidates as $post_id ) {
 			$this->optimizer->process_post( (int) $post_id, false );
-			$processed++;
+			++$processed;
 		}
 
 		if ( ! empty( $settings['enable_logging'] ) ) {

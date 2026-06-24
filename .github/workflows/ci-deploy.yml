@@ -1,0 +1,92 @@
+name: CI & Deploy
+
+# Pull requests run the checks only. Pushes to main run the checks and then,
+# only if they pass, deploy the plugin files to the host over key-based SFTP.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+# Never let two deploys to the same ref overlap.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: PHP lint (php -l)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.0', '8.1', '8.2']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: none
+          coverage: none
+
+      - name: Lint all PHP files
+        run: |
+          find . -path ./vendor -prune -o -name '*.php' -print0 \
+            | xargs -0 -n1 -P4 php -l
+
+  phpcs:
+    name: WordPress Coding Standards (PHPCS/WPCS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          tools: composer
+          coverage: none
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Install dev dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Run PHPCS
+        run: vendor/bin/phpcs -q
+
+  deploy:
+    name: Deploy to host (SFTP)
+    runs-on: ubuntu-latest
+    needs: [lint, phpcs]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+
+      # Primary: rsync over SSH. Incremental, prunes files removed from main.
+      # EXCLUDE mirrors .distignore. Requires shell access on the host.
+      - name: Deploy via rsync over SSH
+        uses: easingthemes/ssh-deploy@v5
+        with:
+          SSH_PRIVATE_KEY: ${{ secrets.SFTP_SSH_KEY }}
+          REMOTE_HOST: ${{ secrets.SFTP_HOST }}
+          REMOTE_PORT: ${{ secrets.SFTP_PORT }}
+          REMOTE_USER: ${{ secrets.SFTP_USER }}
+          TARGET: ${{ secrets.SFTP_REMOTE_PATH }}
+          SOURCE: ./
+          ARGS: "-rltgoDzvO --delete"
+          EXCLUDE: >-
+            .git/, .github/, .claude/, .gitignore, .distignore, .editorconfig,
+            composer.json, composer.lock, phpcs.xml.dist, phpcs.xml,
+            vendor/, node_modules/, dist/, *.zip, .DS_Store, Thumbs.db

@@ -10,19 +10,37 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Registers the admin UI (menus, settings, bulk and status screens) and the
+ * AJAX endpoints that drive the optimizer's review/apply workflow.
+ */
 class CQC_YO_Admin {
 
 	const MENU_SLUG  = 'cqc-yo';
 	const CAPABILITY = 'manage_options';
 	const NONCE      = 'cqc_yo_nonce';
 
-	/** @var CQC_YO_Optimizer */
+	/**
+	 * Optimizer service used to find candidates and process posts.
+	 *
+	 * @var CQC_YO_Optimizer
+	 */
 	private $optimizer;
 
+	/**
+	 * Constructor.
+	 *
+	 * @param CQC_YO_Optimizer $optimizer Optimizer service instance.
+	 */
 	public function __construct( CQC_YO_Optimizer $optimizer ) {
 		$this->optimizer = $optimizer;
 	}
 
+	/**
+	 * Hook admin menus, asset loading, the settings handler, and AJAX endpoints.
+	 *
+	 * @return void
+	 */
 	public function register() {
 		add_action( 'admin_menu', array( $this, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'assets' ) );
@@ -40,6 +58,11 @@ class CQC_YO_Admin {
 		add_action( 'admin_notices', array( $this, 'maybe_yoast_notice' ) );
 	}
 
+	/**
+	 * Register the top-level menu and its Dashboard, Bulk Update, and Settings submenus.
+	 *
+	 * @return void
+	 */
 	public function menu() {
 		add_menu_page(
 			'Yoast Optimizer',
@@ -55,6 +78,12 @@ class CQC_YO_Admin {
 		add_submenu_page( self::MENU_SLUG, 'Settings', 'Settings', self::CAPABILITY, self::MENU_SLUG . '-settings', array( $this, 'render_settings' ) );
 	}
 
+	/**
+	 * Enqueue admin CSS/JS and localize AJAX settings on this plugin's screens.
+	 *
+	 * @param string $hook Current admin page hook suffix.
+	 * @return void
+	 */
 	public function assets( $hook ) {
 		if ( false === strpos( $hook, self::MENU_SLUG ) ) {
 			return;
@@ -71,6 +100,11 @@ class CQC_YO_Admin {
 		);
 	}
 
+	/**
+	 * Show an admin notice on plugin screens when Yoast SEO is not active.
+	 *
+	 * @return void
+	 */
 	public function maybe_yoast_notice() {
 		if ( CQC_YO_Plugin::yoast_active() ) {
 			return;
@@ -82,10 +116,11 @@ class CQC_YO_Admin {
 		echo '<div class="notice notice-warning"><p><strong>CQC Yoast Optimizer:</strong> Yoast SEO does not appear to be active. The plugin reads Yoast scores and meta — install/activate Yoast SEO for full functionality.</p></div>';
 	}
 
-	/* ================================================================== *
-	 * DASHBOARD / STATUS
-	 * ================================================================== */
-
+	/**
+	 * Render the Dashboard / Status screen with counts, history table, and pagination.
+	 *
+	 * @return void
+	 */
 	public function render_dashboard() {
 		$this->guard();
 		$counts    = CQC_YO_DB::status_counts();
@@ -253,7 +288,7 @@ class CQC_YO_Admin {
 				continue;
 			}
 			echo '<div class="cqc-yo-diff"><strong>' . esc_html( $info[0] ) . '</strong>';
-			echo '<div class="cqc-yo-before"><em>Before:</em> ' . esc_html( $info[1] !== '' ? $info[1] : '(empty)' ) . '</div>';
+			echo '<div class="cqc-yo-before"><em>Before:</em> ' . esc_html( '' !== $info[1] ? $info[1] : '(empty)' ) . '</div>';
 			echo '<div class="cqc-yo-after"><em>After:</em> ' . esc_html( $changes[ $key ] ) . '</div></div>';
 		}
 
@@ -284,10 +319,11 @@ class CQC_YO_Admin {
 		echo '</div>';
 	}
 
-	/* ================================================================== *
-	 * BULK UPDATE
-	 * ================================================================== */
-
+	/**
+	 * Render the Bulk Update screen, including the single-post preview tool.
+	 *
+	 * @return void
+	 */
 	public function render_bulk() {
 		$this->guard();
 		$settings = CQC_YO_Settings::get();
@@ -353,10 +389,11 @@ class CQC_YO_Admin {
 		<?php
 	}
 
-	/* ================================================================== *
-	 * SETTINGS
-	 * ================================================================== */
-
+	/**
+	 * Render the Settings screen form for providers, scope, and behaviour options.
+	 *
+	 * @return void
+	 */
 	public function render_settings() {
 		$this->guard();
 		$s            = CQC_YO_Settings::get();
@@ -514,6 +551,11 @@ class CQC_YO_Admin {
 		<?php
 	}
 
+	/**
+	 * Validate the settings form nonce, persist the submitted values, and redirect back.
+	 *
+	 * @return void
+	 */
 	public function handle_save_settings() {
 		$this->guard();
 		check_admin_referer( 'cqc_yo_settings_save', 'cqc_yo_settings_nonce' );
@@ -522,10 +564,11 @@ class CQC_YO_Admin {
 		exit;
 	}
 
-	/* ================================================================== *
-	 * AJAX
-	 * ================================================================== */
-
+	/**
+	 * Guard an AJAX request: require the manage capability and a valid nonce.
+	 *
+	 * @return void
+	 */
 	private function verify_ajax() {
 		if ( ! current_user_can( self::CAPABILITY ) ) {
 			wp_send_json_error( array( 'message' => 'Insufficient permissions.' ), 403 );
@@ -533,8 +576,14 @@ class CQC_YO_Admin {
 		check_ajax_referer( self::NONCE, 'nonce' );
 	}
 
+	/**
+	 * AJAX: test connectivity to the selected LLM provider and return the result.
+	 *
+	 * @return void
+	 */
 	public function ajax_test_connection() {
 		$this->verify_ajax();
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in verify_ajax() before this point.
 		$provider = isset( $_POST['provider'] ) ? sanitize_key( $_POST['provider'] ) : '';
 		$client   = new CQC_YO_LLM_Client( $provider );
 		$res      = $client->test_connection();
@@ -544,11 +593,17 @@ class CQC_YO_Admin {
 		wp_send_json_error( $res );
 	}
 
+	/**
+	 * AJAX: collect candidate post IDs for a bulk run and return them with a total.
+	 *
+	 * @return void
+	 */
 	public function ajax_collect_candidates() {
 		$this->verify_ajax();
 		$settings = CQC_YO_Settings::get();
-		$force    = ! empty( $_POST['force'] );
-		$ids      = $this->optimizer->find_candidates( $settings, 1000, ! $force );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in verify_ajax() before this point.
+		$force = ! empty( $_POST['force'] );
+		$ids   = $this->optimizer->find_candidates( $settings, 1000, ! $force );
 		wp_send_json_success(
 			array(
 				'ids'   => array_values( $ids ),
@@ -557,10 +612,17 @@ class CQC_YO_Admin {
 		);
 	}
 
+	/**
+	 * AJAX: process a single post (optionally forced) and return its result row.
+	 *
+	 * @return void
+	 */
 	public function ajax_process_one() {
 		$this->verify_ajax();
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in verify_ajax() before this point.
 		$post_id = isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : 0;
-		$force   = ! empty( $_POST['force'] );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in verify_ajax() before this point.
+		$force = ! empty( $_POST['force'] );
 		if ( ! $post_id ) {
 			wp_send_json_error( array( 'message' => 'Missing post_id.' ) );
 		}
@@ -577,8 +639,14 @@ class CQC_YO_Admin {
 		);
 	}
 
+	/**
+	 * AJAX: dry-run a single post and return the rendered before/after preview HTML.
+	 *
+	 * @return void
+	 */
 	public function ajax_preview_one() {
 		$this->verify_ajax();
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in verify_ajax() before this point.
 		$post_id = isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : 0;
 		if ( ! $post_id ) {
 			wp_send_json_error( array( 'message' => 'Choose a post (or enter a post ID) to preview.' ) );
@@ -670,20 +738,37 @@ class CQC_YO_Admin {
 		return ob_get_clean();
 	}
 
+	/**
+	 * AJAX: apply a post's pending changes to the live post and return the result.
+	 *
+	 * @return void
+	 */
 	public function ajax_apply_pending() {
 		$this->verify_ajax();
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in verify_ajax() before this point.
 		$post_id = isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : 0;
 		$res     = $this->optimizer->apply_pending( $post_id );
 		$res['ok'] ? wp_send_json_success( $res ) : wp_send_json_error( $res );
 	}
 
+	/**
+	 * AJAX: discard a post's pending changes and return the result.
+	 *
+	 * @return void
+	 */
 	public function ajax_discard_pending() {
 		$this->verify_ajax();
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in verify_ajax() before this point.
 		$post_id = isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : 0;
 		$res     = $this->optimizer->discard_pending( $post_id );
 		$res['ok'] ? wp_send_json_success( $res ) : wp_send_json_error( $res );
 	}
 
+	/**
+	 * Stop request processing unless the current user has the manage capability.
+	 *
+	 * @return void
+	 */
 	private function guard() {
 		if ( ! current_user_can( self::CAPABILITY ) ) {
 			wp_die( 'You do not have permission to access this page.' );
