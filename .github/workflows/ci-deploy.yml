@@ -84,7 +84,7 @@ jobs:
       # Primary: rsync over SSH. Incremental, prunes files removed from main.
       # EXCLUDE mirrors .distignore. Requires shell access on the host.
       - name: Deploy via rsync over SSH
-        uses: easingthemes/ssh-deploy@v5
+        uses: easingthemes/ssh-deploy@v6.0.3
         with:
           SSH_PRIVATE_KEY: ${{ secrets.SFTP_SSH_KEY }}
           REMOTE_HOST: ${{ secrets.SFTP_HOST }}
