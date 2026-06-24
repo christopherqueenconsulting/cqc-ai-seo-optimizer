@@ -1,0 +1,18 @@
+# Paths excluded from the deployed plugin artifact.
+# The deploy step's EXCLUDE list mirrors this file.
+.git
+.github
+.claude
+.gitignore
+.distignore
+.editorconfig
+composer.json
+composer.lock
+phpcs.xml.dist
+phpcs.xml
+vendor/
+node_modules/
+dist/
+*.zip
+.DS_Store
+Thumbs.db

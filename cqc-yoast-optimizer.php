@@ -49,7 +49,7 @@ function cqc_yo_activate() {
 	CQC_YO_DB::install();
 
 	if ( ! wp_next_scheduled( CQC_YO_CRON_HOOK ) ) {
-		$settings = CQC_YO_Settings::get();
+		$settings   = CQC_YO_Settings::get();
 		$recurrence = isset( $settings['cron_recurrence'] ) ? $settings['cron_recurrence'] : 'daily';
 		wp_schedule_event( time() + 300, $recurrence, CQC_YO_CRON_HOOK );
 	}

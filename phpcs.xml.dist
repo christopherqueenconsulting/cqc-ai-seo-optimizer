@@ -1,0 +1,51 @@
+<?xml version="1.0"?>
+<ruleset name="CQC Yoast SEO Optimizer">
+    <description>WordPress Coding Standards for the CQC Yoast SEO Optimizer plugin.</description>
+
+    <!-- Scan the plugin's PHP files from the repo root. -->
+    <file>.</file>
+
+    <!-- Only check PHP. -->
+    <arg name="extensions" value="php"/>
+
+    <!-- Show sniff codes and use colours; -q on the CLI keeps output terse. -->
+    <arg value="sp"/>
+    <arg name="colors"/>
+
+    <!-- Run multi-threaded where available. -->
+    <arg name="parallel" value="8"/>
+
+    <!-- Things that are never part of the plugin. (.github/.claude hold no PHP,
+         and an absolute-path *.claude* match breaks runs from a worktree under
+         .claude/, so they are intentionally not listed here.) -->
+    <exclude-pattern>*/vendor/*</exclude-pattern>
+    <exclude-pattern>*/node_modules/*</exclude-pattern>
+    <exclude-pattern>*/dist/*</exclude-pattern>
+
+    <!-- Base standard. -->
+    <rule ref="WordPress"/>
+
+    <!-- Text domain used throughout the plugin. -->
+    <rule ref="WordPress.WP.I18n">
+        <properties>
+            <property name="text_domain" type="array">
+                <element value="cqc-yoast-optimizer"/>
+            </property>
+        </properties>
+    </rule>
+
+    <!-- Global prefixes actually used by the code. -->
+    <rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+        <properties>
+            <property name="prefixes" type="array">
+                <element value="cqc_yo"/>
+                <element value="CQC_YO"/>
+                <element value="CQC_Yoast_Optimizer"/>
+            </property>
+        </properties>
+    </rule>
+
+    <!-- Targets. -->
+    <config name="minimum_supported_wp_version" value="5.8"/>
+    <config name="testVersion" value="7.4-"/>
+</ruleset>

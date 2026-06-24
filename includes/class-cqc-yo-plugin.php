@@ -10,21 +10,42 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Main plugin orchestrator and service locator.
+ */
 class CQC_YO_Plugin {
 
-	/** @var CQC_YO_Plugin */
+	/**
+	 * Shared singleton instance.
+	 *
+	 * @var CQC_YO_Plugin
+	 */
 	private static $instance = null;
 
-	/** @var CQC_YO_Optimizer */
+	/**
+	 * Optimizer component.
+	 *
+	 * @var CQC_YO_Optimizer
+	 */
 	public $optimizer;
 
-	/** @var CQC_YO_Admin */
+	/**
+	 * Admin component.
+	 *
+	 * @var CQC_YO_Admin
+	 */
 	public $admin;
 
-	/** @var CQC_YO_Cron */
+	/**
+	 * Cron component.
+	 *
+	 * @var CQC_YO_Cron
+	 */
 	public $cron;
 
 	/**
+	 * Return the shared singleton instance.
+	 *
 	 * @return CQC_YO_Plugin
 	 */
 	public static function instance() {
@@ -54,6 +75,9 @@ class CQC_YO_Plugin {
 		add_action( 'init', array( $this, 'load_textdomain' ) );
 	}
 
+	/**
+	 * Load the plugin text domain for translations.
+	 */
 	public function load_textdomain() {
 		load_plugin_textdomain( 'cqc-yoast-optimizer', false, dirname( CQC_YO_BASENAME ) . '/languages' );
 	}

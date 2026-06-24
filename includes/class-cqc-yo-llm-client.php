@@ -13,22 +13,39 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Small abstraction over OpenAI, OpenRouter and Anthropic chat APIs.
+ */
 class CQC_YO_LLM_Client {
 
 	const OPENAI_URL     = 'https://api.openai.com/v1/chat/completions';
 	const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 	const ANTHROPIC_URL  = 'https://api.anthropic.com/v1/messages';
 
-	/** @var string */
+	/**
+	 * Selected provider slug.
+	 *
+	 * @var string
+	 */
 	private $provider;
 
-	/** @var string */
+	/**
+	 * Model identifier for the selected provider.
+	 *
+	 * @var string
+	 */
 	private $model;
 
-	/** @var string */
+	/**
+	 * API key for the selected provider.
+	 *
+	 * @var string
+	 */
 	private $api_key;
 
 	/**
+	 * Constructor.
+	 *
 	 * @param string|null $provider Force a provider, else use default setting.
 	 */
 	public function __construct( $provider = null ) {
@@ -36,7 +53,7 @@ class CQC_YO_LLM_Client {
 		$this->provider = $provider ? $provider : $settings['default_provider'];
 		$this->api_key  = CQC_YO_Settings::api_key( $this->provider );
 
-		$model_map = array(
+		$model_map   = array(
 			'openai'     => $settings['openai_model'],
 			'openrouter' => $settings['openrouter_model'],
 			'anthropic'  => $settings['anthropic_model'],
@@ -44,14 +61,29 @@ class CQC_YO_LLM_Client {
 		$this->model = isset( $model_map[ $this->provider ] ) ? $model_map[ $this->provider ] : '';
 	}
 
+	/**
+	 * Get the active provider slug.
+	 *
+	 * @return string
+	 */
 	public function provider() {
 		return $this->provider;
 	}
 
+	/**
+	 * Get the active model identifier.
+	 *
+	 * @return string
+	 */
 	public function model() {
 		return $this->model;
 	}
 
+	/**
+	 * Whether a usable API key and model are configured.
+	 *
+	 * @return bool
+	 */
 	public function is_ready() {
 		return '' !== $this->api_key && '' !== $this->model;
 	}
@@ -160,10 +192,10 @@ class CQC_YO_LLM_Client {
 	 */
 	private function call_anthropic( $system, $user ) {
 		$body = array(
-			'model'      => $this->model,
-			'max_tokens' => 2000,
-			'system'     => $system . "\n\nRespond with a single valid JSON object and nothing else.",
-			'messages'   => array(
+			'model'       => $this->model,
+			'max_tokens'  => 2000,
+			'system'      => $system . "\n\nRespond with a single valid JSON object and nothing else.",
+			'messages'    => array(
 				array(
 					'role'    => 'user',
 					'content' => $user,
@@ -211,7 +243,7 @@ class CQC_YO_LLM_Client {
 	private function decode_json_blob( $text ) {
 		$text = trim( $text );
 
-		// Strip ```json ... ``` fences if present.
+		// Strip any surrounding Markdown code fences when present.
 		if ( preg_match( '/```(?:json)?\s*(.+?)```/is', $text, $m ) ) {
 			$text = trim( $m[1] );
 		}
@@ -232,6 +264,13 @@ class CQC_YO_LLM_Client {
 		return new WP_Error( 'cqc_yo_json', 'Could not parse JSON from model output: ' . self::truncate( $text ) );
 	}
 
+	/**
+	 * Truncate a string to a maximum length for safe display in error messages.
+	 *
+	 * @param string $s   Input string.
+	 * @param int    $len Maximum length before truncation.
+	 * @return string
+	 */
 	private static function truncate( $s, $len = 500 ) {
 		$s = (string) $s;
 		return strlen( $s ) > $len ? substr( $s, 0, $len ) . '…' : $s;

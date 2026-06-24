@@ -14,6 +14,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Data layer for the plugin's custom tracking table.
+ */
 class CQC_YO_DB {
 
 	const DB_VERSION_OPTION = 'cqc_yo_db_version';
@@ -88,7 +91,7 @@ class CQC_YO_DB {
 	public static function uninstall() {
 		global $wpdb;
 		$table = self::table();
-		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Direct schema change on the plugin's own custom table; not cacheable. Table name is a trusted $wpdb identifier; placeholders cannot bind identifiers.
 		$wpdb->query( "DROP TABLE IF EXISTS {$table}" );
 		delete_option( self::DB_VERSION_OPTION );
 	}
@@ -102,7 +105,7 @@ class CQC_YO_DB {
 	public static function get_record( $post_id ) {
 		global $wpdb;
 		$table = self::table();
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Direct query on the plugin's own custom table; not cacheable. Table name is a trusted $wpdb identifier; placeholders cannot bind identifiers.
 		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE post_id = %d", $post_id ), ARRAY_A );
 		return $row ? $row : null;
 	}
@@ -124,6 +127,7 @@ class CQC_YO_DB {
 		$existing = self::get_record( $post_id );
 
 		if ( $existing ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Direct query on the plugin's own custom table; not cacheable.
 			$wpdb->update( $table, $data, array( 'post_id' => $post_id ) );
 			return true;
 		}
@@ -131,6 +135,7 @@ class CQC_YO_DB {
 		if ( empty( $data['assessed_at'] ) ) {
 			$data['assessed_at'] = current_time( 'mysql' );
 		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Direct query on the plugin's own custom table; not cacheable.
 		$wpdb->insert( $table, $data );
 		return $wpdb->insert_id;
 	}
@@ -172,7 +177,7 @@ class CQC_YO_DB {
 			'orderby'  => 'updated_at',
 			'order'    => 'DESC',
 		);
-		$args = wp_parse_args( $args, $defaults );
+		$args     = wp_parse_args( $args, $defaults );
 
 		$allowed_orderby = array( 'updated_at', 'assessed_at', 'seo_score_before', 'seo_score_after', 'post_id', 'status' );
 		$orderby         = in_array( $args['orderby'], $allowed_orderby, true ) ? $args['orderby'] : 'updated_at';
@@ -198,7 +203,7 @@ class CQC_YO_DB {
 		// Rows.
 		$sql        = "SELECT * FROM {$table} WHERE {$where} ORDER BY {$orderby} {$order} LIMIT %d OFFSET %d";
 		$params_all = array_merge( $params, array( $per_page, $offset ) );
-		// phpcs:ignore WordPress.DB.PreparedSQL
+		// phpcs:ignore WordPress.DB.PreparedSQL, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Direct query on the plugin's own custom table; not cacheable.
 		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $params_all ), ARRAY_A );
 
 		return array(
@@ -215,7 +220,7 @@ class CQC_YO_DB {
 	public static function status_counts() {
 		global $wpdb;
 		$table = self::table();
-		// phpcs:ignore WordPress.DB.PreparedSQL
+		// phpcs:ignore WordPress.DB.PreparedSQL, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Direct query on the plugin's own custom table; not cacheable.
 		$rows = $wpdb->get_results( "SELECT status, COUNT(*) AS c FROM {$table} GROUP BY status", ARRAY_A );
 		$out  = array();
 		foreach ( (array) $rows as $r ) {
@@ -231,6 +236,7 @@ class CQC_YO_DB {
 	 */
 	public static function delete_record( $post_id ) {
 		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Direct query on the plugin's own custom table; not cacheable.
 		$wpdb->delete( self::table(), array( 'post_id' => $post_id ) );
 	}
 }
