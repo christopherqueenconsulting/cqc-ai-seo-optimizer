@@ -598,13 +598,31 @@ class CQC_YO_Optimizer {
 		}
 
 		if ( isset( $changes['body_html'] ) ) {
-			// Remove our save hook to avoid re-queuing while we write.
+			// Preserve the post's dates. Optimization is a behind-the-scenes SEO edit:
+			// it must not change the published date (post_date) or bump the "Updated"
+			// date (post_modified). WordPress forces post_modified to the current time
+			// on every update, so we pin all four date fields back to their originals
+			// for this one write via wp_insert_post_data, then remove the filter.
+			$pid            = (int) $post->ID;
+			$preserve_dates = static function ( $data, $postarr ) use ( $pid, $post ) {
+				if ( isset( $postarr['ID'] ) && (int) $postarr['ID'] === $pid ) {
+					$data['post_date']         = $post->post_date;
+					$data['post_date_gmt']     = $post->post_date_gmt;
+					$data['post_modified']     = $post->post_modified;
+					$data['post_modified_gmt'] = $post->post_modified_gmt;
+				}
+				return $data;
+			};
+			add_filter( 'wp_insert_post_data', $preserve_dates, 99, 2 );
+
 			wp_update_post(
 				array(
 					'ID'           => $post->ID,
 					'post_content' => wp_slash( $changes['body_html'] ),
 				)
 			);
+
+			remove_filter( 'wp_insert_post_data', $preserve_dates, 99 );
 		}
 
 		if ( isset( $changes['meta_description'] ) ) {

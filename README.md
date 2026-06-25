@@ -45,6 +45,8 @@ Requires PHP 7.4+ and WordPress 5.8+. Yoast SEO should be active.
 - **Draft / revision (default & recommended).** The live post is never touched. Body improvements are written as a WordPress **revision** (restore them from the post's *Revisions* screen). Meta/title/keyphrase/alt changes are stored as **pending** and shown on the Dashboard with **Apply** / **Discard** buttons.
 - **Auto.** Changes are written to the live post and Yoast fields immediately. A revision of the previous state is saved first so you can undo.
 
+Whenever changes are written live (Auto mode, or the Dashboard **Apply** button), the post's **published date** (`post_date`) and **"last modified" date** (`post_modified`) are left **unchanged** — optimization is a behind-the-scenes SEO edit and never re-dates your posts.
+
 ## Optimize everything (background queue)
 
 The **Bulk Update** screen offers two ways to run:
