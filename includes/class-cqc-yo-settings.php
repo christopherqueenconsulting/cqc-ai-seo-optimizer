@@ -59,6 +59,12 @@ class CQC_YO_Settings {
 			// 'cq_afi_retranslate_post' hook) is active.
 			'retranslate_on_apply'  => 1,
 			'apply_mode'            => 'draft', // draft = save as pending revision, never touch live.
+			// After writing changes to a LIVE post, estimate a Yoast SEO score from
+			// our own checks and write it to Yoast's storage (postmeta + indexable)
+			// so the SEO dashboard / Posts Overview reflect the improvement without
+			// re-opening each post in the editor. Conservative estimate; Yoast
+			// reconciles the exact value when the post is next edited.
+			'update_yoast_score'    => 1,
 			'run_on_save'           => 1,
 			'cron_recurrence'       => 'daily',
 			'cron_batch_size'       => 15,
@@ -121,7 +127,7 @@ class CQC_YO_Settings {
 			$out[ $k ] = isset( $input[ $k ] ) ? sanitize_text_field( $input[ $k ] ) : $defaults[ $k ];
 		}
 
-		foreach ( array( 'fix_meta_desc', 'fix_seo_title', 'fix_focus_kw', 'fix_alt_text', 'fix_body', 'run_on_save', 'enable_logging', 'include_no_keyphrase', 'polylang_default_only', 'retranslate_on_apply' ) as $k ) {
+		foreach ( array( 'fix_meta_desc', 'fix_seo_title', 'fix_focus_kw', 'fix_alt_text', 'fix_body', 'run_on_save', 'enable_logging', 'include_no_keyphrase', 'polylang_default_only', 'retranslate_on_apply', 'update_yoast_score' ) as $k ) {
 			$out[ $k ] = empty( $input[ $k ] ) ? 0 : 1;
 		}
 
