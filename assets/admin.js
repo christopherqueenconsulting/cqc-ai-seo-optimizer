@@ -52,7 +52,11 @@
 	} );
 
 	/* ---------------- Bulk update ---------------- */
-	var bulk = { ids: [], index: 0, running: false, force: false };
+	var bulk = { ids: [], index: 0, running: false, force: false, applyMode: 'inherit' };
+
+	function selectedApplyMode() {
+		return $( 'input[name="cqc-yo-apply-mode"]:checked' ).val() || 'inherit';
+	}
 
 	function renderProgress() {
 		var total = bulk.ids.length;
@@ -82,7 +86,7 @@
 			return;
 		}
 		var pid = bulk.ids[ bulk.index ];
-		post( 'cqc_yo_process_one', { post_id: pid, force: bulk.force ? 1 : 0 } )
+		post( 'cqc_yo_process_one', { post_id: pid, force: bulk.force ? 1 : 0, apply_mode: bulk.applyMode } )
 			.done( function ( r ) { logRow( r.data ); } )
 			.fail( function () { logRow( { title: '#' + pid, status: 'error', message: 'Request failed.' } ); } )
 			.always( function () {
@@ -95,6 +99,7 @@
 	$( '#cqc-yo-start' ).on( 'click', function () {
 		var $btn = $( this );
 		bulk.force = $( '#cqc-yo-force' ).is( ':checked' );
+		bulk.applyMode = selectedApplyMode();
 		$btn.prop( 'disabled', true ).text( 'Finding candidates…' );
 		post( 'cqc_yo_collect_candidates', { force: bulk.force ? 1 : 0 } )
 			.done( function ( r ) {
@@ -152,5 +157,98 @@
 				$spinner.removeClass( 'is-active' );
 			} );
 	} );
+
+	/* ---------------- Background run: optimize-all + apply/discard queue ------ */
+	var poll = null;
+
+	var RUN_LABELS = {
+		optimize: 'Optimizing posts',
+		apply_pending: 'Applying pending changes',
+		discard_pending: 'Discarding pending changes'
+	};
+
+	function renderRun( run ) {
+		var $panel = $( '#cqc-yo-run-panel' );
+		if ( ! run ) { $panel.hide(); return; }
+		$panel.show();
+		var c = run.counts || {};
+		var pct = typeof run.percent === 'number' ? run.percent : 0;
+		$( '#cqc-yo-run-title' ).text( RUN_LABELS[ run.type ] || 'Background run' );
+		$( '#cqc-yo-run-state' ).text( run.state + ( run.message ? ' — ' + run.message : '' ) );
+		$( '#cqc-yo-run-fill' ).css( 'width', pct + '%' );
+		$( '#cqc-yo-run-text' ).text( ( c.processed || 0 ) + ' / ' + ( c.total || 0 ) + ' processed (' + pct + '%)' );
+		$( '#cqc-yo-run-counts' ).text(
+			'optimized ' + ( c.optimized || 0 ) +
+			' · applied ' + ( c.applied || 0 ) +
+			' · no change ' + ( c.nochange || 0 ) +
+			' · skipped ' + ( c.skipped || 0 ) +
+			' · errors ' + ( c.error || 0 )
+		);
+		var active = run.state === 'running' || run.state === 'paused';
+		$( '.cqc-yo-run-ctl[data-control="pause"]' ).prop( 'disabled', run.state !== 'running' );
+		$( '.cqc-yo-run-ctl[data-control="resume"]' ).prop( 'disabled', run.state !== 'paused' );
+		$( '.cqc-yo-run-ctl[data-control="cancel"]' ).prop( 'disabled', ! active );
+		return active;
+	}
+
+	function refreshStatus() {
+		post( 'cqc_yo_run_status' )
+			.done( function ( r ) {
+				var data = r.data || {};
+				if ( typeof data.pending === 'number' ) {
+					$( '#cqc-yo-pending-count' ).text( data.pending );
+					$( '#cqc-yo-pending-bar' ).toggle( data.pending > 0 );
+				}
+				var active = renderRun( data.run );
+				if ( ! active && poll ) { window.clearInterval( poll ); poll = null; }
+			} );
+	}
+
+	function startPolling() {
+		refreshStatus();
+		if ( poll ) { window.clearInterval( poll ); }
+		poll = window.setInterval( refreshStatus, 3000 );
+	}
+
+	function startRun( type, force ) {
+		var data = { type: type, force: force ? 1 : 0, apply_mode: selectedApplyMode() };
+		return post( 'cqc_yo_run_start', data )
+			.done( function ( r ) {
+				renderRun( r.data && r.data.run );
+				startPolling();
+			} )
+			.fail( function ( r ) {
+				var msg = r && r.responseJSON && r.responseJSON.data ? r.responseJSON.data.message : 'Could not start the run.';
+				window.alert( msg );
+			} );
+	}
+
+	$( '#cqc-yo-run-optimize' ).on( 'click', function ( e ) {
+		e.preventDefault();
+		startRun( 'optimize', $( '#cqc-yo-force' ).is( ':checked' ) );
+	} );
+
+	$( document ).on( 'click', '.cqc-yo-run-apply-all', function ( e ) {
+		e.preventDefault();
+		var type = $( this ).data( 'type' );
+		var verb = type === 'discard_pending' ? 'discard' : 'apply';
+		if ( ! window.confirm( 'This will ' + verb + ' ALL pending changes in the background. Continue?' ) ) { return; }
+		startRun( type, false );
+	} );
+
+	$( document ).on( 'click', '.cqc-yo-run-ctl', function ( e ) {
+		e.preventDefault();
+		var control = $( this ).data( 'control' );
+		post( 'cqc_yo_run_control', { control: control } )
+			.done( function ( r ) {
+				renderRun( r.data && r.data.run );
+				startPolling();
+			} );
+	} );
+
+	// Resume polling on load if a run is already active (tab reopened).
+	if ( $( '#cqc-yo-run-panel' ).length ) {
+		refreshStatus();
+	}
 
 } )( jQuery );

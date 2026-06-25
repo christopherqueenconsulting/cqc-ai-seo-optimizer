@@ -239,4 +239,44 @@ class CQC_YO_DB {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Direct query on the plugin's own custom table; not cacheable.
 		$wpdb->delete( self::table(), array( 'post_id' => $post_id ) );
 	}
+
+	/**
+	 * Post IDs that currently have a pending (awaiting-review) change set.
+	 *
+	 * The `_cqc_yo_pending` post meta is the source of truth for the review queue
+	 * (it holds the change set the Apply button consumes), so we read it directly
+	 * rather than inferring from the tracking table's status column.
+	 *
+	 * @param int $limit Maximum IDs to return (safety cap for huge sites).
+	 * @return int[] Newest first.
+	 */
+	public static function pending_post_ids( $limit = 5000 ) {
+		global $wpdb;
+		$limit = max( 1, (int) $limit );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One-off admin queue build over core postmeta; not cacheable.
+		$ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s ORDER BY meta_id DESC LIMIT %d",
+				CQC_YO_Optimizer::PENDING_META,
+				$limit
+			)
+		);
+		return array_map( 'intval', (array) $ids );
+	}
+
+	/**
+	 * Count of posts with a pending (awaiting-review) change set.
+	 *
+	 * @return int
+	 */
+	public static function count_pending() {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Lightweight admin badge count over core postmeta; not cacheable.
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s",
+				CQC_YO_Optimizer::PENDING_META
+			)
+		);
+	}
 }

@@ -30,6 +30,13 @@ class CQC_YO_Plugin {
 	public $optimizer;
 
 	/**
+	 * Background run/queue manager.
+	 *
+	 * @var CQC_YO_Queue
+	 */
+	public $queue;
+
+	/**
 	 * Admin component.
 	 *
 	 * @var CQC_YO_Admin
@@ -64,11 +71,13 @@ class CQC_YO_Plugin {
 		CQC_YO_DB::maybe_upgrade();
 
 		$this->optimizer = new CQC_YO_Optimizer();
-		$this->cron      = new CQC_YO_Cron( $this->optimizer );
+		$this->queue     = new CQC_YO_Queue( $this->optimizer );
+		$this->queue->register();
+		$this->cron = new CQC_YO_Cron( $this->optimizer, $this->queue );
 		$this->cron->register();
 
 		if ( is_admin() ) {
-			$this->admin = new CQC_YO_Admin( $this->optimizer );
+			$this->admin = new CQC_YO_Admin( $this->optimizer, $this->queue );
 			$this->admin->register();
 		}
 

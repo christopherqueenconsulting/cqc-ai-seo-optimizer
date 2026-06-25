@@ -28,12 +28,21 @@ class CQC_YO_Admin {
 	private $optimizer;
 
 	/**
+	 * Background run/queue manager.
+	 *
+	 * @var CQC_YO_Queue
+	 */
+	private $queue;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param CQC_YO_Optimizer $optimizer Optimizer service instance.
+	 * @param CQC_YO_Queue     $queue     Background run/queue manager.
 	 */
-	public function __construct( CQC_YO_Optimizer $optimizer ) {
+	public function __construct( CQC_YO_Optimizer $optimizer, CQC_YO_Queue $queue ) {
 		$this->optimizer = $optimizer;
+		$this->queue     = $queue;
 	}
 
 	/**
@@ -53,6 +62,11 @@ class CQC_YO_Admin {
 		add_action( 'wp_ajax_cqc_yo_process_one', array( $this, 'ajax_process_one' ) );
 		add_action( 'wp_ajax_cqc_yo_apply_pending', array( $this, 'ajax_apply_pending' ) );
 		add_action( 'wp_ajax_cqc_yo_discard_pending', array( $this, 'ajax_discard_pending' ) );
+
+		// Background run controls.
+		add_action( 'wp_ajax_cqc_yo_run_start', array( $this, 'ajax_run_start' ) );
+		add_action( 'wp_ajax_cqc_yo_run_status', array( $this, 'ajax_run_status' ) );
+		add_action( 'wp_ajax_cqc_yo_run_control', array( $this, 'ajax_run_control' ) );
 
 		// Notice if Yoast missing.
 		add_action( 'admin_notices', array( $this, 'maybe_yoast_notice' ) );
@@ -163,6 +177,20 @@ class CQC_YO_Admin {
 			<?php if ( $last_cron ) : ?>
 				<p class="description">Last cron sweep: <?php echo esc_html( $last_cron['time'] ); ?> — processed <?php echo (int) $last_cron['processed']; ?> of <?php echo (int) $last_cron['found']; ?> found.</p>
 			<?php endif; ?>
+
+			<?php
+			$pending = CQC_YO_DB::count_pending();
+			?>
+			<div class="cqc-yo-pending-bar" id="cqc-yo-pending-bar" style="<?php echo $pending ? '' : 'display:none;'; ?>margin:16px 0;padding:12px 16px;background:#fff;border:1px solid #dcdcde;border-left:4px solid #2271b1;border-radius:4px;">
+				<strong>Review queue:</strong> <span id="cqc-yo-pending-count"><?php echo (int) $pending; ?></span> post(s) have optimized changes awaiting approval.
+				<span style="margin-left:8px;">
+					<button class="button button-primary cqc-yo-run-apply-all" data-type="apply_pending">Apply all</button>
+					<button class="button cqc-yo-run-apply-all" data-type="discard_pending">Discard all</button>
+				</span>
+				<p class="description" style="margin:6px 0 0;">Applies (or discards) every pending change in the background — you can close this tab.</p>
+			</div>
+
+			<?php $this->render_run_panel(); ?>
 
 			<h2 style="margin-top:20px;">History</h2>
 			<form method="get">
@@ -367,12 +395,43 @@ class CQC_YO_Admin {
 				<div id="cqc-yo-preview-result"></div>
 			</div>
 
-			<p>
-				<label><input type="checkbox" id="cqc-yo-force"> Re-process posts even if already handled</label>
-			</p>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row">Apply mode for this run</th>
+					<td>
+						<label><input type="radio" name="cqc-yo-apply-mode" value="inherit" checked> Use my Settings default
+							(<strong><?php echo 'auto' === $settings['apply_mode'] ? 'Auto — writes live' : 'Draft — pending review'; ?></strong>)</label><br>
+						<label><input type="radio" name="cqc-yo-apply-mode" value="draft"> Draft / review — never touch the live post</label><br>
+						<label><input type="radio" name="cqc-yo-apply-mode" value="auto"> Auto — write changes to live posts immediately</label>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row">Options</th>
+					<td><label><input type="checkbox" id="cqc-yo-force"> Re-process posts even if already handled</label></td>
+				</tr>
+			</table>
 
 			<p>
-				<button class="button button-primary" id="cqc-yo-start" <?php disabled( ! $ready ); ?>>Find candidates &amp; start</button>
+				<button class="button button-primary button-hero" id="cqc-yo-run-optimize" <?php disabled( ! $ready ); ?>>Queue full optimization (background)</button>
+			</p>
+			<p class="description" style="max-width:760px;">
+				Finds <strong>every</strong> "ok" candidate and processes them on the server in small batches —
+				you can close this tab and it keeps going.
+				<?php if ( function_exists( 'as_enqueue_async_action' ) ) : ?>
+					Using <strong>Action Scheduler</strong> to drain the queue.
+				<?php else : ?>
+					Using <strong>WP-Cron + loopback</strong> to drain the queue.
+				<?php endif; ?>
+			</p>
+
+			<?php $this->render_run_panel(); ?>
+
+			<hr style="margin:24px 0;">
+
+			<h2>Run now (live progress)</h2>
+			<p class="description">Process candidates one by one in this tab with a live log. Good for a quick batch or testing — keep the tab open until it finishes.</p>
+			<p>
+				<button class="button button-secondary" id="cqc-yo-start" <?php disabled( ! $ready ); ?>>Find candidates &amp; start</button>
 				<button class="button" id="cqc-yo-stop" style="display:none;">Stop</button>
 			</p>
 
@@ -385,6 +444,28 @@ class CQC_YO_Admin {
 				<thead><tr><th>Post</th><th>Result</th><th>Detail</th></tr></thead>
 				<tbody></tbody>
 			</table>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Render the shared background-run status panel (progress bar, counts, and
+	 * Pause/Resume/Cancel controls). Populated and updated by admin.js polling.
+	 *
+	 * @return void
+	 */
+	private function render_run_panel() {
+		?>
+		<div id="cqc-yo-run-panel" class="cqc-yo-run-panel" style="display:none;margin:16px 0;padding:14px 18px;background:#fff;border:1px solid #dcdcde;border-radius:4px;">
+			<p style="margin:0 0 8px;"><strong id="cqc-yo-run-title">Background run</strong> — <span id="cqc-yo-run-state"></span></p>
+			<div class="cqc-yo-bar"><div class="cqc-yo-bar-fill" id="cqc-yo-run-fill"></div></div>
+			<p id="cqc-yo-run-text" style="margin:8px 0;"></p>
+			<p id="cqc-yo-run-counts" class="description" style="margin:0 0 8px;"></p>
+			<p style="margin:0;">
+				<button class="button cqc-yo-run-ctl" data-control="pause">Pause</button>
+				<button class="button cqc-yo-run-ctl" data-control="resume">Resume</button>
+				<button class="button cqc-yo-run-ctl" data-control="cancel">Cancel</button>
+			</p>
 		</div>
 		<?php
 	}
@@ -623,10 +704,13 @@ class CQC_YO_Admin {
 		$post_id = isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : 0;
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in verify_ajax() before this point.
 		$force = ! empty( $_POST['force'] );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in verify_ajax() before this point.
+		$apply_mode = isset( $_POST['apply_mode'] ) ? sanitize_key( wp_unslash( $_POST['apply_mode'] ) ) : '';
+		$apply_mode = in_array( $apply_mode, array( 'draft', 'auto' ), true ) ? $apply_mode : null;
 		if ( ! $post_id ) {
 			wp_send_json_error( array( 'message' => 'Missing post_id.' ) );
 		}
-		$res   = $this->optimizer->process_post( $post_id, $force );
+		$res   = $this->optimizer->process_post( $post_id, $force, $apply_mode );
 		$title = get_the_title( $post_id );
 		wp_send_json_success(
 			array(
@@ -761,6 +845,58 @@ class CQC_YO_Admin {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in verify_ajax() before this point.
 		$post_id = isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : 0;
 		$res     = $this->optimizer->discard_pending( $post_id );
+		$res['ok'] ? wp_send_json_success( $res ) : wp_send_json_error( $res );
+	}
+
+	/**
+	 * AJAX: start a background run (optimize everything, or apply/discard the queue).
+	 *
+	 * @return void
+	 */
+	public function ajax_run_start() {
+		$this->verify_ajax();
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in verify_ajax() before this point.
+		$type = isset( $_POST['type'] ) ? sanitize_key( wp_unslash( $_POST['type'] ) ) : '';
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in verify_ajax() before this point.
+		$apply_mode = isset( $_POST['apply_mode'] ) ? sanitize_key( wp_unslash( $_POST['apply_mode'] ) ) : 'inherit';
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in verify_ajax() before this point.
+		$force = ! empty( $_POST['force'] );
+
+		$res = $this->queue->start(
+			$type,
+			array(
+				'apply_mode' => $apply_mode,
+				'force'      => $force,
+			)
+		);
+		$res['ok'] ? wp_send_json_success( $res ) : wp_send_json_error( $res );
+	}
+
+	/**
+	 * AJAX: return the current background run snapshot for progress polling.
+	 *
+	 * @return void
+	 */
+	public function ajax_run_status() {
+		$this->verify_ajax();
+		wp_send_json_success(
+			array(
+				'run'     => $this->queue->snapshot(),
+				'pending' => CQC_YO_DB::count_pending(),
+			)
+		);
+	}
+
+	/**
+	 * AJAX: pause, resume, or cancel the active background run.
+	 *
+	 * @return void
+	 */
+	public function ajax_run_control() {
+		$this->verify_ajax();
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in verify_ajax() before this point.
+		$action = isset( $_POST['control'] ) ? sanitize_key( wp_unslash( $_POST['control'] ) ) : '';
+		$res    = $this->queue->control( $action );
 		$res['ok'] ? wp_send_json_success( $res ) : wp_send_json_error( $res );
 	}
 

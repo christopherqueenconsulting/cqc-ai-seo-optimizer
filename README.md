@@ -21,9 +21,12 @@ Built for **christopherqueenconsulting.com**.
 |---|---|
 | **Settings** — API keys for OpenAI, OpenRouter and Anthropic, model per provider, default provider, what to fix, scope, score window, apply mode | Yoast Optimizer → Settings |
 | **Preview (dry run)** — pick one post and see exactly what would change; **nothing is written** | Yoast Optimizer → Bulk Update |
-| **Bulk update** — find all "ok" posts and process them with a live progress bar | Yoast Optimizer → Bulk Update |
+| **Bulk update (live progress)** — find "ok" posts and process them one by one with a progress bar (keep the tab open) | Yoast Optimizer → Bulk Update → *Run now* |
+| **Optimize everything (background)** — queue **all** "ok" candidates and drain them on the server in batches; close the tab and it keeps going | Yoast Optimizer → Bulk Update |
+| **Per-run apply mode** — choose Draft or Auto (or "use my Settings default") for a single run, without changing your global setting | Yoast Optimizer → Bulk Update |
+| **Bulk apply / discard the review queue** — apply (or discard) **all** pending changes at once, in the background | Yoast Optimizer → Dashboard |
 | **On-save processing** — assesses a post a minute after you save it (after Yoast has written its score) | automatic |
-| **Cron catch-up** — a scheduled sweep (hourly / twice-daily / daily) picks up posts that changed or were missed | automatic |
+| **Cron catch-up** — a scheduled sweep (hourly / twice-daily / daily) picks up posts that changed or were missed, and resumes a stalled background run | automatic |
 | **Tracking table** — one row per post with scores, content hash, issues, changes and status, to avoid duplicate work | `{prefix}_cqc_yo_tracking` |
 | **Review & apply** — see before/after for each proposed change and apply or discard pending drafts | Yoast Optimizer → Dashboard |
 
@@ -41,6 +44,21 @@ Requires PHP 7.4+ and WordPress 5.8+. Yoast SEO should be active.
 
 - **Draft / revision (default & recommended).** The live post is never touched. Body improvements are written as a WordPress **revision** (restore them from the post's *Revisions* screen). Meta/title/keyphrase/alt changes are stored as **pending** and shown on the Dashboard with **Apply** / **Discard** buttons.
 - **Auto.** Changes are written to the live post and Yoast fields immediately. A revision of the previous state is saved first so you can undo.
+
+## Optimize everything (background queue)
+
+The **Bulk Update** screen offers two ways to run:
+
+- **Run now (live progress).** Processes candidates one at a time in the browser tab with a live log — good for a quick batch or for testing. The tab must stay open.
+- **Queue full optimization (background).** Snapshots **every** "ok" candidate and drains them on the server in small, time-bounded batches. **You can close the tab** — it keeps going. A status panel (on both Bulk Update and the Dashboard) shows progress and lets you **Pause / Resume / Cancel**.
+
+**Per-run apply mode.** Each run uses an apply mode you pick on the page — *Use my Settings default*, *Draft / review*, or *Auto / write live* — so you can do an Auto sweep without permanently changing your global setting.
+
+**Mass apply / discard.** When changes pile up in **Draft** mode, the Dashboard shows a **Review queue** bar with **Apply all** / **Discard all**, which run as a background job too.
+
+**Engine.** If **Action Scheduler** is available (e.g. bundled by WooCommerce or other plugins), the queue uses it to drain batches reliably. Otherwise it falls back to **WP-Cron plus a self-triggering loopback** request so batches keep advancing even on a low-traffic site. Either way, the daily cron sweep also nudges a stalled run back to life. Only one background run is active at a time, and a lock prevents overlapping batches.
+
+Tuning hooks (optional): `cqc_yo_run_batch_size` (default 5 posts/batch), `cqc_yo_run_time_budget` (default 20 s/batch), `cqc_yo_run_max_candidates` (default 10000), `cqc_yo_loopback_sslverify`.
 
 ## How it reads Yoast (important)
 

@@ -52,3 +52,6 @@
 .cqc-yo-bar { background: #dcdcde; border-radius: 10px; height: 18px; overflow: hidden; max-width: 600px; }
 .cqc-yo-bar-fill { background: #2271b1; height: 100%; width: 0; transition: width 0.3s ease; }
 #cqc-yo-progress { margin: 16px 0; }
+
+.cqc-yo-run-panel #cqc-yo-run-counts { font-size: 12px; }
+.cqc-yo-run-panel .button[disabled] { opacity: 0.6; }

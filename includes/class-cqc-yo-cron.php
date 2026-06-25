@@ -31,12 +31,21 @@ class CQC_YO_Cron {
 	private $optimizer;
 
 	/**
+	 * Background run/queue manager (optional).
+	 *
+	 * @var CQC_YO_Queue|null
+	 */
+	private $queue;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param CQC_YO_Optimizer $optimizer Engine.
+	 * @param CQC_YO_Optimizer  $optimizer Engine.
+	 * @param CQC_YO_Queue|null $queue     Background run manager, for stall recovery.
 	 */
-	public function __construct( CQC_YO_Optimizer $optimizer ) {
+	public function __construct( CQC_YO_Optimizer $optimizer, $queue = null ) {
 		$this->optimizer = $optimizer;
+		$this->queue     = $queue;
 	}
 
 	/**
@@ -143,6 +152,12 @@ class CQC_YO_Cron {
 	public function run_scan() {
 		$settings = CQC_YO_Settings::get();
 		$batch    = max( 1, (int) $settings['cron_batch_size'] );
+
+		// Stall recovery: if a background run is meant to be running but its loopback
+		// chain died (e.g. host killed the request), nudge the next batch here.
+		if ( $this->queue ) {
+			$this->queue->maybe_resume();
+		}
 
 		$candidates = $this->optimizer->find_candidates( $settings, $batch * 3, true );
 		$candidates = array_slice( $candidates, 0, $batch );
