@@ -48,11 +48,13 @@ class CQC_YO_Optimizer {
 	 * Assess one post and (if it is an "ok" candidate with issues) generate and
 	 * store improvements.
 	 *
-	 * @param int  $post_id Post ID.
-	 * @param bool $force   Ignore the already-handled short-circuit.
+	 * @param int         $post_id    Post ID.
+	 * @param bool        $force      Ignore the already-handled short-circuit.
+	 * @param string|null $apply_mode Per-run apply-mode override ('draft' or 'auto').
+	 *                                When null, the global Settings value is used.
 	 * @return array Result summary: status, message, issues, changes.
 	 */
-	public function process_post( $post_id, $force = false ) {
+	public function process_post( $post_id, $force = false, $apply_mode = null ) {
 		$settings = CQC_YO_Settings::get();
 		$post     = get_post( $post_id );
 
@@ -174,8 +176,10 @@ class CQC_YO_Optimizer {
 			return $this->result( CQC_YO_DB::STATUS_NOCHANGE, 'Model returned no usable changes.' );
 		}
 
-		// Apply according to mode.
-		$apply = $this->apply_changes( $post, $changes, $settings['apply_mode'] );
+		// Apply according to mode. A per-run override (from a queued run) wins over
+		// the global Settings value when supplied.
+		$mode  = in_array( $apply_mode, array( 'draft', 'auto' ), true ) ? $apply_mode : $settings['apply_mode'];
+		$apply = $this->apply_changes( $post, $changes, $mode );
 
 		CQC_YO_DB::upsert(
 			$post_id,
