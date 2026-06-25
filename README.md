@@ -73,6 +73,22 @@ So a server-side plugin cannot read Yoast's literal recommendation text. This pl
 
 These checks mirror Yoast's documented thresholds. After changes are applied and you next open the post (or the cron re-reads it), Yoast recalculates its own score normally.
 
+## Updating the Yoast dashboard / Posts Overview
+
+Yoast's SEO score is computed **only in JavaScript in the editor** — there is no supported server-side recompute ([Yoast deprecated the PHP path in 10.0 and declined to add one](https://github.com/Yoast/wordpress-seo/issues/6168)). A programmatic edit (what this plugin does) therefore does **not** move the score, and the dashboard "Posts Overview" counts (which read Yoast's **indexable table**, `primary_focus_keyword_score`) keep showing the old "ok" rating until each post is re-opened in the editor.
+
+To bridge that, when the plugin writes changes **live** (Auto mode, or the Dashboard **Apply** button) and **Settings → Yoast dashboard score** is enabled (default on), it:
+
+1. Re-assesses the updated post with the same faithful subset of Yoast's checks,
+2. Derives a **conservative estimated** SEO score — only "good" (71+) when no high/medium issues remain — and writes it to `_yoast_wpseo_linkdex`, and
+3. Syncs Yoast's **indexable** (focus keyphrase + scores) so the dashboard and Posts Overview reflect the change immediately.
+
+The estimate is reconciled to Yoast's exact value the next time the post is opened in the editor. Notes:
+
+- This only applies to posts that are actually written live. Posts the plugin marks **no change** (our checks find nothing actionable, but Yoast may still rate them "ok" for checks we don't reimplement) keep their existing score.
+- In **Draft** mode nothing is written live, so scores are left untouched until you Apply.
+- Turn it off under **Settings → Scope & behaviour → Yoast dashboard score** if you prefer Yoast's editor to be the only thing that ever sets a score.
+
 ## API keys & security
 
 Keys are stored in `wp_options` (as every plugin storing credentials must) and are lightly obfuscated at rest using AES derived from your WordPress salts. This is obfuscation, not a secrets vault — protect your database and use a strong, unique `wp-config.php` salt set. Leaving a key field blank on save keeps the existing key.

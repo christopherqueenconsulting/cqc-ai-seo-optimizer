@@ -27,6 +27,24 @@ class CQC_YO_Optimizer {
 	const PENDING_META = '_cqc_yo_pending';
 
 	/**
+	 * True while we are writing changes to a live post. The save/score hooks check
+	 * this so the plugin does not react to its own writes (which would schedule a
+	 * redundant deferred re-process and churn the tracking row).
+	 *
+	 * @var bool
+	 */
+	private static $applying_live = false;
+
+	/**
+	 * Whether the optimizer is mid-write to a live post.
+	 *
+	 * @return bool
+	 */
+	public static function is_applying_live() {
+		return self::$applying_live;
+	}
+
+	/**
 	 * Compute a stable hash for the content we base decisions on. If this hash is
 	 * unchanged and the post is already handled, we skip it.
 	 *
@@ -592,6 +610,25 @@ class CQC_YO_Optimizer {
 	 * @return array{message: string, revision_id: int}
 	 */
 	private function apply_live( $post, array $changes ) {
+		// Suppress our own save/score reactions while we write, so the plugin does
+		// not re-queue this post in response to its own edits.
+		self::$applying_live = true;
+		try {
+			return $this->do_apply_live( $post, $changes );
+		} finally {
+			self::$applying_live = false;
+		}
+	}
+
+	/**
+	 * Inner implementation of the live write (wrapped by apply_live so the
+	 * self-write guard is always cleared, even on failure).
+	 *
+	 * @param WP_Post $post    Post being optimized.
+	 * @param array   $changes Change set to apply.
+	 * @return array{message: string, revision_id: int}
+	 */
+	private function do_apply_live( $post, array $changes ) {
 		// Save a revision of the current state first so there is an undo point.
 		if ( function_exists( 'wp_save_post_revision' ) ) {
 			wp_save_post_revision( $post->ID );
@@ -638,10 +675,26 @@ class CQC_YO_Optimizer {
 		// Clear any stale pending marker.
 		delete_post_meta( $post->ID, self::PENDING_META );
 
+		$settings = CQC_YO_Settings::get();
+
+		// Yoast only recomputes its SEO score in the editor (JS), so this
+		// programmatic edit would otherwise leave the dashboard / Posts Overview
+		// showing the old "ok" score. Re-assess the now-updated post, estimate a
+		// conservative Yoast-band score, and write it back to Yoast's storage so
+		// the dashboard reflects the work. Always sync the indexable (even when the
+		// score write is off) so the new focus keyphrase reaches it. See
+		// CQC_YO_Yoast_Writer for the full rationale.
+		$fresh = get_post( $post->ID );
+		if ( $fresh ) {
+			$score = ! empty( $settings['update_yoast_score'] )
+				? CQC_YO_Yoast_Writer::estimate_score( CQC_YO_Yoast_Reader::assess( $fresh, $settings ) )
+				: null;
+			CQC_YO_Yoast_Writer::refresh( $post->ID, $score );
+		}
+
 		// The live English post just changed — ask the translation plugin (if
 		// active) to refresh the other-language versions. Loosely coupled: this
 		// is a no-op unless something listens on 'cq_afi_retranslate_post'.
-		$settings = CQC_YO_Settings::get();
 		if ( ! empty( $settings['retranslate_on_apply'] ) && self::is_default_language( $post->ID, $settings ) ) {
 			/**
 			 * Fires after the optimizer writes changes to a live source-language post.

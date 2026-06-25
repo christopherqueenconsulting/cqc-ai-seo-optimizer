@@ -93,6 +93,9 @@ class CQC_YO_Cron {
 	 * @param bool    $update  Whether this is an update.
 	 */
 	public function on_save_post( $post_id, $post, $update ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Required by the save_post callback signature.
+		if ( CQC_YO_Optimizer::is_applying_live() ) {
+			return; // Our own live write — do not re-queue.
+		}
 		if ( wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) ) {
 			return;
 		}
@@ -120,6 +123,9 @@ class CQC_YO_Cron {
 	public function on_yoast_score_saved( $meta_id, $object_id, $meta_key, $meta_value ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Required by the updated_post_meta/added_post_meta callback signature.
 		if ( '_yoast_wpseo_linkdex' !== $meta_key ) {
 			return;
+		}
+		if ( CQC_YO_Optimizer::is_applying_live() ) {
+			return; // We wrote this score ourselves — do not re-queue.
 		}
 		$settings = CQC_YO_Settings::get();
 		if ( empty( $settings['run_on_save'] ) ) {

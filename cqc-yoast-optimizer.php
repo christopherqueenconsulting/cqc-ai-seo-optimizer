@@ -3,7 +3,7 @@
  * Plugin Name:       CQC Yoast SEO Optimizer
  * Plugin URI:        https://christopherqueenconsulting.com/
  * Description:        Finds posts Yoast SEO rates "ok" and uses an LLM (OpenAI / OpenRouter / Anthropic) to improve meta description, SEO title, focus keyphrase, image alt text, and body content. Changes are saved as drafts/revisions so the live post is never touched until you approve. Includes a background "optimize everything" queue, bulk apply/discard of the review queue, per-run apply mode, on-save and cron catch-up, and a DB table that tracks what has already been processed to avoid duplicate work.
- * Version:           1.4.1
+ * Version:           1.5.0
  * Author:            Christopher Queen Consulting
  * Author URI:        https://christopherqueenconsulting.com/
  * License:           GPL-2.0-or-later
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'CQC_YO_VERSION', '1.4.1' );
+define( 'CQC_YO_VERSION', '1.5.0' );
 define( 'CQC_YO_FILE', __FILE__ );
 define( 'CQC_YO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'CQC_YO_URL', plugin_dir_url( __FILE__ ) );
@@ -37,6 +37,7 @@ define( 'CQC_YO_RUN_OPTION', 'cqc_yo_run' );
 require_once CQC_YO_PATH . 'includes/class-cqc-yo-db.php';
 require_once CQC_YO_PATH . 'includes/class-cqc-yo-settings.php';
 require_once CQC_YO_PATH . 'includes/class-cqc-yo-yoast-reader.php';
+require_once CQC_YO_PATH . 'includes/class-cqc-yo-yoast-writer.php';
 require_once CQC_YO_PATH . 'includes/class-cqc-yo-llm-client.php';
 require_once CQC_YO_PATH . 'includes/class-cqc-yo-optimizer.php';
 require_once CQC_YO_PATH . 'includes/class-cqc-yo-queue.php';

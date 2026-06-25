@@ -605,6 +605,13 @@ class CQC_YO_Admin {
 						</td>
 					</tr>
 					<tr>
+						<th scope="row">Yoast dashboard score</th>
+						<td>
+							<label><input type="checkbox" name="update_yoast_score" value="1" <?php checked( $s['update_yoast_score'] ); ?>> After writing changes <strong>live</strong>, update Yoast's stored SEO score so the dashboard / Posts Overview reflect the improvement</label>
+							<p class="description">Yoast only recomputes its score in the editor, so programmatic edits never move the dashboard on their own. With this on, the plugin writes a <strong>conservative estimated</strong> score (only "good" when no major issues remain) to Yoast's postmeta and indexable. Yoast reconciles the exact score the next time the post is opened in the editor. No effect in Draft mode (nothing is written live).</p>
+						</td>
+					</tr>
+					<tr>
 						<th scope="row">On save</th>
 						<td><label><input type="checkbox" name="run_on_save" value="1" <?php checked( $s['run_on_save'] ); ?>> Assess a post shortly after it is saved</label></td>
 					</tr>
