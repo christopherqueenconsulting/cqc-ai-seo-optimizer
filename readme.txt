@@ -154,6 +154,15 @@ Changes already written to your posts, Yoast fields (including any estimated sco
 
 == Changelog ==
 
+= 1.7.0 =
+
+* Change: renamed from CQC Yoast SEO Optimizer to CQC AI SEO Optimizer. The admin menu now reads CQC AI SEO.
+* Feature: the admin screens are translatable (text domain cqc-ai-seo-optimizer).
+* Fix: posts of a post type that is not publicly viewable are no longer picked for processing (they were already never sent to the provider).
+* Fix: **Apply to live post** can be clicked again after an apply fails or is refused.
+* Fix: the progress log on the Bulk Update page shows post titles as text, not HTML.
+* Change: uninstall also removes the background-run state and its lock, the plugin's other scheduled WP-Cron events and its queued Action Scheduler actions.
+
 = 1.6.0 =
 
 * Feature: guard generated copy against AI-style phrases.
@@ -162,6 +171,10 @@ Changes already written to your posts, Yoast fields (including any estimated sco
 * Fix: store the post-write hash so live-written posts are not reprocessed.
 
 == Upgrade Notice ==
+
+= 1.7.0 =
+
+The plugin is now named CQC AI SEO Optimizer, and its admin menu reads CQC AI SEO. Updating in place keeps your settings and tracking table.
 
 = 1.6.0 =
 
