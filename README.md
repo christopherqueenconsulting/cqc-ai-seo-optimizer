@@ -141,6 +141,39 @@ composer lint             # php -l on every PHP file
 
 CI runs the same checks on every pull request and uploads the coverage report to Codecov from the PHP 8.3 job (pull requests from forks skip the upload).
 
+## Releases & deploys
+
+Releases are cut by [release-please](https://github.com/googleapis/release-please) from [Conventional Commit](https://www.conventionalcommits.org/) messages. The commit type decides, not the scope: `feat:` (including `feat(ci):`) gives a minor version and `fix:` a patch. `ci:`, `test:`, `docs:` and `chore:` do not release.
+
+1. Every merge to `main` updates one open **release PR**. It bumps the version in the plugin header, `CQC_YO_VERSION` and `version.txt`, and writes `CHANGELOG.md`. It can stay open while changes collect. Merge it when you want to ship.
+2. Merging the release PR tags the commit (`vX.Y.Z`) and publishes a GitHub Release. The same workflow run then lints the shipped PHP, attaches `cqc-yoast-optimizer.zip` (built from `.distignore`), and deploys those files to the site.
+
+Merging a normal PR to `main` does not deploy anything.
+
+**Prerequisites.**
+
+- Deploy secrets, set on the `production` environment (*Settings > Environments > production*), which allows deployments from `main` only:
+  - `SFTP_SSH_KEY`: private key for the deploy user.
+  - `SFTP_HOST`: the server.
+  - `SFTP_PORT`: the SSH port.
+  - `SFTP_USER`: the deploy user.
+  - `SFTP_REMOTE_PATH`: the plugin's folder on the server. It must end in `/wp-content/plugins/cqc-yoast-optimizer` (a trailing slash is allowed), or the deploy stops at *Check the deploy target*.
+- In *Settings > Actions > General*, "Allow GitHub Actions to create and approve pull requests" must be on, so release-please can open its PR. The release PR is opened by the workflow token, so its CI runs wait for **Approve workflows to run** on the PR. Approve them and merge once they are green. Alternatively, add a `RELEASE_DISPATCH_TOKEN` **repository** secret (a fine-grained token limited to this repository with Contents and Pull requests write access, since release-please pushes its branch, opens the PR and creates the tag and release). Then CI runs on the release PR without the approval step, and the setting above is no longer needed.
+
+**Manual deploy or rollback.** Run the *Release & Deploy* workflow from the Actions tab on `main`. Give it an existing release tag and a mode:
+
+- `dry-run` (default): rsync reports what would change on the site and writes nothing there.
+- `deploy`: deploys that tag. Deploying an older tag is the rollback.
+- `package-only`: rebuilds the zip and replaces the release asset, with no deploy.
+
+In `dry-run` and `deploy` mode the zip is uploaded only if the release has none yet. Only a tag whose commit is on `main` is accepted. The deploy runs in the `production` environment, which accepts runs from `main` (repository admins can bypass that rule). A tag with no GitHub Release cannot be deployed this way. No workflow creates a release for versions before this flow existed. After this workflow first merges, a maintainer creates GitHub Release `v1.5.0` by hand (*Releases > Draft a new release*, new tag `v1.5.0`, target the merge commit on `main`, then **Publish release**; a saved draft does not create the tag) and runs this workflow for `v1.5.0` in `package-only` mode to attach the zip. That release is the first rollback target.
+
+**Release tags.** A repository ruleset stops `v*` tags from being moved or deleted. Repository admins can bypass it.
+
+**If a deploy fails.** A push to `main` does not retry it. If rsync stopped mid-transfer, the plugin folder may hold a mix of old and new files until a deploy succeeds. Dispatch the workflow with the new tag in `deploy` mode. Use **Re-run failed jobs** only if no newer release has deployed since, because re-running an older run deploys its older tag. A deploy that shows as *cancelled* was cancelled by hand or replaced by a newer queued run, so check that a later deploy succeeded. Logs are in that run. When the deploy job succeeds, the run summary names the mode, tag and commit. The successful deploy in `deploy` mode, or from a release merge, that finished last (newest finish time, not newest start) is the version on the site. Dry runs write nothing. The *production* environment page lists these runs too, including dry runs, under the workflow's own commit.
+
+**Database changes.** A rollback replaces the plugin files only. If a future version changes the tracking-table schema (`CQC_YO_DB::DB_VERSION`), rolling back does not undo it.
+
 ## Notes & limitations
 
 - LLM output is validated (lengths clamped, HTML run through `wp_kses_post`, body rejected if it shrinks more than 40%), but **review the changes** — especially body edits — before applying. Draft mode exists for exactly this reason.
