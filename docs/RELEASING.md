@@ -4,7 +4,7 @@ This is the maintainer runbook for CQC AI SEO Optimizer. The workflow is [`.gith
 
 Releases are cut by [release-please](https://github.com/googleapis/release-please) from [Conventional Commit](https://www.conventionalcommits.org/) messages. The commit type decides, not the scope: `feat:` (including `feat(ci):`) gives a minor version and `fix:` a patch. `ci:`, `test:`, `docs:` and `chore:` do not release.
 
-1. Every merge to `main` updates one open **release PR**. It bumps the version in the plugin header, `CQC_YO_VERSION` and `version.txt`, and writes `CHANGELOG.md`. It can stay open while changes collect. Merge it when you want to ship, after the steps in *Before you merge a release PR* below.
+1. Every merge to `main` updates one open **release PR**. It bumps the version in the plugin header, `CQC_YO_VERSION`, `version.txt` and the `Stable tag` line of `readme.txt`, and writes `CHANGELOG.md`. It can stay open while changes collect. Merge it when you want to ship, after the steps in *Before you merge a release PR* below.
 2. Merging the release PR tags the commit (`vX.Y.Z`) and publishes a GitHub Release. The same workflow run then lints the shipped PHP, attaches `cqc-yoast-optimizer.zip` (built from `.distignore`), and deploys those files to the site.
 
 Merging a normal PR to `main` does not deploy anything.
@@ -13,11 +13,38 @@ Merging a normal PR to `main` does not deploy anything.
 
 Merging the release PR deploys to the site in the same run, so do these first:
 
-1. Cancel any background run (Yoast Optimizer > Bulk Update > **Cancel**). A run left *Running* is saved in the database and resumes on the next cron sweep. A run started with **Use my Settings default** then uses the Apply mode set in Settings at that time; a run started with **Draft** or **Auto** keeps that mode.
-2. Decide the **Apply mode** (Yoast Optimizer > Settings) the upgrade runs under. For 1.6.0: after the upgrade, every post an earlier version wrote live, and that is still in the ok window or has no focus keyphrase, is processed once more (1 or 2 LLM calls each, plus a live write in **Auto** mode). Set **Draft** first if you want to review that pass. See the README section [Upgrading from 1.5.x to 1.6.0](../README.md#upgrading-from-15x-to-160).
+1. Cancel any background run (CQC AI SEO > Bulk Update > **Cancel**). A run left *Running* is saved in the database and resumes on the next cron sweep. A run started with **Use my Settings default** then uses the Apply mode set in Settings at that time; a run started with **Draft** or **Auto** keeps that mode.
+2. Decide the **Apply mode** (CQC AI SEO > Settings) the upgrade runs under. For 1.6.0: after the upgrade, every post an earlier version wrote live, and that is still in the ok window or has no focus keyphrase, is processed once more (1 or 2 LLM calls each, plus a live write in **Auto** mode). Set **Draft** first if you want to review that pass. See the README section [Upgrading from 1.5.x to 1.6.0](../README.md#upgrading-from-15x-to-160).
 3. Before the first live deploy with a new deploy key or a new host, confirm the deploy user can write the plugin folder and the files in it, for example over SSH as that user: `test -w <plugin folder> && echo 'folder writable' || echo 'folder NOT writable'; find <plugin folder> ! -writable | head` (GNU `find`). Expect `folder writable` and no other output. Dry runs do not test write access.
 4. For 1.6.0, list the posts an earlier version may have cut, while the 1.5.x Dashboard rows still exist. On the Dashboard, open the **View** or **Review** block of rows with status "optimized" or "applied", and list the posts whose block shows "Body content" and that were over 18,000 bytes before the change. Do this before you merge: the first sweep after the upgrade (and the **Run now** pass in *After a deploy, check*) re-processes these posts and overwrites their Dashboard row. You restore them after the deploy (item 7 below), not on 1.5.x, where another Auto run could cut them again.
-5. Whoever merges watches the *Release & Deploy* run that the merge starts, to the end of the deploy job, and does the checks in *After a deploy, check* below. GitHub notifies only the person who triggered a run, and only if they have Actions notifications on.
+5. Write the `readme.txt` entries for the new version: a `= X.Y.Z =` block under `== Changelog ==` (the user-facing lines from the release PR's `CHANGELOG.md`) and one under `== Upgrade Notice ==` (one or two sentences on what a site owner must know before updating). Land them in a `docs:` PR to `main` before you merge the release PR (a `docs:` commit does not release). Then check that the release PR's diff changes `Stable tag` in `readme.txt` to the new version.
+6. Whoever merges watches the *Release & Deploy* run that the merge starts, to the end of the deploy job, and does the checks in *After a deploy, check* below. GitHub notifies only the person who triggered a run, and only if they have Actions notifications on.
+
+## WordPress.org submission
+
+The WordPress.org plugin directory gets a zip built from a release tag, never from a PR head. A PR head carries the previous version number, so its zip's header `Version` would not match any tag and would clash with the GitHub release zip of that version.
+
+1. Pick the release tag (`vX.Y.Z`) that contains the change you want listed. Check that the tag exists on the [Releases page](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases).
+2. Build the zip from a clean checkout of that tag:
+
+   ```
+   git clone --depth 1 --branch vX.Y.Z https://github.com/christopherqueenconsulting/cqc-yoast-optimizer.git cqc-ai-seo-src
+   cd cqc-ai-seo-src
+   mkdir -p dist/cqc-ai-seo-optimizer && rsync -a --exclude-from=.distignore ./ dist/cqc-ai-seo-optimizer/ && (cd dist && zip -qr cqc-ai-seo-optimizer.zip cqc-ai-seo-optimizer)
+   ```
+
+3. Check the zip: the top folder is `cqc-ai-seo-optimizer/`, and the header `Version` and the `readme.txt` `Stable tag` both equal the tag without the `v`:
+
+   ```
+   unzip -l dist/cqc-ai-seo-optimizer.zip | head
+   unzip -p dist/cqc-ai-seo-optimizer.zip cqc-ai-seo-optimizer/cqc-yoast-optimizer.php | grep 'Version:'
+   unzip -p dist/cqc-ai-seo-optimizer.zip cqc-ai-seo-optimizer/readme.txt | grep '^Stable tag:'
+   ```
+
+4. Run Plugin Check on that zip: in a throwaway WordPress with the [Plugin Check](https://wordpress.org/plugins/plugin-check/) plugin active, run `wp plugin install /path/to/cqc-ai-seo-optimizer.zip`, then `wp plugin check cqc-ai-seo-optimizer --format=table`. Expect no errors. The three `PluginCheck.CodeAnalysis.AIProvider.DirectIntegration` warnings (one per provider endpoint) are known and accepted. Post the full output as a comment on the GitHub issue or PR that tracks the submission, with the tag, the WordPress and Plugin Check versions and the date. That comment is the record.
+5. Christopher Queen submits the zip at <https://wordpress.org/plugins/developers/add/>, because a directory listing is a public-facing action. He owns the WordPress.org account named in `readme.txt` under `Contributors` (`frostbyte07`), and he answers the plugin review team's emails, which go to that account's email address. Before the first submission, confirm that the account is his and that its email reaches him.
+
+Listing images (banner, icon, screenshots) are in `.wordpress-org/`. They are not part of the zip; they go to the directory's SVN `assets/` folder after approval.
 
 ## Prerequisites
 
@@ -48,8 +75,8 @@ A repository ruleset stops `v*` tags from being moved or deleted. Repository adm
 
 1. The run summary shows `Mode deploy`, the tag you expect and its commit.
 2. The site front page and `wp-admin` load without a critical error.
-3. **Plugins** lists CQC AI SEO Optimizer at the new version, and Yoast Optimizer > Settings shows the **AI-style phrase guard** checkbox.
-4. For an immediate check, run **Preview** on one post that shows detected issues (Yoast Optimizer > Bulk Update); a post with none makes no LLM call. The result appears on that screen, with an "AI-style phrases found:" notice if the guard flagged anything. Preview writes nothing to the Dashboard, and it can cost 2 LLM calls.
+3. **Plugins** lists CQC AI SEO Optimizer at the new version, and CQC AI SEO > Settings shows the **AI-style phrase guard** checkbox.
+4. For an immediate check, run **Preview** on one post that shows detected issues (CQC AI SEO > Bulk Update); a post with none makes no LLM call. The result appears on that screen, with an "AI-style phrases found:" notice if the guard flagged anything. Preview writes nothing to the Dashboard, and it can cost 2 LLM calls.
 5. After the next cron sweep (up to 24 hours with the default daily schedule), or a **Run now** pass (Bulk Update > **Find candidates & start**, then **Stop** after the first post), the Dashboard shows tracking messages at a plausible rate. Look for "Retried once for AI-style phrases." on some posts and for changes held for review ("AI-style phrases found ... held for review"). None at all, or the same message on every post, is worth a look.
 6. Provider usage (the provider's usage page) is at most about twice the usual. A flagged post can need 2 calls. For 1.6.0, the first sweeps also re-process posts an earlier version wrote live (see *Before you merge a release PR*), so usage can run higher until that pass is done.
 7. Do the upgrade actions in the README section [Upgrading from 1.5.x to 1.6.0](../README.md#upgrading-from-15x-to-160):
@@ -62,8 +89,8 @@ A repository ruleset stops `v*` tags from being moved or deleted. Repository adm
 
 ## Rolling back to 1.5.0
 
-1. Cancel any background run first (Yoast Optimizer > Bulk Update > **Cancel**). A run left *Running* resumes on the next cron sweep; one started with **Use my Settings default** uses the Apply mode set in Settings then, and one started with **Draft** or **Auto** keeps that mode.
-2. Set **Apply mode** to **Draft** (Yoast Optimizer > Settings), because 1.5.0 has the long-post bug described below.
+1. Cancel any background run first (CQC AI SEO > Bulk Update > **Cancel**). A run left *Running* resumes on the next cron sweep; one started with **Use my Settings default** uses the Apply mode set in Settings then, and one started with **Draft** or **Auto** keeps that mode.
+2. Set **Apply mode** to **Draft** (CQC AI SEO > Settings), because 1.5.0 has the long-post bug described below.
 3. In Actions, run *Release & Deploy* on `main` with tag `v1.5.0` and mode `dry-run`. Read the rsync output.
 4. Run it again with mode `deploy`.
 
@@ -80,7 +107,7 @@ A batch stops as soon as the run's state is not `running`. If neither wp-admin n
 
 Release 1.5.0 is here: <https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases/tag/v1.5.0>. What changes for the site:
 
-- 1.5.0 has the long-post content-loss bug. An Auto run, **Apply to live post** or **Apply all** can cut a post over 18,000 bytes. Before you roll back, set **Apply mode** to **Draft** (Yoast Optimizer > Settings), and after the rollback do not apply body changes on long posts.
+- 1.5.0 has the long-post content-loss bug. An Auto run, **Apply to live post** or **Apply all** can cut a post over 18,000 bytes. Before you roll back, set **Apply mode** to **Draft** (CQC AI SEO > Settings), and after the rollback do not apply body changes on long posts.
 - 1.5.0 has no AI-style phrase guard. Pending changes that the guard held for review lose their hold, and **Apply all** would apply them. Review or discard them first.
 - The `slop_*` settings stay in the database and do nothing.
 - There is no tracking-table change between 1.5.0 and the guard release (`CQC_YO_DB::DB_VERSION` is unchanged), so a rollback needs no database step.
@@ -99,7 +126,7 @@ If packaging or deploy fails after the tag exists, the tag cannot be moved (see 
 
 ## Before you deactivate
 
-Cancel any background run (Yoast Optimizer > Bulk Update > **Cancel**) before you deactivate the plugin, as before a deploy or rollback. A run left *Running* is saved in the database and resumes on the next cron sweep after the plugin is active again.
+Cancel any background run (CQC AI SEO > Bulk Update > **Cancel**) before you deactivate the plugin, as before a deploy or rollback. A run left *Running* is saved in the database and resumes on the next cron sweep after the plugin is active again.
 
 ## Database changes
 
