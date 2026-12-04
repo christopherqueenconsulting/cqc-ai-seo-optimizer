@@ -24,7 +24,7 @@ Yoast's per-check advice ("meta description too short", "keyphrase not in introd
 
 ## What it does
 
-- Scans published **posts** whose Yoast SEO score is in the "ok" window (41 to 70 by default).
+- Scans published items of the post types you choose under **Settings** whose Yoast SEO score is in the "ok" window (41 to 70 by default). Settings lists every public post type, so you can pick Post, Page and Media (and any custom type). This README says "post" for any of them. Candidates are found with `post_status = publish`, and a Media item has status `inherit`, so the candidate search does not return it.
 - Also targets posts that have **no focus keyphrase** set (a setting, on by default), suggesting one so a later pass can optimise the rest.
 - **Polylang aware:** when Polylang is active, only posts in the site's **default language** are targeted (toggle in Settings, shown only while Polylang is active).
 - **Translation refresh:** when changes are applied to the **live** default-language post, the plugin fires `do_action( 'cq_afi_retranslate_post', $post_id )`. An optional companion translation plugin (the Settings screen calls it *CQ Auto Featured Image + AI Translate*) listens on that hook and re-translates the other-language versions. The toggle is shown only while that plugin is active.
@@ -32,7 +32,7 @@ Yoast's per-check advice ("meta description too short", "keyphrase not in introd
 - Runs approximations of some of Yoast's own checks on the server to produce a concrete list of issues (see *How it reads Yoast*).
 - Sends the post and issue list to your chosen LLM and asks for targeted fixes.
 - Saves the result **as a draft / revision by default**. The live post is not changed until you approve. (You can switch to auto-apply in settings.)
-- Tracks every post it has assessed in a custom database table so it does not repeat work unnecessarily.
+- Tracks every post it has assessed in a custom database table. From 1.6.0, a post is reassessed only when its content, title or SEO fields (focus keyphrase, SEO title, meta description) change, including after the plugin's own live write, so a post written live is not sent to the model again by the next sweep unless one of those changes.
 
 ## Features
 
@@ -46,7 +46,7 @@ Yoast's per-check advice ("meta description too short", "keyphrase not in introd
 | **Bulk apply / discard the review queue**: apply (or discard) **all** pending changes at once, in the background | Yoast Optimizer > Dashboard |
 | **On-save processing**: assesses a post a minute after you save it (after Yoast has written its score) | automatic |
 | **Cron catch-up**: a scheduled sweep (hourly / twice-daily / daily) picks up posts that changed or were missed, and resumes a stalled background run | automatic |
-| **Tracking table**: one row per post with scores, content hash, issues, changes and status, to avoid duplicate work | `{prefix}_cqc_yo_tracking` |
+| **Tracking table**: one row per post with scores, content hash, issues, changes and status; a post is reassessed when its content, title or SEO fields change | `{prefix}_cqc_yo_tracking` |
 | **Review & apply**: see before/after for each proposed change and apply or discard pending drafts | Yoast Optimizer > Dashboard |
 
 
@@ -80,7 +80,7 @@ These were taken on a throwaway demo site: made-up posts about coffee, the free 
 
 1. Download `cqc-yoast-optimizer.zip` from the [latest GitHub Release](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases/latest) and upload it in **Plugins > Add New > Upload Plugin** (or unzip it into `wp-content/plugins/`). A git checkout is for development, not for installing.
 2. In **Plugins**, activate **CQC Yoast SEO Optimizer**. Activation creates the tracking table and schedules the cron sweep. (A CI deploy copies files only; see [docs/RELEASING.md](docs/RELEASING.md). Activate the plugin by hand once.)
-3. **Before you paste a key, read this.** Once a key is saved, two things start on their own: on-save processing (default on) and the cron sweep (default daily, 15 posts per run; see `CQC_YO_Settings::defaults()` and `cqc_yo_activate()`). The sweep cannot be switched off in Settings, only by deactivating the plugin. If you want **Preview** to be the first call the plugin makes, untick **On save** and lower the batch size first, then save the key.
+3. **Before you paste a key, read this.** Once a key is saved, two things start on their own: on-save processing (default on) and the cron sweep (default daily, 15 posts per run; see `CQC_YO_Settings::defaults()` and `cqc_yo_activate()`). The sweep cannot be switched off in Settings, only by deactivating the plugin. Every Settings save also reschedules the sweep to run about 5 minutes later (`resync_cron`, `time() + 300`), and the sweep batch size is at least 1. Saving the key therefore queues a sweep that sends at least one post (if a candidate exists). Run **Preview** right after you save the key, or expect one sweep call.
 4. Go to **Yoast Optimizer > Settings**, paste at least one API key (OpenAI is the default provider), set the model, and click **Test**. Models named in this README and in the screenshots are examples; the built-in defaults are older, so choose a current model from your provider.
 5. Choose what to fix and your **apply mode** (Draft is recommended).
 6. **Recommended first run:** on **Yoast Optimizer > Bulk Update**, use **Preview a single post** to dry-run one post and confirm the output looks right. Then run **Bulk Update** for a first pass. Once you trust it, you can switch **Apply mode** to **Auto**. On-save and the cron sweep then keep processing posts as they change, in whichever apply mode is set.
@@ -89,10 +89,10 @@ Requires PHP 7.4+ and WordPress 5.8+. Yoast SEO should be active.
 
 ## Apply modes
 
-- **Draft / revision (default and recommended).** The live post is never touched. Body improvements are written as a WordPress **revision** (restore them from the post's *Revisions* screen). Meta, title, keyphrase and alt changes are stored as **pending** and shown on the Dashboard with **Apply** / **Discard** buttons.
-- **Auto.** Changes are written to the live post and Yoast fields immediately. A revision of the previous state is saved first so you can undo.
+- **Draft / revision (default and recommended).** The live post is never touched. Body improvements are written as a WordPress **revision** (restore them from the post's *Revisions* screen). Meta, title, keyphrase and alt changes are stored as **pending** and shown on the Dashboard with **Apply to live post** / **Discard** buttons.
+- **Auto.** Changes are written to the live post and Yoast fields immediately. When WordPress revisions are enabled (not switched off with `WP_POST_REVISIONS`), a revision of the previous state is saved first so you can undo. With revisions off there is no undo point.
 
-Whenever changes are written live (Auto mode, or the Dashboard **Apply** button), the post's **published date** (`post_date`) and **"last modified" date** (`post_modified`) are left **unchanged**. Optimization is a behind-the-scenes SEO edit and does not re-date your posts.
+Whenever changes are written live (Auto mode, or the Dashboard **Apply to live post** button), the post's **published date** (`post_date`) and **"last modified" date** (`post_modified`) are left **unchanged**. Optimization is a behind-the-scenes SEO edit and does not re-date your posts.
 
 ## Optimize everything (background queue)
 
@@ -120,7 +120,7 @@ Generated copy can read as machine-written: em dashes, "delve", "in today's fast
 - **Keyphrase and title are exempt.** A phrase that occurs in the post title or in the current or proposed focus keyphrase is never flagged, because the SEO rules require those words in the title and meta description.
 - **Also checked:** alt attributes inside the model's new body HTML; invisible characters (zero-width, soft hyphen) are ignored when matching; question marks inside headings (h1 to h6) are ignored.
 - **One retry.** If something is flagged, the model is asked once more for the same JSON without those phrases. The retry is used only if it has fewer flags than the first answer; otherwise the first answer is kept. When a retry runs, the post's tracking message says "Retried once for AI-style phrases."
-- **Flagged changes never auto-apply.** If flags remain, the change is saved as a draft even when the run is in Auto mode, and the Dashboard and preview show an "AI-style phrases found" notice. The single **Apply** button still works once you have checked the wording. Bulk **Apply all** skips flagged rows and reports how many it skipped. Flags are stored with each pending change. If you switch the guard off, **Apply all** applies flagged changes too.
+- **Flagged changes never auto-apply.** If flags remain, the change is saved as a draft even when the run is in Auto mode, and the Dashboard and preview show an "AI-style phrases found" notice. The single **Apply to live post** button still works once you have checked the wording. Bulk **Apply all** skips flagged rows and reports how many it skipped. Flags are stored with each pending change. If you switch the guard off, **Apply all** applies flagged changes too.
 
 **Settings** (Yoast Optimizer > Settings): switch the guard on or off, add your own phrases to flag (one per line), and list phrases to allow (one per line). Allowed phrases are removed from the built-in and extra lists, ignoring case, so they are neither flagged nor named in the prompt.
 
@@ -144,9 +144,9 @@ This makes copy read less machine-written to people. It is not designed to defea
 - Changes that were already pending before the upgrade were never scanned. They carry no flags, and **Apply all** applies them as before.
 - To switch it off, untick **AI-style phrase guard** under Yoast Optimizer > Settings. The prompt rules, the retry and the draft hold stop. Bulk **Apply all** then also applies changes that were flagged earlier.
 
-1.6.0 also fixes a content-loss bug in earlier versions. A post longer than 18,000 bytes was cut before sending, and the model's shorter body could be accepted. From 1.6.0, long posts get no body rewrite, and **Apply** or **Apply all** drops a stored body change for a long post unless it only adds alt text. Check these after upgrading:
+1.6.0 also fixes a content-loss bug in earlier versions. A post longer than 18,000 bytes was cut before sending, and the model's shorter body could be accepted. From 1.6.0, long posts get no body rewrite, and **Apply to live post** or **Apply all** drops a stored body change for a long post unless it only adds alt text. Check these after upgrading:
 
-- **Posts that may have lost their end.** A post that was over 18,000 bytes and was optimized in **Auto** mode, or whose pending change was applied with **Apply** or **Apply all**, may now be about 18,000 bytes or shorter, so do not search by current size. Look in the Dashboard history for rows marked applied whose detail mentions a body change, and compare each post with its previous revision. A revision was saved before each write, so restore the full text from the post's **Revisions** screen.
+- **Posts that may have lost their end.** A post that was over 18,000 bytes and was optimized in **Auto** mode, or whose pending change was applied with **Apply to live post** or **Apply all**, may now be about 18,000 bytes or shorter, so do not search by current size. In 1.5.0 the Dashboard history does not say that the body changed. An Auto run recorded status "optimized" with the detail "Changes applied live to the post and Yoast fields.". **Apply to live post** and **Apply all** recorded status "applied" with the detail "Pending changes applied live by admin.". The body change shows in the row's **View** or **Review** block as "Body content". Open that block for rows with either status, find the ones that list "Body content", and compare each post with its previous revision. When WordPress revisions were enabled, a revision was saved before each live write, so restore the full text from the post's **Revisions** screen.
 - **Draft revisions.** Do not restore a revision made by a **Draft** run for a post over 18,000 bytes without checking that it is complete.
 
 Separately, 1.6.0 fixes a settings bug: saving Settings while Polylang or the translation plugin was inactive switched **Default language only** or the translation refresh off. Settings already switched off that way stay off, so open Settings with those plugins active and check them.
@@ -159,7 +159,7 @@ Each Preview and each run sends the post once, or twice when the guard retries. 
 
 ## What it costs to run
 
-The plugin does not know or show prices, and prices change, so none are given here. This is an estimate of token use per post, derived from what the code sends. Use your provider's current pricing: [OpenAI](https://openai.com/api/pricing/), [OpenRouter](https://openrouter.ai/models), [Anthropic](https://www.anthropic.com/pricing).
+The plugin does not know or show prices, and prices change, so none are given here. This is an estimate of token use per post, derived from what the code sends. Use your provider's current pricing: [OpenAI](https://developers.openai.com/api/docs/pricing), [OpenRouter](https://openrouter.ai/models), [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing).
 
 **Input per call.** The prompt holds the post title, the SEO fields, the issue list, the image list and the body (up to 18,000 bytes), plus a fixed system prompt (and the guard's writing rules when the guard is on). For English text at about 4 characters per token, 18,000 / 4 = about 4,500 tokens for a body at the limit. The other parts are usually small next to a long body, and shorter posts send less.
 
@@ -167,7 +167,7 @@ The plugin does not know or show prices, and prices change, so none are given he
 
 **Calls per post.** One, or two when the guard flags a phrase and asks for a retry. A **Preview** counts as a call too.
 
-**Worst case for one long post:** about 2 x 4,500 = 9,000 input tokens and 9,000 output tokens, plus fixed overhead. Multiply by the number of posts, then by your provider's per-token input and output prices: posts x (input tokens x input price + output tokens x output price). Treat this as an estimate. Real counts depend on language, HTML markup and the model's tokenizer.
+**Worst case for one long post:** about 2 x 4,500 = 9,000 input tokens and 9,000 output tokens, plus fixed overhead. Multiply by the number of posts, then by your provider's per-token input and output prices: posts x (input tokens x input price + output tokens x output price). Treat this as an estimate. Real counts depend on language, HTML markup and the model's tokenizer. Newer models may produce more tokens for the same text, so the 4-characters-per-token rule can undercount. With Anthropic each reply is capped at 2,000 output tokens (`max_tokens`), so a long body rewrite can be cut off and still cost the input tokens.
 
 **There is no spending cap in the plugin.** On-save processing and the cron sweep start sending posts as soon as a key is saved. **Optimize everything** can queue up to `cqc_yo_run_max_candidates` posts (default 10000). Before you use it, set a monthly budget limit at your provider.
 
@@ -187,7 +187,7 @@ The approximations are simple. They are coded in `includes/class-cqc-yo-yoast-re
 - Keyphrase density is the number of keyphrase matches times the keyphrase's word count, divided by the total word count. It is checked only for posts of 100 words or more, and flagged below 0.5% or above 3%.
 - The introduction is the first paragraph, or the first 100 words if there is no paragraph.
 
-Candidates are also selected when the stored readability score is "ok" and body fixes are on (see `is_ok_candidate`), but no readability checks are re-implemented. The model is not given readability findings.
+When a post is processed on its own (on-save, or a forced run), it also counts as a candidate when the stored readability score is "ok" and body fixes are on (see `is_ok_candidate`). Bulk runs, the background queue and the cron sweep pick posts with `find_candidates`, which selects by SEO score and by a missing focus keyphrase only, so readability does not select a post there. No readability checks are re-implemented, and the model is not given readability findings.
 
 After changes are applied and you next open the post in the editor, Yoast recalculates its own score normally.
 
@@ -195,15 +195,15 @@ After changes are applied and you next open the post in the editor, Yoast recalc
 
 Yoast moved scoring to JavaScript in the editor; see [Yoast/wordpress-seo#6168](https://github.com/Yoast/wordpress-seo/issues/6168). A programmatic edit (what this plugin does) therefore does not move the stored score, and the dashboard "Posts Overview" counts, which read Yoast's indexable table (`primary_focus_keyword_score`), keep showing the old "ok" rating until each post is re-opened in the editor.
 
-To bridge that, when the plugin writes changes **live** (Auto mode, or the Dashboard **Apply** button) and **Settings > Yoast dashboard score** is enabled (default on), it:
+To bridge that, when the plugin writes changes **live** (Auto mode, or the Dashboard **Apply to live post** button) and **Settings > Yoast dashboard score** is enabled (default on), it:
 
 1. Re-assesses the updated post with the same approximate checks.
-2. Computes an **estimated** SEO score from the checks the model was asked to fix (the ones switched on under *What to fix*). The estimate is set to "good" (71 or higher) when none of those checks' high or medium issues remain, and writes it to `_yoast_wpseo_linkdex`.
+2. Computes an **estimated** SEO score from the checks the model was asked to fix (the ones switched on under *What to fix*). The estimate depends on the issues that remain (`estimate_score`). With no high or medium issue left it is 71 or higher ("good"). With a medium issue left it is 41 to 70. With a high issue left (for example the keyphrase missing from the SEO title) it is 1 to 40, which shows red on the dashboard and takes the post out of the candidate window. With no focus keyphrase it is 0. The plugin writes it to `_yoast_wpseo_linkdex`.
 3. Syncs Yoast's **indexable** (focus keyphrase and scores) so the dashboard and Posts Overview reflect the change straight away.
 
 Yoast checks the plugin does not run include internal and outbound links, keyphrase length, slug, and previously used keyphrase.
 
-What this means for you: with this setting on, the dashboard can show a post as green before Yoast has checked it. The green count can drop when posts are reopened in the editor and Yoast scores them for real. A post written as 71 or higher also leaves the 41 to 70 candidate window, so the plugin will not pick it up again.
+What this means for you: with this setting on, the dashboard can show a post as green, or red, before Yoast has checked it. The green count can drop when posts are reopened in the editor and Yoast scores them for real. A post written as 71 or higher, or as 40 or lower, also leaves the 41 to 70 candidate window, so the plugin will not pick it up again.
 
 - This applies only to posts that are written live. A post the plugin marks **no change** (its checks find nothing actionable, but Yoast may still rate it "ok" for checks the plugin does not run) keeps its existing score.
 - In **Draft** mode nothing is written live, so scores are left untouched until you Apply.
@@ -254,14 +254,15 @@ Cancel any background run (Yoast Optimizer > Bulk Update > **Cancel**) before yo
 
 ## Notes & limitations
 
-- LLM output is validated (lengths clamped, HTML run through `wp_kses_post`, body rejected if it shrinks more than 40%), but **review the changes**, especially body edits, before applying. Draft mode exists for exactly this reason.
+- LLM output is validated (HTML run through `wp_kses_post`, body rejected if it shrinks more than 40%). Only the meta description length is clamped after the model returns (a reply over 160 characters is cut to 156). The SEO title is not clamped. **Review the changes**, especially body edits, before applying. Draft mode exists for exactly this reason.
 - Long posts (over 18,000 bytes) get no body rewrite. The body is cut before sending and the model's body reply is not used for them; the other fields still are.
 - The dashboard-score sync uses Yoast's internal `Indexable_Repository`, reached through `YoastSEO()->classes`. A Yoast update can break that part. Errors there are swallowed and the postmeta is still written, so the dashboard would just stop updating. The rest of the plugin reads and writes ordinary post meta.
 - The plugin cannot make Yoast recompute a score headlessly. The estimated score (see *Updating the Yoast dashboard*) is what the dashboard shows until a post is opened in the editor, when Yoast replaces it with its own value.
 - **Run now** sends one post per browser request, with a 400 ms pause between posts. The **background queue** works in server batches (default 5 posts or 20 seconds, set by the `cqc_yo_run_batch_size` and `cqc_yo_run_time_budget` filters).
 - There is no handling for HTTP 429 or other rate-limit responses. The client makes one request per call with a 60 second timeout. Any non-2xx reply is returned as an error for that post, with no retry or backoff.
 - With the Anthropic provider, the request sets `max_tokens` to 2000. A reply longer than that (for example a full rewrite of a long body) may be cut off, and then the JSON cannot be parsed. The OpenAI and OpenRouter requests set no cap.
-- Every Apply that writes live, on a site with the translation plugin active and the toggle on, triggers re-translation calls and their cost.
+- The loopback request that keeps the background queue moving (when Action Scheduler is not available) sets `sslverify` to false by default, so it works with self-signed certificates on the site's own address. Change it with the `cqc_yo_loopback_sslverify` filter.
+- Every **Apply to live post** (or Auto write) that writes live, on a site with the translation plugin active and the toggle on, triggers re-translation calls and their cost.
 
 ## File layout
 
