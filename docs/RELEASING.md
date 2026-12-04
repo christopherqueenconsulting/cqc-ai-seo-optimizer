@@ -1,6 +1,6 @@
 # Releasing and deploying
 
-This is the maintainer runbook for CQC Yoast SEO Optimizer. The workflow is [`.github/workflows/release.yml`](../.github/workflows/release.yml) (*Release & Deploy*). Published releases are on the [Releases page](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases).
+This is the maintainer runbook for CQC Optimizer for Yoast SEO. The workflow is [`.github/workflows/release.yml`](../.github/workflows/release.yml) (*Release & Deploy*). Published releases are on the [Releases page](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases).
 
 Releases are cut by [release-please](https://github.com/googleapis/release-please) from [Conventional Commit](https://www.conventionalcommits.org/) messages. The commit type decides, not the scope: `feat:` (including `feat(ci):`) gives a minor version and `fix:` a patch. `ci:`, `test:`, `docs:` and `chore:` do not release.
 
@@ -48,7 +48,7 @@ A repository ruleset stops `v*` tags from being moved or deleted. Repository adm
 
 1. The run summary shows `Mode deploy`, the tag you expect and its commit.
 2. The site front page and `wp-admin` load without a critical error.
-3. **Plugins** lists CQC Yoast SEO Optimizer at the new version, and Yoast Optimizer > Settings shows the **AI-style phrase guard** checkbox.
+3. **Plugins** lists CQC Optimizer for Yoast SEO at the new version, and Yoast Optimizer > Settings shows the **AI-style phrase guard** checkbox.
 4. For an immediate check, run **Preview** on one post that shows detected issues (Yoast Optimizer > Bulk Update); a post with none makes no LLM call. The result appears on that screen, with an "AI-style phrases found:" notice if the guard flagged anything. Preview writes nothing to the Dashboard, and it can cost 2 LLM calls.
 5. After the next cron sweep (up to 24 hours with the default daily schedule), or a **Run now** pass (Bulk Update > **Find candidates & start**, then **Stop** after the first post), the Dashboard shows tracking messages at a plausible rate. Look for "Retried once for AI-style phrases." on some posts and for changes held for review ("AI-style phrases found ... held for review"). None at all, or the same message on every post, is worth a look.
 6. Provider usage (the provider's usage page) is at most about twice the usual. A flagged post can need 2 calls. For 1.6.0, the first sweeps also re-process posts an earlier version wrote live (see *Before you merge a release PR*), so usage can run higher until that pass is done.

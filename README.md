@@ -5,9 +5,15 @@
 [![Release](https://img.shields.io/github/v/release/christopherqueenconsulting/cqc-yoast-optimizer)](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases)
 [![License: GPL v2](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)](LICENSE)
 
-A WordPress plugin that finds posts Yoast SEO rates **"ok"** (orange) and uses an LLM (OpenAI, OpenRouter or Anthropic) to draft the fixes that should move them toward **"good"** (green): the meta description, SEO title, focus keyphrase, image alt text and body content.
+**CQC Optimizer for Yoast SEO** is a WordPress plugin that finds posts Yoast SEO rates **"ok"** (orange) and uses an LLM (OpenAI, OpenRouter or Anthropic) to draft the fixes that should move them toward **"good"** (green): the meta description, SEO title, focus keyphrase, image alt text and body content.
 
 Designed and built by Christopher Queen, Christopher Queen Consulting (CQC). It works on any WordPress site with Yoast SEO. It was built for christopherqueenconsulting.com.
+
+Not affiliated with or endorsed by Yoast.
+
+## WordPress.org
+
+A submission to the WordPress.org plugin directory is being prepared. The directory name is "CQC Optimizer for Yoast SEO" and the slug is `cqc-optimizer-for-yoast-seo`. It is not listed there yet. The directory readme is `readme.txt`, and its listing images are in `.wordpress-org/`. Until the plugin is listed, install it from GitHub Releases as described under *Install*. The plugin folder, the main file name (`cqc-yoast-optimizer.php`), the options and the tracking table keep their existing names, so installs that exist today are not affected.
 
 Check it yourself: [Releases](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases) (versioned zips and changelog) and the [CI workflow](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/actions/workflows/ci.yml) (lint, unit tests, coverage).
 
@@ -79,7 +85,7 @@ These were taken on a throwaway demo site: made-up posts about coffee, the free 
 ## Install
 
 1. Download `cqc-yoast-optimizer.zip` from the [latest GitHub Release](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases/latest) and upload it in **Plugins > Add New > Upload Plugin** (or unzip it into `wp-content/plugins/`). A git checkout is for development, not for installing.
-2. In **Plugins**, activate **CQC Yoast SEO Optimizer**. Activation creates the tracking table and schedules the cron sweep. (A CI deploy copies files only; see [docs/RELEASING.md](docs/RELEASING.md). Activate the plugin by hand once.)
+2. In **Plugins**, activate **CQC Optimizer for Yoast SEO**. Activation creates the tracking table and schedules the cron sweep. (A CI deploy copies files only; see [docs/RELEASING.md](docs/RELEASING.md). Activate the plugin by hand once.)
 3. **Before you paste a key, read this.** Once a key is saved, two things start on their own: on-save processing (default on) and the cron sweep (default daily, 15 posts per run; see `CQC_YO_Settings::defaults()` and `cqc_yo_activate()`). The sweep cannot be switched off in Settings, only by deactivating the plugin. Every Settings save also reschedules the sweep to run about 5 minutes later (`resync_cron`, `time() + 300`), and the sweep batch size is at least 1. Saving the key therefore queues a sweep that sends at least one post (if a candidate exists). Run **Preview** right after you save the key, or expect one sweep call.
 4. Go to **Yoast Optimizer > Settings**, paste at least one API key (OpenAI is the default provider), set the model, and click **Test**. Models named in this README and in the screenshots are examples; the built-in defaults are older, so choose a current model from your provider.
 5. Choose what to fix and your **apply mode** (Draft is recommended).
