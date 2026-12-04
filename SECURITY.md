@@ -4,7 +4,7 @@
 
 Please report security issues privately through GitHub's
 [private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)
-on this repository ("Security" tab, then "Report a vulnerability"; this is turned on when the
+on this repository ("Security and quality" tab, then "Report a vulnerability"; this is turned on when the
 repository goes public). Do not open a
 public issue for a security problem.
 
@@ -24,8 +24,9 @@ Notes for whoever maintains this repository:
 - **Skipped runs are not scans.** Dependabot PRs skip all three scanners, and
   fork PRs skip the GitGuardian job (secrets are withheld from forks; the
   GitGuardian GitHub App check covers them instead). A skipped check counts as
-  passing, so "green" on those PRs does not mean "scanned". Every merge is
-  scanned again on `main`.
+  passing, so "green" on those PRs does not mean "scanned". The same holds
+  for CodeQL while the repository is private. Every merge is scanned again on
+  `main`.
 - **While the repository is private:** CodeQL is skipped (its licence covers
   open-source code, and code scanning needs GitHub Code Security). Semgrep
   still runs and keeps its SARIF as a 7-day `semgrep-sarif` artifact. Once the
