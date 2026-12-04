@@ -311,9 +311,9 @@ class CQC_YO_Slop_Guard {
 		if ( empty( $flags ) ) {
 			return '';
 		}
-		return '<div class="notice notice-warning inline"><p><strong>AI-style phrases found:</strong> '
+		return '<div class="notice notice-warning inline"><p><strong>' . esc_html__( 'AI-style phrases found:', 'cqc-ai-seo-optimizer' ) . '</strong> '
 			. esc_html( self::describe_flags( $flags ) )
-			. '. Check the wording before you apply.</p></div>';
+			. esc_html__( '. Check the wording before you apply.', 'cqc-ai-seo-optimizer' ) . '</p></div>';
 	}
 
 	/**

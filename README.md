@@ -5,9 +5,29 @@
 [![Release](https://img.shields.io/github/v/release/christopherqueenconsulting/cqc-yoast-optimizer)](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases)
 [![License: GPL v2](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)](LICENSE)
 
-A WordPress plugin that finds posts Yoast SEO rates **"ok"** (orange) and uses an LLM (OpenAI, OpenRouter or Anthropic) to draft the fixes that should move them toward **"good"** (green): the meta description, SEO title, focus keyphrase, image alt text and body content.
+**CQC AI SEO Optimizer** is a WordPress plugin that finds posts Yoast SEO rates **"ok"** (orange) and uses an LLM (OpenAI, OpenRouter or Anthropic) to draft the fixes that should move them toward **"good"** (green): the meta description, SEO title, focus keyphrase, image alt text and body content.
 
 Designed and built by Christopher Queen, Christopher Queen Consulting (CQC). It works on any WordPress site with Yoast SEO. It was built for christopherqueenconsulting.com.
+
+Not affiliated with or endorsed by Yoast.
+
+## WordPress.org
+
+A submission to the WordPress.org plugin directory is being prepared. The directory name is "CQC AI SEO Optimizer" and the slug is `cqc-ai-seo-optimizer`. It is not listed there yet. The directory readme is `readme.txt`, and its listing images are in `.wordpress-org/`. Until the plugin is listed, install it from GitHub Releases as described under *Install*. The plugin folder, the main file name (`cqc-yoast-optimizer.php`), the options and the tracking table keep their existing names, so installs that exist today are not affected.
+
+`README.md` is left out of the plugin build (`.distignore`), because `readme.txt` is the directory readme. The GitHub release zip no longer contains it, and the site deploy no longer copies it. A `README.md` an earlier deploy left in the plugin folder stays there, because the deploy does not delete excluded files; it is harmless, and you can remove it over SFTP or SSH.
+
+### Moving a site from the GitHub copy to the directory copy
+
+The GitHub copy installs in the folder `cqc-yoast-optimizer`; the WordPress.org copy installs in `cqc-ai-seo-optimizer`. WordPress treats them as two different plugins. To move a site from one to the other:
+
+1. Cancel any background run (CQC AI SEO > Bulk Update > **Cancel**).
+2. Deactivate the old copy on the Plugins screen.
+3. Remove the old `cqc-yoast-optimizer` folder over SFTP or SSH. **Do not** use **Delete** on the Plugins screen: Delete runs `uninstall.php`, which removes `cqc_yo_settings` (your API keys and settings) and drops the tracking table. See *Uninstall* below.
+4. Install and activate the directory copy (`cqc-ai-seo-optimizer`). It reads the same options and tracking table, so your settings and history carry over.
+5. If this repository's release workflow deploys to that site, stop it: remove the `SFTP_REMOTE_PATH` secret from the `production` environment (*Settings > Environments > production*), or point it at another site. Otherwise the next release merge writes a fresh `cqc-yoast-optimizer` folder back into the plugins folder, as a second, inactive copy. If a stray `cqc-yoast-optimizer` folder appears anyway, remove it over SFTP or SSH, never with **Delete** on the Plugins screen: Delete runs `uninstall.php` and erases the settings and tracking table that the active copy shares.
+
+Never activate both copies at once: they declare the same PHP functions and classes, so activating the second one fails with a fatal error, and both use the same options, table and cron events. The CI deploy only writes to a folder that ends in `/wp-content/plugins/cqc-yoast-optimizer`, so its deploy-target check stops any deploy to the new `cqc-ai-seo-optimizer` folder. A site on the directory copy gets updates from WordPress.org, not from this repository's deploy.
 
 Check it yourself: [Releases](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases) (versioned zips and changelog) and the [CI workflow](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/actions/workflows/ci.yml) (lint, unit tests, coverage).
 
@@ -38,16 +58,16 @@ Yoast's per-check advice ("meta description too short", "keyphrase not in introd
 
 | Feature | Where |
 |---|---|
-| **Settings**: API keys for OpenAI, OpenRouter and Anthropic, model per provider, default provider, what to fix, scope, score window, apply mode | Yoast Optimizer > Settings |
-| **Preview (dry run)**: pick one post and see exactly what would change; **nothing is written to your site**, but the post text is sent to your LLM provider (see *Data sent to your LLM provider*). Only published posts without a password, of a publicly viewable post type, can be previewed | Yoast Optimizer > Bulk Update |
-| **Bulk update (live progress)**: find "ok" posts and process them one by one with a progress bar (keep the tab open) | Yoast Optimizer > Bulk Update > *Run now* |
-| **Optimize everything (background)**: queue **all** "ok" candidates and drain them on the server in batches; close the tab and it keeps going | Yoast Optimizer > Bulk Update |
-| **Per-run apply mode**: choose Draft or Auto (or "use my Settings default") for a single run, without changing your global setting | Yoast Optimizer > Bulk Update |
-| **Bulk apply / discard the review queue**: apply (or discard) **all** pending changes at once, in the background | Yoast Optimizer > Dashboard |
+| **Settings**: API keys for OpenAI, OpenRouter and Anthropic, model per provider, default provider, what to fix, scope, score window, apply mode | CQC AI SEO > Settings |
+| **Preview (dry run)**: pick one post and see exactly what would change; **nothing is written to your site**, but the post text is sent to your LLM provider (see *Data sent to your LLM provider*). Only published posts without a password, of a publicly viewable post type, can be previewed | CQC AI SEO > Bulk Update |
+| **Bulk update (live progress)**: find "ok" posts and process them one by one with a progress bar (keep the tab open) | CQC AI SEO > Bulk Update > *Run now* |
+| **Optimize everything (background)**: queue **all** "ok" candidates and drain them on the server in batches; close the tab and it keeps going | CQC AI SEO > Bulk Update |
+| **Per-run apply mode**: choose Draft or Auto (or "use my Settings default") for a single run, without changing your global setting | CQC AI SEO > Bulk Update |
+| **Bulk apply / discard the review queue**: apply (or discard) **all** pending changes at once, in the background | CQC AI SEO > Dashboard |
 | **On-save processing**: assesses a post a minute after you save it (after Yoast has written its score) | automatic |
 | **Cron catch-up**: a scheduled sweep (hourly / twice-daily / daily) picks up posts that changed or were missed, and resumes a stalled background run | automatic |
-| **Tracking table**: one row per post with scores, content hash, issues, changes and status; a post is reassessed when its content, title or SEO fields change | `{prefix}_cqc_yo_tracking` |
-| **Review & apply**: see before/after for each proposed change and apply or discard pending drafts | Yoast Optimizer > Dashboard |
+| **Tracking table**: one row per post with scores, content hash, issues, changes and status; a post is reassessed when its content, title or SEO fields change | `{prefix}cqc_yo_tracking` |
+| **Review & apply**: see before/after for each proposed change and apply or discard pending drafts | CQC AI SEO > Dashboard |
 
 
 ## Screenshots
@@ -79,13 +99,13 @@ These were taken on a throwaway demo site: made-up posts about coffee, the free 
 ## Install
 
 1. Download `cqc-yoast-optimizer.zip` from the [latest GitHub Release](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases/latest) and upload it in **Plugins > Add New > Upload Plugin** (or unzip it into `wp-content/plugins/`). A git checkout is for development, not for installing.
-2. In **Plugins**, activate **CQC Yoast SEO Optimizer**. Activation creates the tracking table and schedules the cron sweep. (A CI deploy copies files only; see [docs/RELEASING.md](docs/RELEASING.md). Activate the plugin by hand once.)
+2. In **Plugins**, activate **CQC AI SEO Optimizer**. Activation creates the tracking table and schedules the cron sweep. (A CI deploy copies files only; see [docs/RELEASING.md](docs/RELEASING.md). Activate the plugin by hand once.)
 3. **Before you paste a key, read this.** Once a key is saved, two things start on their own: on-save processing (default on) and the cron sweep (default daily, 15 posts per run; see `CQC_YO_Settings::defaults()` and `cqc_yo_activate()`). The sweep cannot be switched off in Settings, only by deactivating the plugin. Every Settings save also reschedules the sweep to run about 5 minutes later (`resync_cron`, `time() + 300`), and the sweep batch size is at least 1. Saving the key therefore queues a sweep that sends at least one post (if a candidate exists). Run **Preview** right after you save the key, or expect one sweep call.
-4. Go to **Yoast Optimizer > Settings**, paste at least one API key (OpenAI is the default provider), set the model, and click **Test**. Models named in this README and in the screenshots are examples; the built-in defaults are older, so choose a current model from your provider.
+4. Go to **CQC AI SEO > Settings**, paste at least one API key (OpenAI is the default provider), set the model, and click **Test**. Models named in this README and in the screenshots are examples; the built-in defaults are older, so choose a current model from your provider.
 5. Choose what to fix and your **apply mode** (Draft is recommended).
-6. **Recommended first run:** on **Yoast Optimizer > Bulk Update**, use **Preview a single post** to dry-run one post and confirm the output looks right. Then run **Bulk Update** for a first pass. Once you trust it, you can switch **Apply mode** to **Auto**. On-save and the cron sweep then keep processing posts as they change, in whichever apply mode is set.
+6. **Recommended first run:** on **CQC AI SEO > Bulk Update**, use **Preview a single post** to dry-run one post and confirm the output looks right. Then run **Bulk Update** for a first pass. Once you trust it, you can switch **Apply mode** to **Auto**. On-save and the cron sweep then keep processing posts as they change, in whichever apply mode is set.
 
-Requires PHP 7.4+ and WordPress 5.8+. Yoast SEO should be active.
+Requires PHP 7.4+ and WordPress 5.8+. Yoast SEO must be active.
 
 ## Apply modes
 
@@ -122,7 +142,7 @@ Generated copy can read as machine-written: em dashes, "delve", "in today's fast
 - **One retry.** If something is flagged, the model is asked once more for the same JSON without those phrases. The retry is used only if it has fewer flags than the first answer; otherwise the first answer is kept. When a retry runs, the post's tracking message says "Retried once for AI-style phrases."
 - **Flagged changes never auto-apply.** If flags remain, the change is saved as a draft even when the run is in Auto mode, and the Dashboard and preview show an "AI-style phrases found" notice. The single **Apply to live post** button still works once you have checked the wording. Bulk **Apply all** skips flagged rows and reports how many it skipped. Flags are stored with each pending change. If you switch the guard off, **Apply all** applies flagged changes too.
 
-**Settings** (Yoast Optimizer > Settings): switch the guard on or off, add your own phrases to flag (one per line), and list phrases to allow (one per line). Allowed phrases are removed from the built-in and extra lists, ignoring case, so they are neither flagged nor named in the prompt.
+**Settings** (CQC AI SEO > Settings): switch the guard on or off, add your own phrases to flag (one per line), and list phrases to allow (one per line). Allowed phrases are removed from the built-in and extra lists, ignoring case, so they are neither flagged nor named in the prompt.
 
 **Filter.** Developers can change the list with the `cqc_yo_slop_phrases` filter, which receives and returns an array of strings (matching is case-insensitive and on word boundaries). It runs after the allow list. Phrases that are not valid UTF-8 are skipped. Put filter code in an mu-plugin (for example `wp-content/mu-plugins/cqc-yo-phrases.php`) so a theme change does not remove it:
 
@@ -142,7 +162,7 @@ This makes copy read less machine-written to people. It is not designed to defea
 - Auto runs hold a flagged post as a draft instead of writing it live.
 - A flagged post costs up to 2 LLM calls (the first answer plus one retry). This also applies to **Preview**.
 - Changes that were already pending before the upgrade were never scanned. They carry no flags, and **Apply all** applies them as before.
-- To switch it off, untick **AI-style phrase guard** under Yoast Optimizer > Settings. The prompt rules, the retry and the draft hold stop. Bulk **Apply all** then also applies changes that were flagged earlier.
+- To switch it off, untick **AI-style phrase guard** under CQC AI SEO > Settings. The prompt rules, the retry and the draft hold stop. Bulk **Apply all** then also applies changes that were flagged earlier.
 
 1.6.0 also fixes a content-loss bug in earlier versions. A post longer than 18,000 bytes was cut before sending, and the model's shorter body could be accepted. From 1.6.0, long posts get no body rewrite, and **Apply to live post** or **Apply all** drops a stored body change for a long post unless it only adds alt text. Make the list below **before you upgrade**: the Dashboard keeps one row per post, and the first sweep after the upgrade re-processes posts an earlier version wrote live (see *One more pass* below) and overwrites their rows.
 
@@ -238,7 +258,7 @@ Keys are stored in `wp_options`, as most WordPress plugins do, and are obfuscate
 
 ## Tracking table schema
 
-`{prefix}_cqc_yo_tracking`: one row per post:
+`{prefix}cqc_yo_tracking`: one row per post:
 
 `post_id`, `status` (pending / skipped / optimized / no_change / applied / error), `seo_score_before`, `readability_score_before`, `content_hash`, `focus_keyphrase`, `issues_json`, `changes_json`, `revision_id`, `provider`, `model`, `message`, `assessed_at`, `updated_at`.
 
@@ -250,19 +270,18 @@ Deleting the plugin from the Plugins screen runs `uninstall.php`.
 
 **It removes:**
 
-- the options `cqc_yo_settings`, `cqc_yo_db_version` and `cqc_yo_last_cron`,
+- the options `cqc_yo_settings` (including your API keys), `cqc_yo_db_version`, `cqc_yo_last_cron` and `cqc_yo_run` (the background run),
+- the transient `cqc_yo_batch_lock`,
 - the `_cqc_yo_pending` post meta (pending changes),
-- the tracking table `{prefix}_cqc_yo_tracking`,
-- the recurring cron event `cqc_yo_cron_scan`.
+- the tracking table `{prefix}cqc_yo_tracking`,
+- the scheduled `cqc_yo_cron_scan`, `cqc_yo_process_single` and `cqc_yo_run_batch` events,
+- pending Action Scheduler actions in the `cqc-yo` group, when Action Scheduler is loaded.
 
 **It leaves in place:**
 
-- the background-run option `cqc_yo_run`,
-- the lock transient `cqc_yo_batch_lock` (it expires after 2 minutes),
-- any queued `cqc_yo_process_single` and `cqc_yo_run_batch` events, and any Action Scheduler actions in the `cqc-yo` group,
 - everything already written to your posts: applied changes, Yoast fields (including any estimated score), and the revisions the plugin created.
 
-Cancel any background run (Yoast Optimizer > Bulk Update > **Cancel**) before you deactivate, deploy or roll back. A run left *Running* resumes on the next cron sweep after you reactivate the plugin.
+Cancel any background run (CQC AI SEO > Bulk Update > **Cancel**) before you deactivate, deploy or roll back. A run left *Running* resumes on the next cron sweep after you reactivate the plugin.
 
 ## Notes & limitations
 

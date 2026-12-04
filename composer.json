@@ -1,6 +1,6 @@
 {
     "name": "cqc/cqc-yoast-optimizer",
-    "description": "Dev tooling (PHPCS / WPCS, PHPUnit) for the CQC Yoast SEO Optimizer plugin. Not required at runtime.",
+    "description": "Dev tooling (PHPCS / WPCS, PHPUnit) for the CQC AI SEO Optimizer plugin. Not required at runtime.",
     "type": "wordpress-plugin",
     "license": "GPL-2.0-or-later",
     "require": {

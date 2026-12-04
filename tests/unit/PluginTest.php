@@ -5,7 +5,6 @@
  * @package CQC_Yoast_Optimizer
  */
 
-use Brain\Monkey\Actions;
 use Brain\Monkey\Functions;
 
 /**
@@ -26,7 +25,6 @@ class PluginTest extends CQC_YO_TestCase {
 
 	public function test_init_front_end_wires_engine_queue_and_cron_but_not_admin() {
 		Functions\when( 'is_admin' )->justReturn( false );
-		Actions\expectAdded( 'init' )->once();
 		$plugin = new CQC_YO_Plugin();
 
 		$plugin->init();
@@ -56,12 +54,6 @@ class PluginTest extends CQC_YO_TestCase {
 		Functions\expect( 'dbDelta' )->once();
 
 		( new CQC_YO_Plugin() )->init();
-	}
-
-	public function test_load_textdomain() {
-		Functions\expect( 'load_plugin_textdomain' )->once()->with( 'cqc-yoast-optimizer', false, 'cqc-yoast-optimizer/languages' );
-
-		( new CQC_YO_Plugin() )->load_textdomain();
 	}
 
 	public function test_yoast_active_is_false_without_yoast() {

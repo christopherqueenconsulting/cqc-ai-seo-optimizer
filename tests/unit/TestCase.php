@@ -136,6 +136,7 @@ abstract class CQC_YO_TestCase extends \PHPUnit\Framework\TestCase {
 		$this->posts      = array();
 		$this->db_calls   = array();
 		$this->db_row     = null;
+		Functions\stubTranslationFunctions();
 		$this->stub_wordpress();
 	}
 
@@ -171,6 +172,9 @@ abstract class CQC_YO_TestCase extends \PHPUnit\Framework\TestCase {
 					return array_merge( $defaults, (array) $args );
 				},
 				'wp_unslash'                         => null,
+				'wp_set_script_translations'         => true,
+				'wp_kses'                            => null,
+				'esc_sql'                            => null,
 				'wp_save_post_revision'              => 0,
 				'_wp_put_post_revision'              => 0,
 				'wp_kses_post'                       => null,

@@ -80,15 +80,6 @@ class CQC_YO_Plugin {
 			$this->admin = new CQC_YO_Admin( $this->optimizer, $this->queue );
 			$this->admin->register();
 		}
-
-		add_action( 'init', array( $this, 'load_textdomain' ) );
-	}
-
-	/**
-	 * Load the plugin text domain for translations.
-	 */
-	public function load_textdomain() {
-		load_plugin_textdomain( 'cqc-yoast-optimizer', false, dirname( CQC_YO_BASENAME ) . '/languages' );
 	}
 
 	/**

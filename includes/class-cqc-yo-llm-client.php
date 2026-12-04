@@ -97,7 +97,11 @@ class CQC_YO_LLM_Client {
 	 */
 	public function complete_json( $system, $user ) {
 		if ( ! $this->is_ready() ) {
-			return new WP_Error( 'cqc_yo_not_ready', sprintf( 'No API key/model configured for provider "%s".', $this->provider ) );
+			return new WP_Error(
+				'cqc_yo_not_ready',
+				/* translators: %s: provider name. */
+				sprintf( __( 'No API key/model configured for provider "%s".', 'cqc-ai-seo-optimizer' ), $this->provider )
+			);
 		}
 
 		switch ( $this->provider ) {
@@ -171,12 +175,20 @@ class CQC_YO_LLM_Client {
 		$code = wp_remote_retrieve_response_code( $response );
 		$raw  = wp_remote_retrieve_body( $response );
 		if ( $code < 200 || $code >= 300 ) {
-			return new WP_Error( 'cqc_yo_http', sprintf( '%s API error (HTTP %d): %s', $this->provider, $code, self::truncate( $raw ) ) );
+			return new WP_Error(
+				'cqc_yo_http',
+				/* translators: 1: provider name, 2: HTTP status code, 3: start of the response body. */
+				sprintf( __( '%1$s API error (HTTP %2$d): %3$s', 'cqc-ai-seo-optimizer' ), $this->provider, $code, self::truncate( $raw ) )
+			);
 		}
 
 		$data = json_decode( $raw, true );
 		if ( ! isset( $data['choices'][0]['message']['content'] ) ) {
-			return new WP_Error( 'cqc_yo_parse', 'Unexpected API response shape: ' . self::truncate( $raw ) );
+			return new WP_Error(
+				'cqc_yo_parse',
+				/* translators: %s: start of the response body. */
+				sprintf( __( 'Unexpected API response shape: %s', 'cqc-ai-seo-optimizer' ), self::truncate( $raw ) )
+			);
 		}
 		return (string) $data['choices'][0]['message']['content'];
 	}
@@ -222,12 +234,20 @@ class CQC_YO_LLM_Client {
 		$code = wp_remote_retrieve_response_code( $response );
 		$raw  = wp_remote_retrieve_body( $response );
 		if ( $code < 200 || $code >= 300 ) {
-			return new WP_Error( 'cqc_yo_http', sprintf( 'Anthropic API error (HTTP %d): %s', $code, self::truncate( $raw ) ) );
+			return new WP_Error(
+				'cqc_yo_http',
+				/* translators: 1: HTTP status code, 2: start of the response body. */
+				sprintf( __( 'Anthropic API error (HTTP %1$d): %2$s', 'cqc-ai-seo-optimizer' ), $code, self::truncate( $raw ) )
+			);
 		}
 
 		$data = json_decode( $raw, true );
 		if ( ! isset( $data['content'][0]['text'] ) ) {
-			return new WP_Error( 'cqc_yo_parse', 'Unexpected Anthropic response shape: ' . self::truncate( $raw ) );
+			return new WP_Error(
+				'cqc_yo_parse',
+				/* translators: %s: start of the response body. */
+				sprintf( __( 'Unexpected Anthropic response shape: %s', 'cqc-ai-seo-optimizer' ), self::truncate( $raw ) )
+			);
 		}
 		return (string) $data['content'][0]['text'];
 	}
@@ -259,7 +279,11 @@ class CQC_YO_LLM_Client {
 			}
 		}
 
-		return new WP_Error( 'cqc_yo_json', 'Could not parse JSON from model output: ' . self::truncate( $text ) );
+		return new WP_Error(
+			'cqc_yo_json',
+			/* translators: %s: start of the model output. */
+			sprintf( __( 'Could not parse JSON from model output: %s', 'cqc-ai-seo-optimizer' ), self::truncate( $text ) )
+		);
 	}
 
 	/**
@@ -283,7 +307,8 @@ class CQC_YO_LLM_Client {
 		if ( ! $this->is_ready() ) {
 			return array(
 				'ok'      => false,
-				'message' => sprintf( 'Provider "%s" has no API key or model set.', $this->provider ),
+				/* translators: %s: provider name. */
+				'message' => sprintf( __( 'Provider "%s" has no API key or model set.', 'cqc-ai-seo-optimizer' ), $this->provider ),
 			);
 		}
 		$res = $this->complete_json(
@@ -298,7 +323,8 @@ class CQC_YO_LLM_Client {
 		}
 		return array(
 			'ok'      => true,
-			'message' => sprintf( 'Connected to %s using model %s.', $this->provider, $this->model ),
+			/* translators: 1: provider name, 2: model name. */
+			'message' => sprintf( __( 'Connected to %1$s using model %2$s.', 'cqc-ai-seo-optimizer' ), $this->provider, $this->model ),
 		);
 	}
 }
