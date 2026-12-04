@@ -130,6 +130,15 @@ jobs:
           if [ "v$header" != "$TAG" ]; then
             echo "::error::Plugin header version $header does not match tag $TAG"; exit 1
           fi
+          # CQC_YO_VERSION cache-busts the admin assets, so it must match too.
+          # The whole quoted value is compared, so 1.5.0-rc1 cannot pass as 1.5.0.
+          const="$(sed -nE "s/^define\( 'CQC_YO_VERSION', '([^']+)' \);.*/\1/p" dist/cqc-yoast-optimizer/cqc-yoast-optimizer.php | head -n1 || true)"
+          if [ -z "$const" ]; then
+            echo "::error::CQC_YO_VERSION define not found in cqc-yoast-optimizer.php"; exit 1
+          fi
+          if [ "v$const" != "$TAG" ]; then
+            echo "::error::CQC_YO_VERSION $const does not match tag $TAG"; exit 1
+          fi
           unzip -l dist/cqc-yoast-optimizer.zip | tail -1
 
       # Syntax gate on the exact files that ship (the release commit's own CI
@@ -188,6 +197,17 @@ jobs:
 
       # rsync over SSH. Incremental; prunes files removed from the release.
       # Excludes come from .distignore, the same list the zip uses.
+      # --delay-updates keeps changed files in a .~tmp~ folder inside each
+      # target folder and renames them into place one after another at the end
+      # of the transfer (quick, but not atomic). --delete-delay removes files
+      # dropped from the release only after that. This narrows the window in
+      # which old and new files are mixed to that final rename phase. A transfer
+      # that dies before the renames changes nothing that is live; one that dies
+      # during them can leave a mix until the next successful deploy. Interrupted
+      # runs can leave .~tmp~ folders behind; rsync excludes them from --delete.
+      # A later successful deploy normally reuses and removes them, but a
+      # leftover for a file the next release does not change stays until it is
+      # deleted by hand.
       - name: Deploy via rsync over SSH
         uses: easingthemes/ssh-deploy@35647dbb6c84e9f4c4ff546acffbfe40e5650576 # v6.0.3
         with:
@@ -197,7 +217,7 @@ jobs:
           REMOTE_USER: ${{ secrets.SFTP_USER }}
           TARGET: ${{ secrets.SFTP_REMOTE_PATH }}
           SOURCE: ./
-          ARGS: ${{ format('-rltgoDzvO --delete --exclude-from={0}/.distignore{1}', github.workspace, inputs.mode == 'dry-run' && ' --dry-run' || '') }}
+          ARGS: ${{ format('-rltgoDzvO --delete --delete-delay --delay-updates --exclude-from={0}/.distignore{1}', github.workspace, inputs.mode == 'dry-run' && ' --dry-run' || '') }}
 
       - name: Record what was deployed
         env:
