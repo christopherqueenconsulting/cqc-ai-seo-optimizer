@@ -97,7 +97,7 @@ Version 1.6.0 adds the AI-style phrase guard, and it is **on by default for exis
 
 ## Data sent to your LLM provider
 
-Every run, and every **Preview**, sends data to the provider you chose (OpenAI, OpenRouter or Anthropic): the post title, the Yoast SEO fields (focus keyphrase, SEO title, meta description), the list of detected issues, the image list with alt text, and the post body up to 18,000 characters. Each Preview and each run can send it twice (once more when the guard retries), so one post can be sent up to four times: a Preview and its retry, then the run and its retry. The extra phrases you add in Settings are included in the prompt as part of the writing rules (allowed phrases are removed from it). Check your provider's retention and data-processing terms (DPA) before you use the plugin on content that must stay private.
+Every run, and every **Preview**, sends data to the provider you chose (OpenAI, OpenRouter or Anthropic): the post title, the Yoast SEO fields (focus keyphrase, SEO title, meta description), the list of detected issues, the image list with alt text, and the post body up to 18,000 characters. Each Preview and each run sends it once, or twice when the guard retries. A Preview followed by a run can therefore send a post up to four times, and every further Preview or re-run (a forced run, or a run after the post is saved) sends it again. The extra phrases you add in Settings are included in the prompt as part of the writing rules (allowed phrases are removed from it). Check your provider's retention and data-processing terms (DPA) before you use the plugin on content that must stay private.
 
 ## How it reads Yoast (important)
 
