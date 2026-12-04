@@ -14,10 +14,11 @@ on:
         type: boolean
         default: false
 
-# Never let two deploys to the same ref overlap.
+# Cancel superseded pull-request runs. Runs on any other event (push to main,
+# manual dispatch) are never cancelled, so a deploy cannot be cut off mid-run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -26,6 +27,7 @@ jobs:
   lint:
     name: PHP lint (php -l)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -48,6 +50,7 @@ jobs:
   phpcs:
     name: WordPress Coding Standards (PHPCS/WPCS)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -71,10 +74,62 @@ jobs:
       - name: Run PHPCS
         run: vendor/bin/phpcs -q
 
+  test:
+    name: PHPUnit (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.3']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer
+          # Coverage driver only on 8.3, where the report is uploaded.
+          coverage: ${{ matrix.php == '8.3' && 'pcov' || 'none' }}
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: composer-${{ runner.os }}-php${{ matrix.php }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-php${{ matrix.php }}-
+
+      - name: Install dev dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Run tests
+        if: matrix.php != '8.3'
+        run: composer test
+
+      - name: Run tests with coverage
+        if: matrix.php == '8.3'
+        run: composer test:coverage
+
+      # Third-party action pinned to a full commit SHA (v5.5.5).
+      - name: Upload coverage to Codecov
+        if: matrix.php == '8.3'
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: build/coverage.xml
+          # Fork PRs have no access to the secret; do not fail the build for that.
+          fail_ci_if_error: false
+
   deploy:
     name: Deploy to host (SFTP)
     runs-on: ubuntu-latest
-    needs: [lint, phpcs]
+    timeout-minutes: 10
+    needs: [lint, phpcs, test]
+    # A deploy is never cancelled mid-run, even if a newer push queues behind it.
+    concurrency:
+      group: deploy-${{ github.ref }}
+      cancel-in-progress: false
     # Deploy on pushes to main, or via manual dispatch (which also supports a
     # safe dry-run). Never on pull_request.
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
@@ -97,4 +152,5 @@ jobs:
           EXCLUDE: >-
             .git/, .github/, .claude/, .gitignore, .distignore, .editorconfig,
             composer.json, composer.lock, phpcs.xml.dist, phpcs.xml,
+            phpunit.xml.dist, phpunit.xml, codecov.yml, tests/, build/,
             vendor/, node_modules/, dist/, *.zip, .DS_Store, Thumbs.db

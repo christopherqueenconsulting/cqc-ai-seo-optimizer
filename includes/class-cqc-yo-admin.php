@@ -134,6 +134,8 @@ class CQC_YO_Admin {
 	 * Render the Dashboard / Status screen with counts, history table, and pagination.
 	 *
 	 * @return void
+	 *
+	 * @codeCoverageIgnore View rendering only; excluded from unit-test coverage.
 	 */
 	public function render_dashboard() {
 		$this->guard();
@@ -296,6 +298,8 @@ class CQC_YO_Admin {
 	 * @param int   $pid       Post ID.
 	 * @param array $changes   Change set.
 	 * @param bool  $is_pending Whether changes are pending (show Apply/Discard).
+	 *
+	 * @codeCoverageIgnore View rendering only; excluded from unit-test coverage.
 	 */
 	private function render_changes_block( $pid, $changes, $is_pending ) {
 		$meta = CQC_YO_Yoast_Reader::get_meta( $pid );
@@ -351,6 +355,8 @@ class CQC_YO_Admin {
 	 * Render the Bulk Update screen, including the single-post preview tool.
 	 *
 	 * @return void
+	 *
+	 * @codeCoverageIgnore View rendering only; excluded from unit-test coverage.
 	 */
 	public function render_bulk() {
 		$this->guard();
@@ -453,6 +459,8 @@ class CQC_YO_Admin {
 	 * Pause/Resume/Cancel controls). Populated and updated by admin.js polling.
 	 *
 	 * @return void
+	 *
+	 * @codeCoverageIgnore View rendering only; excluded from unit-test coverage.
 	 */
 	private function render_run_panel() {
 		?>
@@ -474,6 +482,8 @@ class CQC_YO_Admin {
 	 * Render the Settings screen form for providers, scope, and behaviour options.
 	 *
 	 * @return void
+	 *
+	 * @codeCoverageIgnore View rendering only; excluded from unit-test coverage.
 	 */
 	public function render_settings() {
 		$this->guard();
@@ -760,6 +770,8 @@ class CQC_YO_Admin {
 	 * @param int   $pid Post ID.
 	 * @param array $res Preview result from CQC_YO_Optimizer::preview_post().
 	 * @return string
+	 *
+	 * @codeCoverageIgnore View rendering only; excluded from unit-test coverage.
 	 */
 	private function render_preview_html( $pid, array $res ) {
 		$meta    = isset( $res['meta'] ) ? $res['meta'] : CQC_YO_Yoast_Reader::get_meta( $pid );

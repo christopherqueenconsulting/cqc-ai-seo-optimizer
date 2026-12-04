@@ -10,6 +10,11 @@ composer.json
 composer.lock
 phpcs.xml.dist
 phpcs.xml
+phpunit.xml.dist
+phpunit.xml
+codecov.yml
+tests/
+build/
 vendor/
 node_modules/
 dist/
