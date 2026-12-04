@@ -72,7 +72,7 @@ These were taken on a throwaway demo site: made-up posts about coffee, the free 
 
 **Settings.** Providers and models, what to fix, the score window, the apply mode, and the guard's extra and allowed phrases.
 
-![Settings page](docs/screenshots/settings.png)
+![Settings: provider keys and models, what to fix, score window, apply mode and the phrase guard](docs/screenshots/settings.png)
 
 ![AI-style phrase guard settings with extra and allowed phrase lists](docs/screenshots/settings-guard.png)
 
@@ -155,9 +155,13 @@ Separately, 1.6.0 fixes a settings bug: saving Settings while Polylang or the tr
 
 ## Data sent to your LLM provider
 
-Every run, and every **Preview**, sends data to the provider you chose (OpenAI, OpenRouter or Anthropic): the post title, the Yoast SEO fields (focus keyphrase, SEO title, meta description), the list of detected issues, the image list with alt text, and the post body. A body longer than 18,000 bytes is cut at 18,000 bytes before sending. For such a long post, the model's body rewrite is not used (the other fields still are).
+Every run, and every **Preview**, sends data to the provider you chose (OpenAI, OpenRouter or Anthropic): the post title, the Yoast SEO fields (focus keyphrase, SEO title, meta description), the list of detected issues, the image list (each image's URL and current alt text, when alt-text fixes are on), and the post body. A body longer than 18,000 bytes is cut at 18,000 bytes before sending. For such a long post, the model's body rewrite is not used (the other fields still are).
 
-Each Preview and each run sends the post once, or twice when the guard retries. A Preview followed by a run can therefore send a post up to four times, and every further Preview or re-run (a forced run, or a run after the post is saved) sends it again. The extra phrases you add in Settings are included in the prompt as part of the writing rules (allowed phrases are removed from it). Check your provider's retention and data-processing terms (DPA) before you use the plugin on content that must stay private.
+Each Preview and each run sends the post once, or twice when the guard retries. A Preview followed by a run can therefore send a post up to four times, and every further Preview or re-run (a forced run, or a run after the post is saved) sends it again. The extra phrases you add in Settings are included in the prompt as part of the writing rules (allowed phrases are removed from it). Requests to OpenRouter (runs, Preview and the Settings **Test** button) also send your site's home URL in the `HTTP-Referer` header and the plugin name in `X-Title`, which OpenRouter uses to attribute traffic to apps.
+
+**Which posts can be sent.** From 1.6.0, only published posts without a password are ever sent: bulk runs, the background queue, the cron sweep, on-save processing and **Preview** all skip drafts, pending, scheduled and private posts and password-protected posts. Earlier versions sent password-protected published posts in bulk runs and on save, and **Preview** by post ID sent any post that was not in the trash.
+
+Any personal data in a post (names, emails, quotes from people) goes to the provider with it. You are responsible for that content, so check your provider's retention and data-processing terms (DPA) before you use the plugin on such content.
 
 ## What it costs to run
 
@@ -223,7 +227,7 @@ Keys are stored in `wp_options`, as most WordPress plugins do, and are obfuscate
 
 - The cipher is AES-256-CBC, used only when PHP's OpenSSL functions are available. Otherwise the key is stored as plain base64.
 - The cipher key comes from your `AUTH_KEY` and `SECURE_AUTH_SALT` constants. If either is undefined, a fixed built-in seed is used in its place, which anyone with this source code could reproduce.
-- If you rotate those salts, saved keys can no longer be decrypted. Re-enter your keys after rotating.
+- If you change `AUTH_KEY` or `SECURE_AUTH_SALT`, saved keys can no longer be decrypted. Re-enter your keys after rotating.
 - Leaving a key field blank on save keeps the existing key.
 
 ## Tracking table schema
