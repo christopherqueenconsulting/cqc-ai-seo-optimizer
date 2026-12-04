@@ -195,6 +195,24 @@ jobs:
             *) echo "::error::SFTP_REMOTE_PATH is missing or is not the plugin folder"; exit 1 ;;
           esac
 
+      # Pin the host key. The deploy action runs ssh with StrictHostKeyChecking=no
+      # unless told otherwise, so a changed or spoofed host would be trusted
+      # silently. The pinned line(s) come from the production secret
+      # SFTP_KNOWN_HOSTS (known_hosts format, as printed by ssh-keyscan). An
+      # empty or unparsable secret fails the job before anything is sent.
+      - name: Write the pinned SSH host key
+        env:
+          KNOWN_HOSTS: ${{ secrets.SFTP_KNOWN_HOSTS }}
+        run: |
+          if [ -z "${KNOWN_HOSTS//[[:space:]]/}" ]; then
+            echo "::error::SFTP_KNOWN_HOSTS is missing or empty; refusing to deploy without a pinned host key"; exit 1
+          fi
+          umask 077
+          printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          if ! ssh-keygen -l -f "$RUNNER_TEMP/known_hosts" > /dev/null; then
+            echo "::error::SFTP_KNOWN_HOSTS has no valid known_hosts line"; exit 1
+          fi
+
       # rsync over SSH. Incremental; prunes files removed from the release.
       # Excludes come from .distignore, the same list the zip uses.
       # --delay-updates keeps changed files in a .~tmp~ folder inside each
@@ -216,6 +234,9 @@ jobs:
           REMOTE_PORT: ${{ secrets.SFTP_PORT }}
           REMOTE_USER: ${{ secrets.SFTP_USER }}
           TARGET: ${{ secrets.SFTP_REMOTE_PATH }}
+          # The action splits this on commas and joins the parts with spaces into
+          # the ssh command, so the known_hosts path must contain neither.
+          SSH_CMD_ARGS: ${{ format('-o StrictHostKeyChecking=yes,-o UserKnownHostsFile={0}/known_hosts', runner.temp) }}
           SOURCE: ./
           ARGS: ${{ format('-rltgoDzvO --delete --delete-delay --delay-updates --exclude-from={0}/.distignore{1}', github.workspace, inputs.mode == 'dry-run' && ' --dry-run' || '') }}
 
