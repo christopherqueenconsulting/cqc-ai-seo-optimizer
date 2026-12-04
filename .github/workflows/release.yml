@@ -200,6 +200,8 @@ jobs:
       # silently. The pinned line(s) come from the production secret
       # SFTP_KNOWN_HOSTS (known_hosts format, as printed by ssh-keyscan). An
       # empty or unparsable secret fails the job before anything is sent.
+      # Do not add SCRIPT_BEFORE or SCRIPT_AFTER to the deploy step: with either
+      # set, the action runs ssh-keyscan and trusts whatever key it finds.
       - name: Write the pinned SSH host key
         env:
           KNOWN_HOSTS: ${{ secrets.SFTP_KNOWN_HOSTS }}
