@@ -19,7 +19,7 @@ on:
 # is still running. Push and manual-dispatch runs are never cancelled while
 # in progress, so a deploy cannot be cut off mid-run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'dry' || 'live' }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -40,7 +40,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up PHP ${{ matrix.php }}
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2.40.0 (the v2 tag)
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
           tools: none
@@ -61,7 +61,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up PHP 8.2
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2.40.0 (the v2 tag)
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.2'
           tools: composer
@@ -100,7 +100,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up PHP ${{ matrix.php }}
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2.40.0 (the v2 tag)
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
           tools: composer
@@ -156,8 +156,11 @@ jobs:
       group: deploy-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'dry' || 'live' }}
       cancel-in-progress: false
     # Deploy on pushes to main, or via manual dispatch (which also supports a
-    # safe dry-run). Never on pull_request.
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    # safe dry-run). A live dispatch only deploys main; a dry run may target any
+    # branch. Never on pull_request.
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.dry_run || github.ref == 'refs/heads/main'))
     steps:
       - uses: actions/checkout@v4
         with:

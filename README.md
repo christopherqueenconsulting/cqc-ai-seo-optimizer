@@ -139,7 +139,7 @@ composer phpcs            # WordPress Coding Standards check
 composer lint             # php -l on every PHP file
 ```
 
-CI runs the same checks on every pull request and uploads the coverage report to Codecov from the PHP 8.3 job.
+CI runs the same checks on every pull request and uploads the coverage report to Codecov from the PHP 8.3 job (pull requests from forks skip the upload).
 
 ## Notes & limitations
 
