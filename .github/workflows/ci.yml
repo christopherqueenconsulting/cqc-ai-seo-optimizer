@@ -1,25 +1,18 @@
-name: CI & Deploy
+name: CI
 
-# Pull requests run the checks only. Pushes to main run the checks and then,
-# only if they pass, deploy the plugin files to the host over key-based SFTP.
+# Checks for every pull request and every push to main: PHP lint, coding
+# standards, and the PHPUnit suite with coverage. Deploys are not done here:
+# they run from .github/workflows/release.yml when a release is published.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      dry_run:
-        description: 'Dry run (rsync --dry-run): report what would change without touching the host'
-        type: boolean
-        default: false
 
-# A newer run replaces a pending (queued) run in the same group. With
-# cancel-in-progress, a newer pull-request run also cancels the older one that
-# is still running. Push and manual-dispatch runs are never cancelled while
-# in progress, so a deploy cannot be cut off mid-run.
+# A newer pull-request run cancels the older one. Runs on main are never
+# cancelled while in progress.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'dry' || 'live' }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -143,45 +136,3 @@ jobs:
           use_oidc: true
           files: build/coverage.xml
           fail_ci_if_error: false
-
-  deploy:
-    name: Deploy to host (SFTP)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    needs: [lint, phpcs, test]
-    # An in-progress deploy is never cancelled. A newer deploy for the same ref
-    # replaces one that is still pending; dry runs use their own group so they
-    # never replace a live deploy.
-    concurrency:
-      group: deploy-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'dry' || 'live' }}
-      cancel-in-progress: false
-    # Deploy on pushes to main, or via manual dispatch (which also supports a
-    # safe dry-run). A live dispatch only deploys main; a dry run may target any
-    # branch. Never on pull_request.
-    if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_dispatch' && (inputs.dry_run || github.ref == 'refs/heads/main'))
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      # Primary: rsync over SSH. Incremental, prunes files removed from main.
-      # EXCLUDE mirrors .distignore. Requires shell access on the host.
-      - name: Deploy via rsync over SSH
-        uses: easingthemes/ssh-deploy@35647dbb6c84e9f4c4ff546acffbfe40e5650576 # v6.0.3
-        with:
-          SSH_PRIVATE_KEY: ${{ secrets.SFTP_SSH_KEY }}
-          REMOTE_HOST: ${{ secrets.SFTP_HOST }}
-          REMOTE_PORT: ${{ secrets.SFTP_PORT }}
-          REMOTE_USER: ${{ secrets.SFTP_USER }}
-          TARGET: ${{ secrets.SFTP_REMOTE_PATH }}
-          SOURCE: ./
-          # --dry-run when manually dispatched with dry_run=true; real sync otherwise.
-          ARGS: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '-rltgoDzvO --delete --dry-run' || '-rltgoDzvO --delete' }}
-          EXCLUDE: >-
-            .git/, .github/, .claude/, .gitignore, .distignore, .editorconfig,
-            composer.json, composer.lock, phpcs.xml.dist, phpcs.xml,
-            phpunit.xml.dist, phpunit.xml, .phpunit.result.cache, .phpunit.cache,
-            codecov.yml, tests/, build/,
-            vendor/, node_modules/, dist/, *.zip, .DS_Store, Thumbs.db

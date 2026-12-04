@@ -1,5 +1,5 @@
 # Paths excluded from the deployed plugin artifact.
-# The deploy step's EXCLUDE list mirrors this file.
+# The release zip and the deploy rsync both read this file directly.
 .git
 .github
 .claude
@@ -27,3 +27,4 @@ version.txt
 CHANGELOG.md
 release-please-config.json
 .release-please-manifest.json
+SECURITY.md

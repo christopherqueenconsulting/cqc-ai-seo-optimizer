@@ -4,23 +4,28 @@ name: Release & Deploy
 #
 # 1. Every push to main runs release-please. It keeps one open release PR that
 #    bumps the version (plugin header, CQC_YO_VERSION, version.txt) and writes
-#    CHANGELOG.md from the Conventional Commit messages.
+#    CHANGELOG.md from the Conventional Commit messages (feat: -> minor,
+#    fix: -> patch; ci:, test:, docs: and chore: do not release).
 # 2. Merging that release PR creates the tag and the GitHub Release. In the same
 #    run, the plugin zip is built from .distignore and attached to the release,
 #    then the same files are synced to the host over SSH.
 #
-# A release created with GITHUB_TOKEN does not trigger other workflows, which is
-# why packaging and deploy live in this run instead of an `on: release` workflow.
+# A release or PR created with GITHUB_TOKEN does not trigger other workflows.
+# That is why packaging and deploy live in this run instead of an
+# `on: release` workflow, and why the release PR itself shows no CI checks (it
+# only changes the version and CHANGELOG; the code was checked on its own PRs).
 #
-# workflow_dispatch re-packages and (optionally) re-deploys an existing tag,
-# with a dry-run switch that reports what rsync would change without writing.
+# workflow_dispatch (from main only; the production environment enforces it)
+# re-packages an existing tag and can deploy it. Deploying an older tag is the
+# rollback path. Use dry_run first: it reports what rsync would change without
+# writing anything.
 on:
   push:
     branches: [main]
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing release tag to package and deploy (e.g. v1.5.0)'
+        description: 'Existing release tag to package and deploy, e.g. v1.5.0 (an older tag rolls back)'
         required: true
         type: string
       deploy:
@@ -35,9 +40,11 @@ on:
 permissions:
   contents: read
 
-# Never let two release/deploy runs overlap or cancel each other.
+# A newer run replaces a pending (queued) run in the same group; in-progress
+# runs are never cancelled. Dry and live runs use different groups, so a dry
+# run can never replace a pending live one.
 concurrency:
-  group: release-deploy
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'dry' || 'live' }}
   cancel-in-progress: false
 
 jobs:
@@ -62,11 +69,11 @@ jobs:
   package:
     name: Build plugin zip
     needs: [release-please]
-    # Runs after a release was just created, or for a manual re-package.
+    # After a release was just created, or a manual re-package from main.
     if: >-
       always() &&
       ((github.event_name == 'push' && needs.release-please.outputs.release_created == 'true') ||
-       github.event_name == 'workflow_dispatch')
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -85,9 +92,10 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.tag.outputs.tag }}
+          persist-credentials: false
 
       - name: Build zip from .distignore
         env:
@@ -112,14 +120,23 @@ jobs:
     name: Deploy to host (SFTP)
     needs: [package]
     if: >-
-      always() && needs.package.result == 'success' &&
+      always() && needs.package.result == 'success' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || inputs.deploy)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Deployment branch policy: main only. A run from any other ref is rejected
+    # before a step starts.
+    environment: production
+    # Live deploys (push and live dispatch) share one group so they run one
+    # after the other; dry runs have their own.
+    concurrency:
+      group: deploy-${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'dry' || 'live' }}
+      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.package.outputs.tag }}
+          persist-credentials: false
 
       # rsync over SSH. Incremental; prunes files removed from the release.
       # Excludes come from .distignore, the same list the zip uses.
@@ -132,4 +149,4 @@ jobs:
           REMOTE_USER: ${{ secrets.SFTP_USER }}
           TARGET: ${{ secrets.SFTP_REMOTE_PATH }}
           SOURCE: ./
-          ARGS: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '-rltgoDzvO --delete --exclude-from=.distignore --dry-run' || '-rltgoDzvO --delete --exclude-from=.distignore' }}
+          ARGS: ${{ format('-rltgoDzvO --delete --exclude-from={0}/.distignore{1}', github.workspace, (github.event_name == 'workflow_dispatch' && inputs.dry_run) && ' --dry-run' || '') }}

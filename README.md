@@ -141,6 +141,17 @@ composer lint             # php -l on every PHP file
 
 CI runs the same checks on every pull request and uploads the coverage report to Codecov from the PHP 8.3 job (pull requests from forks skip the upload).
 
+## Releases & deploys
+
+Releases are cut by [release-please](https://github.com/googleapis/release-please) from [Conventional Commit](https://www.conventionalcommits.org/) messages: `feat:` gives a minor version, `fix:` a patch; `ci:`, `test:`, `docs:` and `chore:` do not release.
+
+1. Every merge to `main` updates one open **release PR**. It bumps the version in the plugin header, `CQC_YO_VERSION` and `version.txt`, and writes `CHANGELOG.md`.
+2. Merging the release PR tags the commit (`vX.Y.Z`), publishes a GitHub Release with `cqc-yoast-optimizer.zip` attached (built from `.distignore`), and deploys those files to the site.
+
+Merging a normal PR to `main` does not deploy anything.
+
+**Manual deploy or rollback.** Run the *Release & Deploy* workflow from the Actions tab on `main`. Give it an existing tag. With `dry_run` on (the default), it reports what would change and writes nothing. Turn `dry_run` off and `deploy` on to deploy that tag. Deploying an older tag is the rollback. Deploys go through the `production` environment, which accepts runs from `main` only.
+
 ## Notes & limitations
 
 - LLM output is validated (lengths clamped, HTML run through `wp_kses_post`, body rejected if it shrinks more than 40%), but **review the changes** — especially body edits — before applying. Draft mode exists for exactly this reason.
