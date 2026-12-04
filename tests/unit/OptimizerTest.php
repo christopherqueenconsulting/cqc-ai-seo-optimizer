@@ -1,0 +1,751 @@
+<?php
+/**
+ * Tests for the optimizer engine: validation/normalisation of model output,
+ * process/preview flows, applying changes (incl. date preservation) and
+ * candidate discovery.
+ *
+ * @package CQC_Yoast_Optimizer
+ */
+
+use Brain\Monkey\Actions;
+use Brain\Monkey\Filters;
+use Brain\Monkey\Functions;
+
+/**
+ * @covers CQC_YO_Optimizer
+ */
+class OptimizerTest extends CQC_YO_TestCase {
+
+	/**
+	 * Engine under test.
+	 *
+	 * @var CQC_YO_Optimizer
+	 */
+	private $opt;
+
+	protected function setUp(): void {
+		parent::setUp();
+		$this->opt = new CQC_YO_Optimizer();
+		$this->set_settings_with_key();
+	}
+
+	/**
+	 * Run preview_post() with a canned model answer and return the proposed changes.
+	 *
+	 * @param array $llm         Model JSON as an array.
+	 * @param array $post_fields Post fields.
+	 * @param array $yoast       Yoast meta.
+	 * @param array $settings    Settings overrides (merged over the key setup).
+	 * @return array Preview result.
+	 */
+	private function preview( array $llm, array $post_fields = array(), array $yoast = array(), array $settings = array() ) {
+		$this->set_settings_with_key( $settings );
+		$this->make_post( array_merge( array( 'ID' => 1, 'post_title' => 'Title', 'post_content' => '<p>Short body text.</p>' ), $post_fields ) );
+		$this->set_yoast( 1, array_merge( array( 'focus' => 'old kw', 'score' => 50 ), $yoast ) );
+		$this->llm_returns( wp_json_encode( $llm ) );
+
+		return $this->opt->preview_post( 1 );
+	}
+
+	// --- content_hash ----------------------------------------------------
+
+	public function test_content_hash_is_stable_and_sensitive_to_each_input() {
+		$post = new WP_Post( array( 'post_content' => 'c', 'post_title' => 't' ) );
+		$meta = array( 'focus_keyphrase' => 'k', 'meta_description' => 'd', 'seo_title' => 's' );
+
+		$base = $this->opt->content_hash( $post, $meta );
+
+		$this->assertSame( $base, $this->opt->content_hash( $post, $meta ) );
+		$this->assertSame( 40, strlen( $base ) );
+		$this->assertNotSame( $base, $this->opt->content_hash( new WP_Post( array( 'post_content' => 'c2', 'post_title' => 't' ) ), $meta ) );
+		$this->assertNotSame( $base, $this->opt->content_hash( new WP_Post( array( 'post_content' => 'c', 'post_title' => 't2' ) ), $meta ) );
+		foreach ( array_keys( $meta ) as $k ) {
+			$this->assertNotSame( $base, $this->opt->content_hash( $post, array_merge( $meta, array( $k => 'changed' ) ) ), $k );
+		}
+	}
+
+	// --- normalise_changes (through preview_post) ------------------------
+
+	public function test_normalise_keyphrase_sanitised_and_only_when_different() {
+		$res = $this->preview( array( 'focus_keyphrase' => '  <b>new   kw</b> ' ) );
+		$this->assertSame( 'new kw', $res['changes']['focus_keyphrase'] );
+
+		$res = $this->preview( array( 'focus_keyphrase' => 'old kw', 'meta_description' => 'A description' ) );
+		$this->assertArrayNotHasKey( 'focus_keyphrase', $res['changes'] );
+	}
+
+	public function test_normalise_meta_description_strips_tags_and_trims() {
+		$res = $this->preview( array( 'meta_description' => '  <em>Great</em> description  ' ) );
+
+		$this->assertSame( 'Great description', $res['changes']['meta_description'] );
+	}
+
+	public function test_normalise_meta_description_clamped_over_160_chars() {
+		$res = $this->preview( array( 'meta_description' => str_repeat( 'é', 200 ) ) );
+
+		$this->assertSame( 156, mb_strlen( $res['changes']['meta_description'] ) );
+
+		$res = $this->preview( array( 'meta_description' => str_repeat( 'a', 160 ) ) );
+		$this->assertSame( 160, strlen( $res['changes']['meta_description'] ) );
+	}
+
+	public function test_normalise_meta_description_ignores_non_string_and_unchanged() {
+		$res = $this->preview( array( 'meta_description' => array( 'x' ), 'seo_title' => 'Okay' ) );
+		$this->assertArrayNotHasKey( 'meta_description', $res['changes'] );
+
+		$res = $this->preview( array( 'meta_description' => 'Same', 'seo_title' => 'Okay' ), array(), array( 'desc' => 'Same' ) );
+		$this->assertArrayNotHasKey( 'meta_description', $res['changes'] );
+	}
+
+	public function test_normalise_seo_title() {
+		$res = $this->preview( array( 'seo_title' => ' <i>New</i> title ' ) );
+		$this->assertSame( 'New title', $res['changes']['seo_title'] );
+
+		$res = $this->preview( array( 'seo_title' => 'Same', 'meta_description' => 'x' ), array(), array( 'title' => 'Same' ) );
+		$this->assertArrayNotHasKey( 'seo_title', $res['changes'] );
+	}
+
+	public function test_normalise_image_alts_drops_blank_and_injects_into_body() {
+		$content = '<p>Body</p><img src="/a.jpg" alt="old"><img src="/b.jpg"><img src="/c.jpg">';
+		$res     = $this->preview(
+			array(
+				'image_alts' => array(
+					'/a.jpg' => 'New <b>alt</b>',
+					'/b.jpg' => 'Second "quoted"',
+					'/c.jpg' => '   ',
+					'/zzz'   => 'not in post',
+				),
+			),
+			array( 'post_content' => $content )
+		);
+
+		$this->assertSame(
+			array(
+				'/a.jpg' => 'New alt',
+				'/b.jpg' => 'Second "quoted"',
+				'/zzz'   => 'not in post',
+			),
+			$res['changes']['image_alts']
+		);
+		$body = $res['changes']['body_html'];
+		$this->assertStringContainsString( 'alt="New alt"', $body );
+		$this->assertStringNotContainsString( 'alt="old"', $body );
+		$this->assertStringContainsString( 'alt="Second &quot;quoted&quot;"', $body );
+		$this->assertStringContainsString( '<img src="/c.jpg">', $body ); // Blank alt left untouched.
+	}
+
+	public function test_normalise_alt_injection_without_matching_src_yields_no_body_change() {
+		$res = $this->preview(
+			array( 'image_alts' => array( '/nothing.jpg' => 'alt' ) ),
+			array( 'post_content' => '<p>Body</p><img src="/a.jpg">' )
+		);
+
+		$this->assertArrayHasKey( 'image_alts', $res['changes'] );
+		$this->assertArrayNotHasKey( 'body_html', $res['changes'] );
+	}
+
+	public function test_normalise_body_accepts_reasonable_rewrite() {
+		$old = '<p>' . str_repeat( 'word ', 40 ) . '</p>';
+		$new = '<p>kw ' . str_repeat( 'word ', 39 ) . '</p>';
+		$res = $this->preview( array( 'body_html' => $new ), array( 'post_content' => $old ) );
+
+		$this->assertSame( $new, $res['changes']['body_html'] );
+	}
+
+	public function test_normalise_body_rejects_truncated_identical_and_non_string() {
+		$old = '<p>' . str_repeat( 'word ', 40 ) . '</p>';
+
+		$res = $this->preview( array( 'body_html' => '<p>too short</p>', 'seo_title' => 'T' ), array( 'post_content' => $old ) );
+		$this->assertArrayNotHasKey( 'body_html', $res['changes'] );
+
+		$res = $this->preview( array( 'body_html' => $old, 'seo_title' => 'T' ), array( 'post_content' => $old ) );
+		$this->assertArrayNotHasKey( 'body_html', $res['changes'] );
+
+		$res = $this->preview( array( 'body_html' => array( 'x' ), 'seo_title' => 'T' ), array( 'post_content' => $old ) );
+		$this->assertArrayNotHasKey( 'body_html', $res['changes'] );
+	}
+
+	public function test_normalise_body_boundary_is_60_percent() {
+		$old = str_repeat( 'a', 100 );
+
+		$res = $this->preview( array( 'body_html' => str_repeat( 'b', 59 ), 'seo_title' => 'T' ), array( 'post_content' => $old ) );
+		$this->assertArrayNotHasKey( 'body_html', $res['changes'] );
+
+		$res = $this->preview( array( 'body_html' => str_repeat( 'b', 60 ) ), array( 'post_content' => $old ) );
+		$this->assertSame( str_repeat( 'b', 60 ), $res['changes']['body_html'] );
+	}
+
+	public function test_normalise_full_body_wins_over_alt_injection() {
+		$old = '<p>' . str_repeat( 'word ', 40 ) . '</p><img src="/a.jpg">';
+		$new = '<p>' . str_repeat( 'word ', 40 ) . '</p><img src="/a.jpg" alt="from body">';
+		$res = $this->preview( array( 'body_html' => $new, 'image_alts' => array( '/a.jpg' => 'from alts' ) ), array( 'post_content' => $old ) );
+
+		$this->assertSame( $new, $res['changes']['body_html'] );
+	}
+
+	public function test_normalise_notes_only_is_not_a_change() {
+		$res = $this->preview( array( 'notes' => 'I did nothing' ) );
+
+		$this->assertSame( array(), $res['changes'] );
+		$this->assertSame( 'The model returned no usable changes for this post.', $res['message'] );
+	}
+
+	public function test_normalise_notes_kept_alongside_real_change() {
+		$res = $this->preview( array( 'seo_title' => 'New', 'notes' => ' <b>Did it</b> ' ) );
+
+		$this->assertSame( 'Did it', $res['changes']['notes'] );
+	}
+
+	public function test_normalise_respects_permission_settings() {
+		$llm = array(
+			'focus_keyphrase'  => 'brand new',
+			'meta_description' => 'desc',
+			'seo_title'        => 'title',
+			'image_alts'       => array( '/a.jpg' => 'alt' ),
+			'body_html'        => '<p>kw ' . str_repeat( 'word ', 40 ) . '</p>',
+		);
+		$off = array(
+			'fix_meta_desc' => 0,
+			'fix_seo_title' => 0,
+			'fix_focus_kw'  => 0,
+			'fix_alt_text'  => 0,
+			'fix_body'      => 0,
+		);
+
+		// Keep one issue detectable so the model is consulted: images w/o alt is an
+		// alt-text issue, so leave fix_alt_text on for the detection run only.
+		$res = $this->preview( $llm, array( 'post_content' => '<p>x</p><img src="/a.jpg">' ), array( 'focus' => '' ), $off );
+		$this->assertSame( 'Checked (rank: ok, score: 50) — no actionable issues detected, so there is nothing to preview.', $res['message'] );
+
+		$expected = array(
+			'fix_meta_desc' => array( 'meta_description' ),
+			'fix_seo_title' => array( 'seo_title' ),
+			'fix_focus_kw'  => array( 'focus_keyphrase' ),
+			'fix_alt_text'  => array( 'body_html', 'image_alts' ), // Alt edits are also injected into the body.
+			'fix_body'      => array( 'body_html' ),
+		);
+		foreach ( array_keys( $off ) as $enabled ) {
+			$only = array_merge( $off, array( $enabled => 1 ) );
+			$res  = $this->preview( $llm, array( 'post_content' => '<p>x</p><img src="/a.jpg">' ), array( 'focus' => 'fix_body' === $enabled ? 'kw' : '' ), $only );
+			$keys = array_keys( $res['changes'] );
+			sort( $keys );
+			$this->assertSame( $expected[ $enabled ], $keys, $enabled );
+		}
+	}
+
+	// --- preview_post ----------------------------------------------------
+
+	public function test_preview_missing_or_trashed_post() {
+		$this->assertFalse( $this->opt->preview_post( 404 )['ok'] );
+
+		$this->make_post( array( 'ID' => 2, 'post_status' => 'trash' ) );
+		$this->assertSame( 'Post not found or trashed.', $this->opt->preview_post( 2 )['message'] );
+	}
+
+	public function test_preview_requires_ready_client() {
+		$this->set_settings( array() ); // No key.
+		$this->make_post( array( 'ID' => 1 ) );
+
+		$res = $this->opt->preview_post( 1 );
+
+		$this->assertFalse( $res['ok'] );
+		$this->assertStringContainsString( 'No LLM provider configured', $res['message'] );
+	}
+
+	public function test_preview_reports_scope_and_rank_and_never_writes() {
+		$res = $this->preview( array( 'seo_title' => 'New' ), array( 'post_type' => 'page' ) );
+
+		$this->assertTrue( $res['ok'] );
+		$this->assertTrue( $res['preview'] );
+		$this->assertFalse( $res['in_scope'] );
+		$this->assertSame( 'ok', $res['rank'] );
+		$this->assertSame( 50, $res['score'] );
+		$this->assertArrayNotHasKey( '_cqc_yo_pending', $this->meta[1] );
+		$this->assertCount( 0, $this->db_calls );
+	}
+
+	public function test_preview_with_no_issues_skips_the_model() {
+		Functions\expect( 'wp_remote_post' )->never();
+		$settings = array( 'fix_meta_desc' => 0, 'fix_seo_title' => 0, 'fix_focus_kw' => 0, 'fix_alt_text' => 0, 'fix_body' => 0 );
+		$this->set_settings_with_key( $settings );
+		$this->make_post( array( 'ID' => 1 ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 60 ) );
+
+		$res = $this->opt->preview_post( 1 );
+
+		$this->assertTrue( $res['ok'] );
+		$this->assertSame( array(), $res['issues'] );
+		$this->assertStringContainsString( 'nothing to preview', $res['message'] );
+	}
+
+	public function test_preview_surfaces_llm_error() {
+		$this->set_settings_with_key();
+		$this->make_post( array( 'ID' => 1 ) );
+		Functions\when( 'wp_remote_post' )->justReturn( $this->http_response( 'boom', 500 ) );
+
+		$res = $this->opt->preview_post( 1 );
+
+		$this->assertFalse( $res['ok'] );
+		$this->assertStringStartsWith( 'LLM error: ', $res['message'] );
+	}
+
+	public function test_preview_sends_prompt_with_issues_permissions_and_truncated_body() {
+		$captured = null;
+		$this->set_settings_with_key();
+		$this->make_post( array( 'ID' => 1, 'post_title' => 'My Title', 'post_content' => '<p>' . str_repeat( 'x', 20000 ) . '</p><img src="/a.jpg" alt="old">' ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		Functions\when( 'wp_remote_post' )->alias(
+			function ( $url, $args ) use ( &$captured ) {
+				$captured = json_decode( $args['body'], true );
+				return $this->http_response( '{"choices":[{"message":{"content":"{}"}}]}' );
+			}
+		);
+
+		$this->opt->preview_post( 1 );
+
+		$user = $captured['messages'][1]['content'];
+		$this->assertStringContainsString( 'POST TITLE: My Title', $user );
+		$this->assertStringContainsString( 'FOCUS KEYPHRASE: kw', $user );
+		$this->assertStringContainsString( 'DETECTED ISSUES TO FIX:', $user );
+		$this->assertStringContainsString( '- [meta_desc]', $user );
+		$this->assertStringContainsString( '"allow_body_html":true', $user );
+		$this->assertStringContainsString( 'truncated for analysis', $user );
+		$this->assertStringContainsString( '"current_alt":"old"', $user );
+		$this->assertStringContainsString( 'CURRENT META DESCRIPTION: (empty)', $user );
+		$this->assertStringContainsString( 'SEO copy editor', $captured['messages'][0]['content'] );
+	}
+
+	public function test_prompt_without_keyphrase_asks_model_to_suggest_one() {
+		$captured = null;
+		$this->set_settings_with_key( array( 'fix_alt_text' => 0 ) );
+		$this->make_post( array( 'ID' => 1 ) );
+		Functions\when( 'wp_remote_post' )->alias(
+			function ( $url, $args ) use ( &$captured ) {
+				$captured = json_decode( $args['body'], true );
+				return $this->http_response( '{"choices":[{"message":{"content":"{}"}}]}' );
+			}
+		);
+
+		$this->opt->preview_post( 1 );
+
+		$user = $captured['messages'][1]['content'];
+		$this->assertStringContainsString( '(none set', $user );
+		$this->assertStringNotContainsString( 'Images in the post', $user );
+	}
+
+	// --- process_post ----------------------------------------------------
+
+	/**
+	 * The status/message recorded by the first tracking-table write.
+	 *
+	 * @return array
+	 */
+	private function tracked() {
+		$call = $this->db_call( 'insert' );
+		return $call ? $call[1] : array();
+	}
+
+	public function test_process_missing_post_is_error() {
+		$this->make_wpdb();
+
+		$res = $this->opt->process_post( 404 );
+
+		$this->assertSame( CQC_YO_DB::STATUS_ERROR, $res['status'] );
+		$this->assertCount( 0, $this->db_calls );
+	}
+
+	public function test_process_out_of_scope_type_is_skipped() {
+		$this->make_wpdb();
+		$this->make_post( array( 'ID' => 1, 'post_type' => 'page' ) );
+
+		$res = $this->opt->process_post( 1 );
+
+		$this->assertSame( CQC_YO_DB::STATUS_SKIPPED, $res['status'] );
+		$this->assertStringContainsString( '"page"', $res['message'] );
+	}
+
+	public function test_process_skips_unchanged_already_handled_post_unless_forced() {
+		$this->make_wpdb();
+		$post = $this->make_post( array( 'ID' => 1 ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		$hash         = $this->opt->content_hash( $post, CQC_YO_Yoast_Reader::get_meta( 1 ) );
+		$this->db_row = array( 'status' => 'optimized', 'content_hash' => $hash );
+		$this->llm_returns( '{"seo_title":"Forced"}' );
+
+		$res = $this->opt->process_post( 1 );
+		$this->assertSame( CQC_YO_DB::STATUS_SKIPPED, $res['status'] );
+		$this->assertSame( 'Already handled and unchanged since last run.', $res['message'] );
+
+		$forced = $this->opt->process_post( 1, true );
+		$this->assertSame( CQC_YO_DB::STATUS_OPTIMIZED, $forced['status'] );
+	}
+
+	public function test_process_non_candidate_is_recorded_as_skipped_with_rank() {
+		$this->make_wpdb();
+		$this->make_post( array( 'ID' => 1 ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 90 ) );
+		$this->set_settings_with_key( array( 'fix_body' => 0 ) );
+
+		$res = $this->opt->process_post( 1 );
+
+		$this->assertSame( CQC_YO_DB::STATUS_SKIPPED, $res['status'] );
+		$this->assertSame( 'Not "ok" rated (rank good).', $res['message'] );
+		$row = $this->tracked();
+		$this->assertSame( 'skipped', $row['status'] );
+		$this->assertSame( 90, $row['seo_score_before'] );
+		$this->assertStringContainsString( 'rank: good, score: 90', $row['message'] );
+	}
+
+	public function test_process_candidate_without_issues_is_no_change() {
+		$this->make_wpdb();
+		Functions\expect( 'wp_remote_post' )->never();
+		$this->make_post( array( 'ID' => 1 ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		$this->set_settings_with_key( array( 'fix_meta_desc' => 0, 'fix_seo_title' => 0, 'fix_focus_kw' => 0, 'fix_alt_text' => 0, 'fix_body' => 0 ) );
+
+		$res = $this->opt->process_post( 1 );
+
+		$this->assertSame( CQC_YO_DB::STATUS_NOCHANGE, $res['status'] );
+		$this->assertSame( '[]', $this->tracked()['issues_json'] );
+	}
+
+	public function test_process_without_api_key_is_error_and_records_issues() {
+		$this->make_wpdb();
+		$this->make_post( array( 'ID' => 1 ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		$this->set_settings( array() );
+
+		$res = $this->opt->process_post( 1 );
+
+		$this->assertSame( CQC_YO_DB::STATUS_ERROR, $res['status'] );
+		$this->assertSame( 'No LLM provider configured.', $res['message'] );
+		$this->assertNotSame( '[]', $this->tracked()['issues_json'] );
+	}
+
+	public function test_process_llm_failure_is_recorded_with_provider_and_model() {
+		$this->make_wpdb();
+		$this->make_post( array( 'ID' => 1 ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		Functions\when( 'wp_remote_post' )->justReturn( $this->http_response( 'down', 503 ) );
+
+		$res = $this->opt->process_post( 1 );
+
+		$this->assertSame( CQC_YO_DB::STATUS_ERROR, $res['status'] );
+		$row = $this->tracked();
+		$this->assertSame( 'openai', $row['provider'] );
+		$this->assertSame( 'gpt-4o-mini', $row['model'] );
+		$this->assertStringStartsWith( 'LLM error: ', $row['message'] );
+	}
+
+	public function test_process_model_with_no_usable_changes_is_no_change() {
+		$this->make_wpdb();
+		$this->make_post( array( 'ID' => 1 ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		$this->llm_returns( '{"notes":"nothing"}' );
+
+		$res = $this->opt->process_post( 1 );
+
+		$this->assertSame( CQC_YO_DB::STATUS_NOCHANGE, $res['status'] );
+		$this->assertSame( 'Model returned no usable changes.', $res['message'] );
+		$this->assertArrayNotHasKey( '_cqc_yo_pending', $this->meta[1] );
+	}
+
+	public function test_process_draft_mode_stores_pending_and_leaves_live_post_alone() {
+		$this->make_wpdb();
+		Functions\expect( 'wp_update_post' )->never();
+		Functions\when( '_wp_put_post_revision' )->justReturn( 77 );
+		$old = '<p>' . str_repeat( 'word ', 40 ) . '</p>';
+		$new = '<p>kw ' . str_repeat( 'word ', 39 ) . '</p>';
+		$this->make_post( array( 'ID' => 1, 'post_content' => $old ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		$this->llm_returns( wp_json_encode( array( 'meta_description' => 'New desc', 'body_html' => $new ) ) );
+
+		$res = $this->opt->process_post( 1 );
+
+		$this->assertSame( CQC_YO_DB::STATUS_OPTIMIZED, $res['status'] );
+		$this->assertStringContainsString( 'Draft saved', $res['message'] );
+		$this->assertStringContainsString( 'meta_description, body_html', $res['message'] );
+		$this->assertStringContainsString( 'revision #77', $res['message'] );
+		$this->assertSame( 'New desc', $this->meta[1]['_cqc_yo_pending']['meta_description'] );
+		$this->assertArrayNotHasKey( '_yoast_wpseo_metadesc', $this->meta[1] );
+		$row = $this->tracked();
+		$this->assertSame( 'optimized', $row['status'] );
+		$this->assertSame( 77, $row['revision_id'] );
+		$this->assertSame( 'kw', $row['focus_keyphrase'] );
+	}
+
+	public function test_process_draft_mode_revision_failure_reports_no_revision() {
+		$this->make_wpdb();
+		Functions\when( '_wp_put_post_revision' )->justReturn( new WP_Error( 'x', 'y' ) );
+		$old = '<p>' . str_repeat( 'word ', 40 ) . '</p>';
+		$this->make_post( array( 'ID' => 1, 'post_content' => $old ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		$this->llm_returns( wp_json_encode( array( 'body_html' => $old . ' more' ) ) );
+
+		$res = $this->opt->process_post( 1 );
+
+		$this->assertStringNotContainsString( 'revision #', $res['message'] );
+		$this->assertSame( 0, $this->tracked()['revision_id'] );
+	}
+
+	public function test_process_per_run_apply_mode_overrides_setting() {
+		$this->make_wpdb();
+		Functions\when( 'wp_update_post' )->justReturn( 1 );
+		$this->make_post( array( 'ID' => 1 ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		$this->llm_returns( '{"meta_description":"Live desc"}' );
+
+		$res = $this->opt->process_post( 1, false, 'auto' );
+
+		$this->assertSame( 'Changes applied live to the post and Yoast fields.', $res['message'] );
+		$this->assertSame( 'Live desc', $this->meta[1]['_yoast_wpseo_metadesc'] );
+		$this->assertArrayNotHasKey( '_cqc_yo_pending', $this->meta[1] );
+	}
+
+	public function test_process_invalid_override_falls_back_to_setting() {
+		$this->make_wpdb();
+		$this->make_post( array( 'ID' => 1 ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		$this->set_settings_with_key( array( 'apply_mode' => 'draft' ) );
+		$this->llm_returns( '{"meta_description":"Desc"}' );
+
+		$res = $this->opt->process_post( 1, false, 'bogus' );
+
+		$this->assertStringContainsString( 'Draft saved', $res['message'] );
+	}
+
+	// --- apply_changes / live writes -------------------------------------
+
+	public function test_live_apply_preserves_post_dates_on_the_body_write_only() {
+		$post     = $this->make_post( array( 'ID' => 5 ) );
+		$captured = null;
+		$result   = null;
+		$other    = null;
+		Filters\expectAdded( 'wp_insert_post_data' )->once()->whenHappen(
+			function ( $callback, $priority, $args ) use ( &$captured ) {
+				$captured = array( $callback, $priority, $args );
+			}
+		);
+		Filters\expectRemoved( 'wp_insert_post_data' )->once();
+		Functions\when( 'wp_update_post' )->alias(
+			function ( $args ) use ( &$captured, &$result, &$other ) {
+				$now    = array(
+					'post_content'      => $args['post_content'],
+					'post_date'         => 'NOW',
+					'post_date_gmt'     => 'NOW',
+					'post_modified'     => 'NOW',
+					'post_modified_gmt' => 'NOW',
+				);
+				$result = $captured[0]( $now, array( 'ID' => $args['ID'] ) );
+				$other  = $captured[0]( $now, array( 'ID' => 999 ) );
+				return 5;
+			}
+		);
+
+		$this->opt->apply_changes( $post, array( 'body_html' => '<p>new body</p>' ), 'auto' );
+
+		$this->assertSame( 99, $captured[1] );
+		$this->assertSame( 2, $captured[2] );
+		$this->assertSame( '2020-01-02 03:04:05', $result['post_date'] );
+		$this->assertSame( '2020-01-02 08:04:05', $result['post_date_gmt'] );
+		$this->assertSame( '2021-02-03 04:05:06', $result['post_modified'] );
+		$this->assertSame( '2021-02-03 09:05:06', $result['post_modified_gmt'] );
+		$this->assertSame( '<p>new body</p>', $result['post_content'] );
+		$this->assertSame( 'NOW', $other['post_date'], 'Other posts must not be touched.' );
+		$this->assertSame( 'NOW', $other['post_modified'] );
+	}
+
+	public function test_live_apply_without_body_does_not_touch_post_row() {
+		$post = $this->make_post( array( 'ID' => 5 ) );
+		Functions\expect( 'wp_update_post' )->never();
+		Filters\expectAdded( 'wp_insert_post_data' )->never();
+
+		$this->opt->apply_changes( $post, array( 'seo_title' => 'T', 'focus_keyphrase' => 'kw' ), 'auto' );
+
+		$this->assertSame( 'T', $this->meta[5]['_yoast_wpseo_title'] );
+		$this->assertSame( 'kw', $this->meta[5]['_yoast_wpseo_focuskw'] );
+	}
+
+	public function test_live_apply_saves_revision_clears_pending_and_updates_score() {
+		$post                          = $this->make_post( array( 'ID' => 5 ) );
+		$this->meta[5]['_cqc_yo_pending'] = array( 'x' => 1 );
+		$saved                         = null;
+		Functions\when( 'wp_save_post_revision' )->alias(
+			function ( $id ) use ( &$saved ) {
+				$saved = $id;
+			}
+		);
+
+		$this->opt->apply_changes( $post, array( 'meta_description' => 'D' ), 'auto' );
+
+		$this->assertSame( 5, $saved );
+
+		$this->assertArrayNotHasKey( '_cqc_yo_pending', $this->meta[5] );
+		$this->assertArrayHasKey( '_yoast_wpseo_linkdex', $this->meta[5] );
+	}
+
+	public function test_live_apply_skips_score_write_when_disabled() {
+		$post = $this->make_post( array( 'ID' => 5 ) );
+		$this->set_settings_with_key( array( 'update_yoast_score' => 0 ) );
+
+		$this->opt->apply_changes( $post, array( 'meta_description' => 'D' ), 'auto' );
+
+		$this->assertArrayNotHasKey( '_yoast_wpseo_linkdex', $this->meta[5] );
+	}
+
+	public function test_live_apply_fires_retranslate_hooks_for_default_language() {
+		$post = $this->make_post( array( 'ID' => 5 ) );
+		Actions\expectDone( 'cqc_yo_post_updated_live' )->once()->with( 5, array( 'meta_description' => 'D' ) );
+		Actions\expectDone( 'cq_afi_retranslate_post' )->once()->with( 5 );
+
+		$this->opt->apply_changes( $post, array( 'meta_description' => 'D' ), 'auto' );
+	}
+
+	public function test_live_apply_does_not_fire_retranslate_when_disabled() {
+		$post = $this->make_post( array( 'ID' => 5 ) );
+		$this->set_settings_with_key( array( 'retranslate_on_apply' => 0 ) );
+		Actions\expectDone( 'cq_afi_retranslate_post' )->never();
+
+		$this->opt->apply_changes( $post, array( 'meta_description' => 'D' ), 'auto' );
+	}
+
+	public function test_applying_live_flag_is_set_during_write_and_cleared_after() {
+		$post  = $this->make_post( array( 'ID' => 5 ) );
+		$seen  = null;
+		Functions\when( 'wp_update_post' )->alias(
+			function () use ( &$seen ) {
+				$seen = CQC_YO_Optimizer::is_applying_live();
+				return 5;
+			}
+		);
+
+		$this->assertFalse( CQC_YO_Optimizer::is_applying_live() );
+		$this->opt->apply_changes( $post, array( 'body_html' => 'b' ), 'auto' );
+
+		$this->assertTrue( $seen );
+		$this->assertFalse( CQC_YO_Optimizer::is_applying_live() );
+	}
+
+	public function test_applying_live_flag_is_cleared_even_when_write_throws() {
+		$post = $this->make_post( array( 'ID' => 5 ) );
+		Functions\when( 'wp_update_post' )->alias(
+			function () {
+				throw new RuntimeException( 'db down' );
+			}
+		);
+
+		try {
+			$this->opt->apply_changes( $post, array( 'body_html' => 'b' ), 'auto' );
+			$this->fail( 'Expected exception.' );
+		} catch ( RuntimeException $e ) {
+			$this->assertFalse( CQC_YO_Optimizer::is_applying_live() );
+		}
+	}
+
+	// --- apply_pending / discard_pending ---------------------------------
+
+	public function test_apply_pending_requires_post_and_pending_changes() {
+		$this->make_wpdb();
+
+		$this->assertSame( 'Post not found.', $this->opt->apply_pending( 404 )['message'] );
+
+		$this->make_post( array( 'ID' => 5 ) );
+		$res = $this->opt->apply_pending( 5 );
+		$this->assertFalse( $res['ok'] );
+		$this->assertSame( 'No pending changes for this post.', $res['message'] );
+
+		$this->meta[5]['_cqc_yo_pending'] = 'not-an-array';
+		$this->assertFalse( $this->opt->apply_pending( 5 )['ok'] );
+	}
+
+	public function test_apply_pending_writes_live_and_marks_applied() {
+		$this->make_wpdb();
+		$this->make_post( array( 'ID' => 5 ) );
+		$this->meta[5]['_cqc_yo_pending'] = array( 'seo_title' => 'Pending title' );
+
+		$res = $this->opt->apply_pending( 5 );
+
+		$this->assertTrue( $res['ok'] );
+		$this->assertSame( 'Pending title', $this->meta[5]['_yoast_wpseo_title'] );
+		$this->assertArrayNotHasKey( '_cqc_yo_pending', $this->meta[5] );
+		$this->assertSame( 'applied', $this->tracked()['status'] );
+	}
+
+	public function test_discard_pending_clears_meta_and_marks_no_change() {
+		$this->make_wpdb();
+		$this->meta[5]['_cqc_yo_pending'] = array( 'seo_title' => 'x' );
+
+		$res = $this->opt->discard_pending( 5 );
+
+		$this->assertTrue( $res['ok'] );
+		$this->assertArrayNotHasKey( '_cqc_yo_pending', $this->meta[5] );
+		$this->assertSame( 'no_change', $this->tracked()['status'] );
+	}
+
+	// --- is_default_language (Polylang absent) ---------------------------
+
+	public function test_default_language_true_when_filter_off_or_polylang_absent() {
+		$this->assertTrue( CQC_YO_Optimizer::is_default_language( 1, array( 'polylang_default_only' => 0 ) ) );
+		$this->assertTrue( CQC_YO_Optimizer::is_default_language( 1, array( 'polylang_default_only' => 1 ) ) );
+		$this->assertTrue( CQC_YO_Optimizer::is_default_language( 1 ) ); // Settings fetched.
+	}
+
+	// --- find_candidates -------------------------------------------------
+
+	public function test_find_candidates_merges_ok_window_and_no_keyphrase_posts_without_duplicates() {
+		$wpdb = $this->make_wpdb();
+		$wpdb->shouldReceive( 'get_col' )->twice()->andReturn( array( '1', '2' ), array( '2', '3' ) );
+
+		$ids = $this->opt->find_candidates( CQC_YO_Settings::get(), 50, false );
+
+		$this->assertSame( array( 1, 2, 3 ), $ids );
+		$window = null;
+		foreach ( $this->db_calls as $c ) {
+			if ( 'prepare' === $c[0] && false !== strpos( $c[1][0], 'BETWEEN' ) ) {
+				$window = $c[1];
+			}
+		}
+		// prepare( $sql, $params ): the window query binds post types, min, max, limit.
+		$this->assertSame( array( 'post', 41, 70, 50 ), $window[1] );
+	}
+
+	public function test_find_candidates_skips_no_keyphrase_query_when_disabled() {
+		$wpdb = $this->make_wpdb();
+		$wpdb->shouldReceive( 'get_col' )->once()->andReturn( array( '4' ) );
+		$this->set_settings_with_key( array( 'include_no_keyphrase' => 0 ) );
+
+		$this->assertSame( array( 4 ), $this->opt->find_candidates( CQC_YO_Settings::get(), 10, false ) );
+	}
+
+	public function test_find_candidates_builds_placeholders_for_each_post_type() {
+		$wpdb = $this->make_wpdb();
+		$wpdb->shouldReceive( 'get_col' )->andReturn( array() );
+		$this->set_settings_with_key( array( 'post_types' => array( 'post', 'page', 'news' ) ) );
+
+		$this->opt->find_candidates( CQC_YO_Settings::get(), 10, false );
+
+		$found = false;
+		foreach ( $this->db_calls as $c ) {
+			if ( 'prepare' === $c[0] && false !== strpos( $c[1][0], 'IN (%s,%s,%s)' ) ) {
+				$found = true;
+			}
+		}
+		$this->assertTrue( $found );
+	}
+
+	public function test_find_candidates_filters_out_already_handled_posts() {
+		$wpdb = $this->make_wpdb();
+		$wpdb->shouldReceive( 'get_col' )->andReturn( array( '1', '2', '3' ) );
+		$this->set_settings_with_key( array( 'include_no_keyphrase' => 0 ) );
+		$p1 = $this->make_post( array( 'ID' => 1 ) );
+		$this->make_post( array( 'ID' => 2, 'post_content' => 'edited since last run' ) );
+		// Post 3 does not exist: skipped.
+		$hash         = $this->opt->content_hash( $p1, CQC_YO_Yoast_Reader::get_meta( 1 ) );
+		$this->db_row = array( 'status' => 'optimized', 'content_hash' => $hash );
+
+		// The fake returns the same row for every post; only post 1 matches its hash.
+		$ids = $this->opt->find_candidates( CQC_YO_Settings::get(), 10, true );
+
+		$this->assertSame( array( 2 ), $ids );
+	}
+}

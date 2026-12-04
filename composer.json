@@ -1,6 +1,6 @@
 {
     "name": "cqc/cqc-yoast-optimizer",
-    "description": "Dev tooling (PHPCS / WPCS) for the CQC Yoast SEO Optimizer plugin. Not required at runtime.",
+    "description": "Dev tooling (PHPCS / WPCS, PHPUnit) for the CQC Yoast SEO Optimizer plugin. Not required at runtime.",
     "type": "wordpress-plugin",
     "license": "GPL-2.0-or-later",
     "require": {
@@ -10,16 +10,24 @@
         "squizlabs/php_codesniffer": "^3.9",
         "wp-coding-standards/wpcs": "^3.1",
         "dealerdirect/phpcodesniffer-composer-installer": "^1.0",
-        "phpcsstandards/phpcsutils": "^1.0"
+        "phpcsstandards/phpcsutils": "^1.0",
+        "phpunit/phpunit": "^9.6",
+        "brain/monkey": "^2.6",
+        "mockery/mockery": "^1.6"
     },
     "config": {
         "allow-plugins": {
             "dealerdirect/phpcodesniffer-composer-installer": true
+        },
+        "platform": {
+            "php": "7.4.33"
         }
     },
     "scripts": {
         "lint": "find . -path ./vendor -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l",
         "phpcs": "phpcs -q",
+        "test": "phpunit",
+        "test:coverage": "phpunit --coverage-clover build/coverage.xml",
         "phpcbf": "phpcbf"
     }
 }

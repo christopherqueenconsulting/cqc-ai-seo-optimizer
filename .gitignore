@@ -18,7 +18,12 @@ npm-debug.log*
 
 # Build artifacts
 /dist/
+/build/
 *.zip
+
+# PHPUnit
+.phpunit.result.cache
+.phpunit.cache/
 
 # Local env / secrets — never commit API keys
 .env

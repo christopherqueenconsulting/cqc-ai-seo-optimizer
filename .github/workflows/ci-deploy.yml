@@ -14,10 +14,13 @@ on:
         type: boolean
         default: false
 
-# Never let two deploys to the same ref overlap.
+# A newer run replaces a pending (queued) run in the same group. With
+# cancel-in-progress, a newer pull-request run also cancels the older one that
+# is still running. Push and manual-dispatch runs are never cancelled while
+# in progress, so a deploy cannot be cut off mid-run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'dry' || 'live' }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -26,15 +29,18 @@ jobs:
   lint:
     name: PHP lint (php -l)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         php: ['7.4', '8.0', '8.1', '8.2']
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up PHP ${{ matrix.php }}
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
           tools: none
@@ -48,22 +54,25 @@ jobs:
   phpcs:
     name: WordPress Coding Standards (PHPCS/WPCS)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up PHP 8.2
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.2'
           tools: composer
           coverage: none
 
       - name: Cache Composer packages
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: vendor
-          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
-          restore-keys: composer-${{ runner.os }}-
+          key: composer-${{ runner.os }}-phpcs-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-phpcs-
 
       - name: Install dev dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
@@ -71,20 +80,96 @@ jobs:
       - name: Run PHPCS
         run: vendor/bin/phpcs -q
 
+  test:
+    name: PHPUnit (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # id-token is needed only for the Codecov OIDC upload; scoped to this job.
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # Cost-rule exception: both versions run on pull requests because 7.4
+        # is the production floor and 8.3 is the coverage/current target.
+        php: ['7.4', '8.3']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer
+          # Coverage driver only on 8.3, where the report is uploaded.
+          coverage: ${{ matrix.php == '8.3' && 'pcov' || 'none' }}
+
+      - name: Cache Composer packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: vendor
+          key: composer-${{ runner.os }}-test-php${{ matrix.php }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-test-php${{ matrix.php }}-
+
+      - name: Install dev dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Run tests
+        if: matrix.php != '8.3'
+        run: composer test
+
+      - name: Run tests with coverage
+        if: matrix.php == '8.3'
+        # Text summary goes to the job log; clover XML is for Codecov.
+        run: vendor/bin/phpunit --coverage-text --coverage-clover build/coverage.xml
+
+      - name: Upload coverage report artifact
+        if: matrix.php == '8.3'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-clover
+          path: build/coverage.xml
+          retention-days: 7
+
+      # Third-party action pinned to a full commit SHA (v5.5.5). OIDC is
+      # unavailable to fork PRs (no id-token), so the upload is skipped there.
+      - name: Upload coverage to Codecov
+        if: matrix.php == '8.3' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        with:
+          use_oidc: true
+          files: build/coverage.xml
+          fail_ci_if_error: false
+
   deploy:
     name: Deploy to host (SFTP)
     runs-on: ubuntu-latest
-    needs: [lint, phpcs]
+    timeout-minutes: 10
+    needs: [lint, phpcs, test]
+    # An in-progress deploy is never cancelled. A newer deploy for the same ref
+    # replaces one that is still pending; dry runs use their own group so they
+    # never replace a live deploy.
+    concurrency:
+      group: deploy-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'dry' || 'live' }}
+      cancel-in-progress: false
     # Deploy on pushes to main, or via manual dispatch (which also supports a
-    # safe dry-run). Never on pull_request.
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    # safe dry-run). A live dispatch only deploys main; a dry run may target any
+    # branch. Never on pull_request.
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.dry_run || github.ref == 'refs/heads/main'))
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # Primary: rsync over SSH. Incremental, prunes files removed from main.
       # EXCLUDE mirrors .distignore. Requires shell access on the host.
       - name: Deploy via rsync over SSH
-        uses: easingthemes/ssh-deploy@v6.0.3
+        uses: easingthemes/ssh-deploy@35647dbb6c84e9f4c4ff546acffbfe40e5650576 # v6.0.3
         with:
           SSH_PRIVATE_KEY: ${{ secrets.SFTP_SSH_KEY }}
           REMOTE_HOST: ${{ secrets.SFTP_HOST }}
@@ -97,4 +182,6 @@ jobs:
           EXCLUDE: >-
             .git/, .github/, .claude/, .gitignore, .distignore, .editorconfig,
             composer.json, composer.lock, phpcs.xml.dist, phpcs.xml,
+            phpunit.xml.dist, phpunit.xml, .phpunit.result.cache, .phpunit.cache,
+            codecov.yml, tests/, build/,
             vendor/, node_modules/, dist/, *.zip, .DS_Store, Thumbs.db

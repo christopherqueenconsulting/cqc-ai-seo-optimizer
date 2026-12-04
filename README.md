@@ -111,6 +111,8 @@ Deleting the plugin from the Plugins screen runs `uninstall.php`, which drops th
 cqc-yoast-optimizer/
 ├── cqc-yoast-optimizer.php        Bootstrap, constants, activation/cron setup
 ├── uninstall.php                  Full cleanup on delete
+├── phpunit.xml.dist               PHPUnit configuration (dev only)
+├── tests/                         PHPUnit unit tests, bootstrap and WordPress stubs (dev only)
 ├── includes/
 │   ├── class-cqc-yo-plugin.php        Orchestrator
 │   ├── class-cqc-yo-db.php            Tracking table data layer
@@ -124,6 +126,20 @@ cqc-yoast-optimizer/
     ├── admin.js
     └── admin.css
 ```
+
+## Development
+
+Prerequisites: PHP 7.4+ and [Composer](https://getcomposer.org/) 2.
+
+```bash
+composer install          # install dev tooling (PHPCS/WPCS, PHPUnit, Brain Monkey)
+composer test             # run the PHPUnit suite
+composer test:coverage    # same, with coverage; needs pcov or Xdebug; writes build/coverage.xml
+composer phpcs            # WordPress Coding Standards check
+composer lint             # php -l on every PHP file
+```
+
+CI runs the same checks on every pull request and uploads the coverage report to Codecov from the PHP 8.3 job (pull requests from forks skip the upload).
 
 ## Notes & limitations
 
