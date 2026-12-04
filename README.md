@@ -25,6 +25,7 @@ The GitHub copy installs in the folder `cqc-yoast-optimizer`; the WordPress.org 
 2. Deactivate the old copy on the Plugins screen.
 3. Remove the old `cqc-yoast-optimizer` folder over SFTP or SSH. **Do not** use **Delete** on the Plugins screen: Delete runs `uninstall.php`, which removes `cqc_yo_settings` (your API keys and settings) and drops the tracking table. See *Uninstall* below.
 4. Install and activate the directory copy (`cqc-ai-seo-optimizer`). It reads the same options and tracking table, so your settings and history carry over.
+5. If this repository's release workflow deploys to that site, stop it: remove the `SFTP_REMOTE_PATH` secret from the `production` environment (*Settings > Environments > production*), or point it at another site. Otherwise the next release merge writes a fresh `cqc-yoast-optimizer` folder back into the plugins folder, as a second, inactive copy. If a stray `cqc-yoast-optimizer` folder appears anyway, remove it over SFTP or SSH, never with **Delete** on the Plugins screen: Delete runs `uninstall.php` and erases the settings and tracking table that the active copy shares.
 
 Never activate both copies at once: they declare the same PHP functions and classes, so activating the second one fails with a fatal error, and both use the same options, table and cron events. The CI deploy only writes to a folder that ends in `/wp-content/plugins/cqc-yoast-optimizer`, so its deploy-target check stops any deploy to the new `cqc-ai-seo-optimizer` folder. A site on the directory copy gets updates from WordPress.org, not from this repository's deploy.
 
@@ -104,7 +105,7 @@ These were taken on a throwaway demo site: made-up posts about coffee, the free 
 5. Choose what to fix and your **apply mode** (Draft is recommended).
 6. **Recommended first run:** on **CQC AI SEO > Bulk Update**, use **Preview a single post** to dry-run one post and confirm the output looks right. Then run **Bulk Update** for a first pass. Once you trust it, you can switch **Apply mode** to **Auto**. On-save and the cron sweep then keep processing posts as they change, in whichever apply mode is set.
 
-Requires PHP 7.4+ and WordPress 5.8+. Yoast SEO should be active.
+Requires PHP 7.4+ and WordPress 5.8+. Yoast SEO must be active.
 
 ## Apply modes
 

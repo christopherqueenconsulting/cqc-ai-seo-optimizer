@@ -48,10 +48,10 @@ This plugin sends data to a third-party large language model (LLM) service to ge
 **What is sent.** For each post that is processed:
 
 * the post title;
-* the Yoast SEO fields: focus keyphrase, SEO title and meta description;
+* the Yoast SEO fields: focus keyphrase, SEO title and meta description (when no SEO title is set, the title the post would show is sent instead);
 * the list of issues the plugin detected;
 * the list of images in the post, with each image's URL and current alt text (only when the image alt text fix is on);
-* the post body, cut at 18,000 bytes;
+* the post body, cut at 18,000 bytes, and its word count;
 * fixed instructions, and any extra phrases you add under the AI-style phrase guard in Settings.
 
 Only posts that are published, publicly viewable and not password protected are sent. Drafts, pending, scheduled and private posts, and password-protected posts, are never sent. The check is made on post status, password and post type only. Content that a membership or paywall plugin hides on a published post without a password is still sent, so leave those post types out of the plugin's scope. Any personal data inside a post goes to the provider with it.
