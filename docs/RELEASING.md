@@ -33,7 +33,7 @@ Merging the release PR deploys to the site in the same run, so do these first:
   - `SFTP_HOST`: the server.
   - `SFTP_PORT`: the SSH port.
   - `SFTP_USER`: the deploy user.
-  - `SFTP_KNOWN_HOSTS`: the server's SSH host key, in `known_hosts` format (one or more lines). The deploy pins it with `StrictHostKeyChecking=yes` and stops with an error if the secret is empty, so it must exist before the first deploy that includes this check. To get it, run `ssh-keyscan -p '<port>' '<host>'` on a trusted machine, and compare the fingerprint of each line (`ssh-keygen -l -f <file>`) with the host key fingerprint your hosting provider shows. Paste the lines only if they match. Redo this when the host's key changes on purpose, for example after a server move.
+  - `SFTP_KNOWN_HOSTS`: the server's SSH host key, in `known_hosts` format (one or more lines). The deploy pins it with `StrictHostKeyChecking=yes` and stops with an error if the secret is empty, so it must exist before the first deploy that includes this check. To get it, run `ssh-keyscan -p '<port>' '<host>' > 'known_hosts.txt'` on a trusted machine, using exactly the host and port stored in `SFTP_HOST` and `SFTP_PORT` (with a port other than 22 the lines start with `[host]:port`, and a host name that differs from `SFTP_HOST`, such as its IP address, will not match). Compare the fingerprint of each line (`ssh-keygen -l -f 'known_hosts.txt'`) with the host key fingerprint your hosting provider shows. If the provider publishes none, read it on the server through the provider's own panel terminal: `ssh-keygen -l -f '/etc/ssh/ssh_host_ed25519_key.pub'`. Paste only the plain lines for the deploy host, and only if they match. Redo this when the host's key changes on purpose, for example after a server move.
   - `SFTP_REMOTE_PATH`: the plugin's folder on the server. It must end in `/wp-content/plugins/cqc-yoast-optimizer` (a trailing slash is allowed), or the deploy stops at the check of the deploy target.
 - In *Settings > Actions > General*, "Allow GitHub Actions to create and approve pull requests" must be on, so release-please can open its PR. The release PR is opened by the workflow token, so its CI runs wait for **Approve workflows to run** on the PR. Approve them and merge once they are green. Alternatively, add a `RELEASE_DISPATCH_TOKEN` **repository** secret (a fine-grained token limited to this repository with Contents and Pull requests write access, since release-please pushes its branch, opens the PR and creates the tag and release). Then CI runs on the release PR without the approval step, and the setting above is no longer needed.
 - The deploy copies files only. On a site where the plugin was never installed, activate it once by hand in **Plugins**. Activation creates the tracking table and schedules the cron sweep.
@@ -43,10 +43,10 @@ Merging the release PR deploys to the site in the same run, so do these first:
 The deploy key only needs to run rsync into the plugin folder. Limit it on the host with a forced command in the deploy user's `authorized_keys`, for example:
 
 ```
-command="rrsync '/path/to/wp-content/plugins/cqc-yoast-optimizer'",restrict ssh-ed25519 AAAA... deploy-key
+command="rrsync -wo -absolute '/path/to/wp-content/plugins/cqc-yoast-optimizer'",restrict ssh-ed25519 AAAA... deploy-key
 ```
 
-With this line, the key can no longer open a shell or reach other folders. `rrsync` ships with rsync; its path and options differ by host, so check the host's rsync documentation. This is a host-side step for the site owner. The workflow cannot do it. Test with a `dry-run` deploy after the change. If more people get write access to this repository, also add a required reviewer on the `production` environment (*Settings > Environments > production*), so each deploy waits for an approval.
+With this line, the key can no longer open a shell, read files or reach other folders. `-absolute` is required: the workflow sends the full path in `SFTP_REMOTE_PATH`, and without `-absolute` rrsync reads that path as a folder *inside* the plugin folder, so the release lands in a nested folder and the live plugin keeps its old code. Before you add the line, run `rrsync -help` on the host and check that it lists `-absolute`; if it does not, the host's rsync is too old for this setup, so leave the key unrestricted until it is upgraded. `rrsync` ships with rsync, and its path differs by host. This is a host-side step for the site owner; the workflow cannot do it. Test with a `deploy` of the tag that is already live, not a dry run (a dry run can report `created directory` instead of failing). The run's file list should name only changed files; a `created directory` line or a full list of every file means the target is nested, so remove the forced command and check the path. If more people get write access to this repository, also add a required reviewer on the `production` environment (*Settings > Environments > production*), so each deploy waits for an approval.
 
 ## If a credential leaks
 
@@ -56,7 +56,7 @@ Triggers: a secret-scanning alert (for example GitGuardian), a security advisory
 
 1. Generate a new key pair on a trusted machine: `ssh-keygen -t ed25519 -f ./deploy_key -N ''`.
 2. Add the new public key to the deploy user's `authorized_keys` on the host, with the forced command from *Deploy key scope*.
-3. Replace the `SFTP_SSH_KEY` secret on the `production` environment with the new private key. Then delete the private key file from the trusted machine.
+3. Replace the `SFTP_SSH_KEY` secret on the `production` environment with the new private key, without the clipboard: `gh secret set SFTP_SSH_KEY --env production -R christopherqueenconsulting/cqc-yoast-optimizer < ./deploy_key`. Then delete the private key file from the trusted machine.
 4. Run a `dry-run` deploy to confirm the new key works.
 5. Remove the old public key from `authorized_keys`.
 
@@ -115,7 +115,7 @@ wp option patch update cqc_yo_run state canceled --skip-plugins=cqc-yoast-optimi
 wp option patch update cqc_yo_settings apply_mode draft --skip-plugins=cqc-yoast-optimizer
 ```
 
-On a multisite, the plugin's options are stored per site. Add `--url='<site URL>'` to both commands. To get the URL for a site ID: `wp site list --site__in=<id> --field=url`.
+On a multisite, the plugin's options are stored per site. Add `--url='<site URL>'` to both commands. To get the URL for a site ID: `wp site list --site__in='<id>' --field=url`.
 
 `--skip-plugins` keeps WP-CLI working when the plugin itself causes the fatal error. If the first command fails because the `cqc_yo_run` option does not exist, no background run was ever queued; go on with the second.
 
@@ -137,6 +137,8 @@ Dispatch the workflow with the new tag in `deploy` mode. Use **Re-run failed job
 When the deploy job succeeds, the run summary names the mode, tag and commit. The successful deploy in `deploy` mode, or from a release merge, that finished last (newest finish time, not newest start) is the version on the site. Dry runs write nothing. The *production* environment page lists these runs too, including dry runs, under the workflow's own commit.
 
 If packaging or deploy fails after the tag exists, the tag cannot be moved (see Release tags). Recover with a fix release, not a re-tag.
+
+**`Host key verification failed` or `REMOTE HOST IDENTIFICATION HAS CHANGED`.** The server's SSH host key no longer matches `SFTP_KNOWN_HOSTS`. Do not re-run `ssh-keyscan` and paste the result: that removes the protection. The repository owner compares the server's current fingerprint with the one the hosting provider publishes, or reads it through the provider's panel terminal (`ssh-keygen -l -f '/etc/ssh/ssh_host_ed25519_key.pub'`). Update `SFTP_KNOWN_HOSTS` only if they match and the change was expected (a server move or rebuild). If they do not match, treat it as an incident: do not deploy, and follow *If a credential leaks*.
 
 **Release PR merged, but no tag or release.** A queued run can be replaced by a newer push before it starts (see the concurrency note in the workflow). release-please creates the release for a merged release PR on its next run, so re-run the *Release & Deploy* run of the merge commit (**Re-run all jobs**), or merge the next change. Then check that the tag, the release with its zip and a successful deploy job exist.
 
