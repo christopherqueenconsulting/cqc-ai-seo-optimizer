@@ -4,7 +4,7 @@
  * Plugin URI:        https://christopherqueenconsulting.com/
  * Description:       Finds posts Yoast SEO rates "ok" and uses an LLM you choose (OpenAI, OpenRouter or Anthropic) to draft SEO fixes, saved as drafts for your review.
  * x-release-please-start-version
- * Version:           1.6.0
+ * Version:           1.7.0
  * x-release-please-end
  * Author:            Christopher Queen Consulting
  * Author URI:        https://christopherqueenconsulting.com/
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // x-release-please-start-version.
-define( 'CQC_YO_VERSION', '1.6.0' );
+define( 'CQC_YO_VERSION', '1.7.0' );
 // x-release-please-end.
 define( 'CQC_YO_FILE', __FILE__ );
 define( 'CQC_YO_PATH', plugin_dir_path( __FILE__ ) );
