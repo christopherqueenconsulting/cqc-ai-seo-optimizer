@@ -144,11 +144,12 @@ This makes copy read less machine-written to people. It is not designed to defea
 - Changes that were already pending before the upgrade were never scanned. They carry no flags, and **Apply all** applies them as before.
 - To switch it off, untick **AI-style phrase guard** under Yoast Optimizer > Settings. The prompt rules, the retry and the draft hold stop. Bulk **Apply all** then also applies changes that were flagged earlier.
 
-1.6.0 also fixes a content-loss bug in earlier versions. A post longer than 18,000 bytes was cut before sending, and the model's shorter body could be accepted. From 1.6.0, long posts get no body rewrite, and **Apply** or **Apply all** drops a stored body change for a long post unless it only adds alt text. Check two things from earlier versions:
+1.6.0 also fixes a content-loss bug in earlier versions. A post longer than 18,000 bytes was cut before sending, and the model's shorter body could be accepted. From 1.6.0, long posts get no body rewrite, and **Apply** or **Apply all** drops a stored body change for a long post unless it only adds alt text. Check these after upgrading:
 
-- Any post over 18,000 bytes that was optimized in **Auto** mode may be missing its end. A revision was saved before each write, so restore the full text from the post's **Revisions** screen.
-- Do not restore a revision made by a **Draft** run for a post over 18,000 bytes without checking that it is complete.
-- If **Default language only** or the translation refresh were switched off by saving Settings while Polylang or the translation plugin was inactive, they stay off. Open Settings with those plugins active and check them.
+- **Posts that may have lost their end.** A post that was over 18,000 bytes and was optimized in **Auto** mode, or whose pending change was applied with **Apply** or **Apply all**, may now be about 18,000 bytes or shorter, so do not search by current size. Look in the Dashboard history for rows marked applied whose detail mentions a body change, and compare each post with its previous revision. A revision was saved before each write, so restore the full text from the post's **Revisions** screen.
+- **Draft revisions.** Do not restore a revision made by a **Draft** run for a post over 18,000 bytes without checking that it is complete.
+
+Separately, 1.6.0 fixes a settings bug: saving Settings while Polylang or the translation plugin was inactive switched **Default language only** or the translation refresh off. Settings already switched off that way stay off, so open Settings with those plugins active and check them.
 
 ## Data sent to your LLM provider
 
