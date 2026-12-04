@@ -59,7 +59,7 @@ Release 1.5.0 is here: <https://github.com/christopherqueenconsulting/cqc-yoast-
 
 ## If a deploy fails
 
-A push to `main` does not retry it. Deploys use `rsync --delay-updates`, which stages updated files and moves them into place near the end of the transfer, so an interrupted run normally leaves the previous version rather than a mix. It is not atomic, though, so after a failure check the site and treat it as possibly part-updated until a deploy succeeds.
+A push to `main` does not retry it. Deploys use `rsync --delay-updates --delete-delay`. Updated files are staged in a `.~tmp~` folder inside each target folder and renamed into place in rapid succession at the end, and files dropped from the release are deleted after that. An interrupted run usually leaves the previous version. A run that dies during the final renames can leave a mix. This is not atomic, so after a failure check the site and treat it as possibly part-updated until a deploy succeeds. Interrupted runs can leave `.~tmp~` folders in the plugin folder. A later successful deploy normally removes them, but a leftover for a file the next release does not change stays, so delete any `.~tmp~` folder by hand once the site is healthy.
 
 Dispatch the workflow with the new tag in `deploy` mode. Use **Re-run failed jobs** only if no newer release has deployed since, because re-running an older run deploys its older tag. A deploy that shows as *cancelled* was cancelled by hand or replaced by a newer queued run, so check that a later deploy succeeded. Logs are in that run.
 

@@ -144,6 +144,12 @@ This makes copy read less machine-written to people. It is not designed to defea
 - Changes that were already pending before the upgrade were never scanned. They carry no flags, and **Apply all** applies them as before.
 - To switch it off, untick **AI-style phrase guard** under Yoast Optimizer > Settings. The prompt rules, the retry and the draft hold stop. Bulk **Apply all** then also applies changes that were flagged earlier.
 
+1.6.0 also fixes a content-loss bug in earlier versions. A post longer than 18,000 bytes was cut before sending, and the model's shorter body could be accepted. From 1.6.0, long posts get no body rewrite, and **Apply** or **Apply all** drops a stored body change for a long post unless it only adds alt text. Check two things from earlier versions:
+
+- Any post over 18,000 bytes that was optimized in **Auto** mode may be missing its end. A revision was saved before each write, so restore the full text from the post's **Revisions** screen.
+- Do not restore a revision made by a **Draft** run for a post over 18,000 bytes without checking that it is complete.
+- If **Default language only** or the translation refresh were switched off by saving Settings while Polylang or the translation plugin was inactive, they stay off. Open Settings with those plugins active and check them.
+
 ## Data sent to your LLM provider
 
 Every run, and every **Preview**, sends data to the provider you chose (OpenAI, OpenRouter or Anthropic): the post title, the Yoast SEO fields (focus keyphrase, SEO title, meta description), the list of detected issues, the image list with alt text, and the post body. A body longer than 18,000 bytes is cut at 18,000 bytes before sending. For such a long post, the model's body rewrite is not used (the other fields still are).
