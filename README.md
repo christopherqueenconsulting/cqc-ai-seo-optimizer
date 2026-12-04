@@ -322,7 +322,7 @@ cqc-yoast-optimizer/
 
 ## Releases & deploys
 
-Releases are cut by release-please from Conventional Commit messages. Merging the release PR tags the commit, publishes a GitHub Release with `cqc-yoast-optimizer.zip`, and deploys the same files to the site. Merging an ordinary PR deploys nothing. Rollback means running the workflow for an older tag. The full runbook (modes, secrets, rollback to 1.5.0, post-deploy checks, failed deploys) is in [docs/RELEASING.md](docs/RELEASING.md).
+Releases are cut by release-please from Conventional Commit messages. Merging the release PR tags the commit, publishes a GitHub Release with `cqc-yoast-optimizer.zip`, and deploys the same files to the site. Merging an ordinary PR deploys nothing. Rollback means running the workflow for an older tag. The full runbook (modes, secrets, rollback to 1.6.0 or 1.5.0, post-deploy checks, failed deploys) is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Want this set up on your site?
 
