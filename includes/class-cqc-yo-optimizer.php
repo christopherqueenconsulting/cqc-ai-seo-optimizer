@@ -75,6 +75,22 @@ class CQC_YO_Optimizer {
 	}
 
 	/**
+	 * Hash of the post as it is stored right now (re-read, not the object in hand).
+	 *
+	 * Used after a live write, because WordPress may filter the saved content.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string|null Null when the post cannot be read.
+	 */
+	private function current_hash( $post_id ) {
+		$fresh = get_post( $post_id );
+		if ( ! $fresh ) {
+			return null;
+		}
+		return $this->content_hash( $fresh, CQC_YO_Yoast_Reader::get_meta( $post_id ) );
+	}
+
+	/**
 	 * Assess one post and (if it is an "ok" candidate with issues) generate and
 	 * store improvements.
 	 *
@@ -210,6 +226,14 @@ class CQC_YO_Optimizer {
 			$mode = 'draft';
 		}
 		$apply = $this->apply_changes( $post, $changes, $mode );
+		if ( 'auto' === $mode ) {
+			// The live post just changed. Track it as it is now, so already_handled()
+			// does not mistake our own write for a later edit and send it round again.
+			$written = $this->current_hash( $post_id );
+			if ( null !== $written ) {
+				$hash = $written;
+			}
+		}
 		if ( $this->retried ) {
 			$apply['message'] .= ' Retried once for AI-style phrases.';
 		}
@@ -775,10 +799,11 @@ class CQC_YO_Optimizer {
 		// Yoast only recomputes its SEO score in the editor (JS), so this
 		// programmatic edit would otherwise leave the dashboard / Posts Overview
 		// showing the old "ok" score. Re-assess the now-updated post, estimate a
-		// conservative Yoast-band score, and write it back to Yoast's storage so
-		// the dashboard reflects the work. Always sync the indexable (even when the
-		// score write is off) so the new focus keyphrase reaches it. See
-		// CQC_YO_Yoast_Writer for the full rationale.
+		// Yoast-style band score from the enabled checks (it can be good, ok, bad
+		// or 0), and write it back to Yoast's storage so the dashboard reflects the
+		// work. Always sync the indexable (even when the score write is off) so the
+		// new focus keyphrase reaches it. See CQC_YO_Yoast_Writer for the full
+		// rationale.
 		$fresh = get_post( $post->ID );
 		if ( $fresh ) {
 			$score = ! empty( $settings['update_yoast_score'] )
@@ -876,13 +901,17 @@ class CQC_YO_Optimizer {
 
 		$this->apply_live( $post, $changes );
 
-		CQC_YO_DB::upsert(
-			$post_id,
-			array(
-				'status'  => CQC_YO_DB::STATUS_APPLIED,
-				'message' => 'Pending changes applied live by admin.' . ( $body_dropped ? ' Body change dropped: post is longer than the limit.' : '' ),
-			)
+		$row = array(
+			'status'  => CQC_YO_DB::STATUS_APPLIED,
+			'message' => 'Pending changes applied live by admin.' . ( $body_dropped ? ' Body change dropped: post is longer than the limit.' : '' ),
 		);
+		// Store the hash of the post as written, so our own edit is not seen as a
+		// change by already_handled() and the post is not processed again.
+		$written = $this->current_hash( $post_id );
+		if ( null !== $written ) {
+			$row['content_hash'] = $written;
+		}
+		CQC_YO_DB::upsert( $post_id, $row );
 
 		return array(
 			'ok'      => true,
