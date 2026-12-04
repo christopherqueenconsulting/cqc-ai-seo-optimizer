@@ -146,9 +146,10 @@ class CQC_YO_Cron {
 	 * @param int $post_id Post ID.
 	 */
 	public function run_single( $post_id ) {
-		// Avoid recursion: while we may write the post in auto mode, our save
-		// handler only re-queues, and already_handled() will short-circuit the
-		// next pass once the hash matches.
+		// Avoid recursion: in auto mode this writes the post. The save handler
+		// ignores that write (is_applying_live()), and process_post() stores the
+		// hash of the post as written, so already_handled() skips it on later runs
+		// until someone else edits it.
 		$this->optimizer->process_post( (int) $post_id, false );
 	}
 

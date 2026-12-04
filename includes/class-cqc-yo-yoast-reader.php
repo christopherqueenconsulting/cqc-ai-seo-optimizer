@@ -10,9 +10,10 @@
  * (_yoast_wpseo_linkdex for SEO, _yoast_wpseo_content_score for readability).
  *
  * So a server-side optimizer cannot read the literal recommendation text. Instead
- * we (a) use the stored score to decide a post is "ok" rated, and (b) re-run a
- * faithful subset of Yoast's own checks here to produce a concrete issue list the
- * LLM can act on. These checks mirror Yoast's documented thresholds.
+ * we (a) use the stored score to decide a post is "ok" rated, and (b) run our own
+ * approximations of some of Yoast's checks here to produce a concrete issue list
+ * the LLM can act on. They follow Yoast's published guidance but are not Yoast's
+ * code, so their results can differ from what the editor shows.
  *
  * @package CQC_Yoast_Optimizer
  */

@@ -46,7 +46,7 @@ class CQC_YO_Slop_Guard {
 	const MAX_EXTRA_LEN   = 60;
 
 	/**
-	 * Built-in banned phrases: common AI tells, kept conservative on purpose.
+	 * Built-in banned phrases: common AI tells, kept short and unambiguous on purpose.
 	 *
 	 * @return string[]
 	 */

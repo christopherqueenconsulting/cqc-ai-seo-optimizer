@@ -75,6 +75,22 @@ class CQC_YO_Optimizer {
 	}
 
 	/**
+	 * Hash of the post as it is stored right now (re-read, not the object in hand).
+	 *
+	 * Used after a live write, because WordPress may filter the saved content.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string|null Null when the post cannot be read.
+	 */
+	private function current_hash( $post_id ) {
+		$fresh = get_post( $post_id );
+		if ( ! $fresh ) {
+			return null;
+		}
+		return $this->content_hash( $fresh, CQC_YO_Yoast_Reader::get_meta( $post_id ) );
+	}
+
+	/**
 	 * Assess one post and (if it is an "ok" candidate with issues) generate and
 	 * store improvements.
 	 *
@@ -210,6 +226,30 @@ class CQC_YO_Optimizer {
 			$mode = 'draft';
 		}
 		$apply = $this->apply_changes( $post, $changes, $mode );
+		if ( ! empty( $apply['failed'] ) ) {
+			CQC_YO_DB::upsert(
+				$post_id,
+				array(
+					'status'           => CQC_YO_DB::STATUS_ERROR,
+					'seo_score_before' => (int) $meta['seo_score'],
+					'content_hash'     => $hash,
+					'focus_keyphrase'  => $meta['focus_keyphrase'],
+					'issues_json'      => wp_json_encode( $issues ),
+					'provider'         => $client->provider(),
+					'model'            => $client->model(),
+					'message'          => $apply['message'],
+				)
+			);
+			return $this->result( CQC_YO_DB::STATUS_ERROR, $apply['message'] );
+		}
+		if ( 'auto' === $mode ) {
+			// The live post just changed. Track it as it is now, so already_handled()
+			// does not mistake our own write for a later edit and send it round again.
+			$written = $this->current_hash( $post_id );
+			if ( null !== $written ) {
+				$hash = $written;
+			}
+		}
 		if ( $this->retried ) {
 			$apply['message'] .= ' Retried once for AI-style phrases.';
 		}
@@ -702,7 +742,7 @@ class CQC_YO_Optimizer {
 	 *
 	 * @param WP_Post $post    Post being optimized.
 	 * @param array   $changes Change set to apply.
-	 * @return array{message: string, revision_id: int}
+	 * @return array{message: string, revision_id: int, hook_error?: string, failed?: bool}
 	 */
 	private function apply_live( $post, array $changes ) {
 		// Suppress our own save/score reactions while we write, so the plugin does
@@ -721,7 +761,7 @@ class CQC_YO_Optimizer {
 	 *
 	 * @param WP_Post $post    Post being optimized.
 	 * @param array   $changes Change set to apply.
-	 * @return array{message: string, revision_id: int}
+	 * @return array{message: string, revision_id: int, hook_error?: string, failed?: bool}
 	 */
 	private function do_apply_live( $post, array $changes ) {
 		// Save a revision of the current state first so there is an undo point.
@@ -747,14 +787,28 @@ class CQC_YO_Optimizer {
 			};
 			add_filter( 'wp_insert_post_data', $preserve_dates, 99, 2 );
 
-			wp_update_post(
-				array(
-					'ID'           => $post->ID,
-					'post_content' => wp_slash( $changes['body_html'] ),
-				)
-			);
+			try {
+				$updated = wp_update_post(
+					array(
+						'ID'           => $post->ID,
+						'post_content' => wp_slash( $changes['body_html'] ),
+					),
+					true
+				);
+			} finally {
+				remove_filter( 'wp_insert_post_data', $preserve_dates, 99 );
+			}
 
-			remove_filter( 'wp_insert_post_data', $preserve_dates, 99 );
+			if ( is_wp_error( $updated ) || empty( $updated ) ) {
+				// Nothing was written. Leave the pending changes and the post's
+				// tracking state alone so the post is retried, and tell nobody
+				// downstream the post changed.
+				return array(
+					'message'     => 'Writing the post failed: ' . ( is_wp_error( $updated ) ? $updated->get_error_message() : 'WordPress did not save it.' ),
+					'revision_id' => 0,
+					'failed'      => true,
+				);
+			}
 		}
 
 		if ( isset( $changes['meta_description'] ) ) {
@@ -770,15 +824,17 @@ class CQC_YO_Optimizer {
 		// Clear any stale pending marker.
 		delete_post_meta( $post->ID, self::PENDING_META );
 
-		$settings = CQC_YO_Settings::get();
+		$settings   = CQC_YO_Settings::get();
+		$hook_error = '';
 
 		// Yoast only recomputes its SEO score in the editor (JS), so this
 		// programmatic edit would otherwise leave the dashboard / Posts Overview
 		// showing the old "ok" score. Re-assess the now-updated post, estimate a
-		// conservative Yoast-band score, and write it back to Yoast's storage so
-		// the dashboard reflects the work. Always sync the indexable (even when the
-		// score write is off) so the new focus keyphrase reaches it. See
-		// CQC_YO_Yoast_Writer for the full rationale.
+		// Yoast-style band score from the enabled checks (it can be good, ok, bad
+		// or 0), and write it back to Yoast's storage so the dashboard reflects the
+		// work. Always sync the indexable (even when the score write is off) so the
+		// new focus keyphrase reaches it. See CQC_YO_Yoast_Writer for the full
+		// rationale.
 		$fresh = get_post( $post->ID );
 		if ( $fresh ) {
 			$score = ! empty( $settings['update_yoast_score'] )
@@ -787,7 +843,7 @@ class CQC_YO_Optimizer {
 			CQC_YO_Yoast_Writer::refresh( $post->ID, $score );
 		}
 
-		// The live English post just changed — ask the translation plugin (if
+		// The live post (default language) just changed — ask the translation plugin (if
 		// active) to refresh the other-language versions. Loosely coupled: this
 		// is a no-op unless something listens on 'cq_afi_retranslate_post'.
 		if ( ! empty( $settings['retranslate_on_apply'] ) && self::is_default_language( $post->ID, $settings ) ) {
@@ -799,14 +855,21 @@ class CQC_YO_Optimizer {
 			 * @param int   $post_id Source post ID.
 			 * @param array $changes The change set that was applied.
 			 */
-			do_action( 'cqc_yo_post_updated_live', $post->ID, $changes );
-			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Intentional cross-plugin integration hook consumed by cq-auto-featured-image-ai-translate.
-			do_action( 'cq_afi_retranslate_post', $post->ID );
+			try {
+				do_action( 'cqc_yo_post_updated_live', $post->ID, $changes );
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Intentional cross-plugin integration hook consumed by cq-auto-featured-image-ai-translate.
+				do_action( 'cq_afi_retranslate_post', $post->ID );
+			} catch ( \Throwable $e ) {
+				// The post is already written. A broken listener must not stop it
+				// being tracked, or the next sweep would rewrite it.
+				$hook_error = ' A post-update hook failed: ' . get_class( $e );
+			}
 		}
 
 		return array(
-			'message'     => 'Changes applied live to the post and Yoast fields.',
+			'message'     => 'Changes applied live to the post and Yoast fields.' . $hook_error,
 			'revision_id' => 0,
+			'hook_error'  => $hook_error,
 		);
 	}
 
@@ -874,19 +937,37 @@ class CQC_YO_Optimizer {
 			}
 		}
 
-		$this->apply_live( $post, $changes );
+		$applied = $this->apply_live( $post, $changes );
+		if ( ! empty( $applied['failed'] ) ) {
+			// Pending meta is untouched, so the human can retry.
+			CQC_YO_DB::upsert(
+				$post_id,
+				array(
+					'status'  => CQC_YO_DB::STATUS_ERROR,
+					'message' => $applied['message'],
+				)
+			);
+			return array(
+				'ok'      => false,
+				'message' => $applied['message'],
+			);
+		}
 
-		CQC_YO_DB::upsert(
-			$post_id,
-			array(
-				'status'  => CQC_YO_DB::STATUS_APPLIED,
-				'message' => 'Pending changes applied live by admin.' . ( $body_dropped ? ' Body change dropped: post is longer than the limit.' : '' ),
-			)
+		$row = array(
+			'status'  => CQC_YO_DB::STATUS_APPLIED,
+			'message' => 'Pending changes applied live by admin.' . ( $body_dropped ? ' Body change dropped: post is longer than the limit.' : '' ) . $applied['hook_error'],
 		);
+		// Store the hash of the post as written, so our own edit is not seen as a
+		// change by already_handled() and the post is not processed again.
+		$written = $this->current_hash( $post_id );
+		if ( null !== $written ) {
+			$row['content_hash'] = $written;
+		}
+		CQC_YO_DB::upsert( $post_id, $row );
 
 		return array(
 			'ok'      => true,
-			'message' => 'Pending changes applied to the live post.' . ( $body_dropped ? ' The body change was dropped because the post is longer than the limit.' : '' ),
+			'message' => 'Pending changes applied to the live post.' . ( $body_dropped ? ' The body change was dropped because the post is longer than the limit.' : '' ) . $applied['hook_error'],
 		);
 	}
 
