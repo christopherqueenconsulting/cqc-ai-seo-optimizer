@@ -748,4 +748,53 @@ class OptimizerTest extends CQC_YO_TestCase {
 
 		$this->assertSame( array( 2 ), $ids );
 	}
+
+	public function test_long_post_never_accepts_model_body_html() {
+		$old = '<p>' . str_repeat( 'x', 24990 ) . '</p>';
+		$cut = '<p>' . str_repeat( 'x', 17990 ) . '</p>';
+		$res = $this->preview( array( 'body_html' => $cut, 'seo_title' => 'T' ), array( 'post_content' => $old ) );
+
+		$this->assertArrayNotHasKey( 'body_html', $res['changes'] );
+		$this->assertSame( 'T', $res['changes']['seo_title'] );
+	}
+
+	public function test_short_post_still_accepts_valid_body_html() {
+		$old = '<p>' . str_repeat( 'word ', 400 ) . '</p>';
+		$new = '<p>kw ' . str_repeat( 'word ', 399 ) . '</p>';
+		$res = $this->preview( array( 'body_html' => $new ), array( 'post_content' => $old ) );
+
+		$this->assertSame( $new, $res['changes']['body_html'] );
+	}
+
+	public function test_long_post_still_gets_alt_text_injected_into_original_body() {
+		$old = '<p>' . str_repeat( 'x', 24990 ) . '</p><img src="/a.jpg">';
+		$res = $this->preview(
+			array(
+				'body_html'  => '<p>' . str_repeat( 'x', 17990 ) . '</p>',
+				'image_alts' => array( '/a.jpg' => 'New alt' ),
+			),
+			array( 'post_content' => $old )
+		);
+
+		$body = $res['changes']['body_html'];
+		$this->assertStringContainsString( 'alt="New alt"', $body );
+		$this->assertStringContainsString( str_repeat( 'x', 24990 ), $body );
+	}
+
+	public function test_truncated_prompt_tells_model_body_html_must_be_null() {
+		$captured = null;
+		$this->set_settings_with_key();
+		$this->make_post( array( 'ID' => 1, 'post_title' => 'T', 'post_content' => '<p>' . str_repeat( 'x', 20000 ) . '</p>' ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		Functions\when( 'wp_remote_post' )->alias(
+			function ( $url, $args ) use ( &$captured ) {
+				$captured = json_decode( $args['body'], true );
+				return $this->http_response( '{"choices":[{"message":{"content":"{}"}}]}' );
+			}
+		);
+
+		$this->opt->preview_post( 1 );
+
+		$this->assertStringContainsString( 'body_html MUST be null', $captured['messages'][1]['content'] );
+	}
 }
