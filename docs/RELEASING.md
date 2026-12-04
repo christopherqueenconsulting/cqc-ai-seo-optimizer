@@ -4,7 +4,7 @@ This is the maintainer runbook for CQC Yoast SEO Optimizer. The workflow is [`.g
 
 Releases are cut by [release-please](https://github.com/googleapis/release-please) from [Conventional Commit](https://www.conventionalcommits.org/) messages. The commit type decides, not the scope: `feat:` (including `feat(ci):`) gives a minor version and `fix:` a patch. `ci:`, `test:`, `docs:` and `chore:` do not release.
 
-1. Every merge to `main` updates one open **release PR**. It bumps the version in the plugin header, `CQC_YO_VERSION` and `version.txt`, and writes `CHANGELOG.md`. It can stay open while changes collect. Merge it when you want to ship.
+1. Every merge to `main` updates one open **release PR**. It bumps the version in the plugin header, `CQC_YO_VERSION` and `version.txt`, and writes `CHANGELOG.md`. It can stay open while changes collect. Merge it when you want to ship, after the steps in *Before you merge a release PR* below.
 2. Merging the release PR tags the commit (`vX.Y.Z`) and publishes a GitHub Release. The same workflow run then lints the shipped PHP, attaches `cqc-yoast-optimizer.zip` (built from `.distignore`), and deploys those files to the site.
 
 Merging a normal PR to `main` does not deploy anything.
@@ -13,10 +13,10 @@ Merging a normal PR to `main` does not deploy anything.
 
 Merging the release PR deploys to the site in the same run, so do these first:
 
-1. Cancel any background run (Yoast Optimizer > Bulk Update > **Cancel**). A run left *Running* is saved in the database and resumes on the next cron sweep with the apply mode it was started with.
+1. Cancel any background run (Yoast Optimizer > Bulk Update > **Cancel**). A run left *Running* is saved in the database and resumes on the next cron sweep. A run started with **Use my Settings default** then uses the Apply mode set in Settings at that time; a run started with **Draft** or **Auto** keeps that mode.
 2. Decide the **Apply mode** (Yoast Optimizer > Settings) the upgrade runs under. For 1.6.0: after the upgrade, every post an earlier version wrote live, and that is still in the ok window or has no focus keyphrase, is processed once more (1 or 2 LLM calls each, plus a live write in **Auto** mode). Set **Draft** first if you want to review that pass. See the README section [Upgrading from 1.5.x to 1.6.0](../README.md#upgrading-from-15x-to-160).
-3. Before the first live deploy with a new deploy key or a new host, confirm the deploy user can write the plugin folder and the files in it. Dry runs do not test write access.
-4. Whoever merges watches the *Release & Deploy* run that the merge starts, to the end of the deploy job, and does the checks in *After a deploy, check* below. GitHub notifies only the person who triggered a run when it fails.
+3. Before the first live deploy with a new deploy key or a new host, confirm the deploy user can write the plugin folder and the files in it, for example over SSH as that user: `test -w <plugin folder> && find <plugin folder> ! -writable | head`. Dry runs do not test write access.
+4. Whoever merges watches the *Release & Deploy* run that the merge starts, to the end of the deploy job, and does the checks in *After a deploy, check* below. GitHub notifies only the person who triggered a run, and only if they have Actions notifications on.
 
 ## Prerequisites
 
@@ -48,11 +48,11 @@ A repository ruleset stops `v*` tags from being moved or deleted. Repository adm
 1. The run summary shows `Mode deploy`, the tag you expect and its commit.
 2. The site front page and `wp-admin` load without a critical error.
 3. **Plugins** lists CQC Yoast SEO Optimizer at the new version, and Yoast Optimizer > Settings shows the **AI-style phrase guard** checkbox.
-4. For an immediate check, run **Preview** on one post (Yoast Optimizer > Bulk Update). The result appears on that screen, with an "AI-style phrases found:" notice if the guard flagged anything. Preview writes nothing to the Dashboard, and it can cost 2 LLM calls.
-5. After the next cron sweep (up to 24 hours with the default daily schedule), or a one-post Bulk run, the Dashboard shows tracking messages at a plausible rate. Look for "Retried once for AI-style phrases." on some posts and for changes held for review ("AI-style phrases found ... held for review"). None at all, or the same message on every post, is worth a look.
+4. For an immediate check, run **Preview** on one post that shows detected issues (Yoast Optimizer > Bulk Update); a post with none makes no LLM call. The result appears on that screen, with an "AI-style phrases found:" notice if the guard flagged anything. Preview writes nothing to the Dashboard, and it can cost 2 LLM calls.
+5. After the next cron sweep (up to 24 hours with the default daily schedule), or a **Run now** pass (Bulk Update > **Find candidates & start**, then **Stop** after the first post), the Dashboard shows tracking messages at a plausible rate. Look for "Retried once for AI-style phrases." on some posts and for changes held for review ("AI-style phrases found ... held for review"). None at all, or the same message on every post, is worth a look.
 6. Provider usage (the provider's usage page) is at most about twice the usual. A flagged post can need 2 calls. For 1.6.0, the first sweeps also re-process posts an earlier version wrote live (see *Before you merge a release PR*), so usage can run higher until that pass is done.
 7. Do the upgrade actions in the README section [Upgrading from 1.5.x to 1.6.0](../README.md#upgrading-from-15x-to-160):
-   - check posts over 18,000 bytes that an earlier version optimized in **Auto** mode, or whose change was applied with **Apply to live post** or **Apply all**, for a lost end, and restore them from **Revisions**;
+   - find posts an earlier version may have cut. On the Dashboard, open the **View** or **Review** block of rows from earlier versions with status "optimized" or "applied", and note the ones whose block lists "Body content" for a post that was over 18,000 bytes before the change. Do not search by current size: a cut post may now be about 18,000 bytes or shorter. Compare each with its previous revision and restore the full text from **Revisions**;
    - with Polylang and the translation plugin active, check **Language (Polylang)** and **Re-translate on apply** in Settings (an earlier bug could switch them off);
    - discard pending changes for posts that are no longer published and public, or that now have a password.
 8. If something fails, PHP fatal errors land in the host's PHP error log, or in `wp-content/debug.log` when `WP_DEBUG_LOG` is on.
@@ -61,7 +61,7 @@ A repository ruleset stops `v*` tags from being moved or deleted. Repository adm
 
 ## Rolling back to 1.5.0
 
-1. Cancel any background run first (Yoast Optimizer > Bulk Update > **Cancel**). A run left *Running* resumes on the next cron sweep, and it keeps the apply mode it was started with.
+1. Cancel any background run first (Yoast Optimizer > Bulk Update > **Cancel**). A run left *Running* resumes on the next cron sweep; one started with **Use my Settings default** uses the Apply mode set in Settings then, and one started with **Draft** or **Auto** keeps that mode.
 2. Set **Apply mode** to **Draft** (Yoast Optimizer > Settings), because 1.5.0 has the long-post bug described below.
 3. In Actions, run *Release & Deploy* on `main` with tag `v1.5.0` and mode `dry-run`. Read the rsync output.
 4. Run it again with mode `deploy`.
@@ -73,7 +73,7 @@ wp option patch update cqc_yo_run state canceled --skip-plugins=cqc-yoast-optimi
 wp option patch update cqc_yo_settings apply_mode draft --skip-plugins=cqc-yoast-optimizer
 ```
 
-`--skip-plugins` keeps WP-CLI working when the plugin itself causes the fatal error.
+`--skip-plugins` keeps WP-CLI working when the plugin itself causes the fatal error. If the first command fails because the `cqc_yo_run` option does not exist, no background run was ever queued; go on with the second.
 
 A batch stops as soon as the run's state is not `running`. If neither wp-admin nor WP-CLI is available, do not roll back to 1.5.0; ship a fix release instead (see *Release tags* above).
 
