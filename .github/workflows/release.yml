@@ -204,8 +204,10 @@ jobs:
       # which old and new files are mixed to that final rename phase. A transfer
       # that dies before the renames changes nothing that is live; one that dies
       # during them can leave a mix until the next successful deploy. Interrupted
-      # runs can leave .~tmp~ folders behind; rsync excludes them from --delete
-      # and a later successful deploy reuses and removes them.
+      # runs can leave .~tmp~ folders behind; rsync excludes them from --delete.
+      # A later successful deploy normally reuses and removes them, but a
+      # leftover for a file the next release does not change stays until it is
+      # deleted by hand.
       - name: Deploy via rsync over SSH
         uses: easingthemes/ssh-deploy@35647dbb6c84e9f4c4ff546acffbfe40e5650576 # v6.0.3
         with:
