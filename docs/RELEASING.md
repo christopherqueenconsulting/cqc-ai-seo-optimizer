@@ -15,7 +15,14 @@ Merging the release PR deploys to the site in the same run, so do these first:
 
 1. Cancel any background run (Yoast Optimizer > Bulk Update > **Cancel**). A run left *Running* is saved in the database and resumes on the next cron sweep. A run started with **Use my Settings default** then uses the Apply mode set in Settings at that time; a run started with **Draft** or **Auto** keeps that mode.
 2. Decide the **Apply mode** (Yoast Optimizer > Settings) the upgrade runs under. For 1.6.0: after the upgrade, every post an earlier version wrote live, and that is still in the ok window or has no focus keyphrase, is processed once more (1 or 2 LLM calls each, plus a live write in **Auto** mode). Set **Draft** first if you want to review that pass. See the README section [Upgrading from 1.5.x to 1.6.0](../README.md#upgrading-from-15x-to-160).
-3. Before the first live deploy with a new deploy key or a new host, confirm the deploy user can write the plugin folder and the files in it, for example over SSH as that user: `test -w <plugin folder> && echo 'folder writable' || echo 'folder NOT writable'; find <plugin folder> ! -writable | head` (GNU `find`). Expect `folder writable` and no other output. Dry runs do not test write access.
+3. Before the first live deploy with a new deploy key or a new host, confirm the deploy user can write the plugin folder and the files in it. Run the check as the deploy user through the host's own login, for example `sudo -u '<deploy user>'` or the hosting panel terminal. Do not keep a local copy of the deploy private key to run it. Write each path as a quoted example, such as `'/path/to/wp-content/plugins/cqc-yoast-optimizer'`. A bare `<plugin folder>` is read by the shell as a redirect.
+
+   ```
+   test -w '/path/to/wp-content/plugins/cqc-yoast-optimizer' && echo 'folder writable' || echo 'folder NOT writable'
+   find '/path/to/wp-content/plugins/cqc-yoast-optimizer' ! -writable | head
+   ```
+
+   This uses GNU `find`. Expect `folder writable` and no other output. Dry runs do not test write access.
 4. For 1.6.0, list the posts an earlier version may have cut, while the 1.5.x Dashboard rows still exist. On the Dashboard, open the **View** or **Review** block of rows with status "optimized" or "applied", and list the posts whose block shows "Body content" and that were over 18,000 bytes before the change. Do this before you merge: the first sweep after the upgrade (and the **Run now** pass in *After a deploy, check*) re-processes these posts and overwrites their Dashboard row. You restore them after the deploy (item 7 below), not on 1.5.x, where another Auto run could cut them again.
 5. Whoever merges watches the *Release & Deploy* run that the merge starts, to the end of the deploy job, and does the checks in *After a deploy, check* below. GitHub notifies only the person who triggered a run, and only if they have Actions notifications on.
 
@@ -26,9 +33,43 @@ Merging the release PR deploys to the site in the same run, so do these first:
   - `SFTP_HOST`: the server.
   - `SFTP_PORT`: the SSH port.
   - `SFTP_USER`: the deploy user.
+  - `SFTP_KNOWN_HOSTS`: the server's SSH host key, in `known_hosts` format (one or more lines). The deploy pins it with `StrictHostKeyChecking=yes` and stops with an error if the secret is empty, so it must exist before the first deploy that includes this check. To get it, run `ssh-keyscan -p '<port>' '<host>'` on a trusted machine, and compare the fingerprint of each line (`ssh-keygen -l -f <file>`) with the host key fingerprint your hosting provider shows. Paste the lines only if they match. Redo this when the host's key changes on purpose, for example after a server move.
   - `SFTP_REMOTE_PATH`: the plugin's folder on the server. It must end in `/wp-content/plugins/cqc-yoast-optimizer` (a trailing slash is allowed), or the deploy stops at the check of the deploy target.
 - In *Settings > Actions > General*, "Allow GitHub Actions to create and approve pull requests" must be on, so release-please can open its PR. The release PR is opened by the workflow token, so its CI runs wait for **Approve workflows to run** on the PR. Approve them and merge once they are green. Alternatively, add a `RELEASE_DISPATCH_TOKEN` **repository** secret (a fine-grained token limited to this repository with Contents and Pull requests write access, since release-please pushes its branch, opens the PR and creates the tag and release). Then CI runs on the release PR without the approval step, and the setting above is no longer needed.
 - The deploy copies files only. On a site where the plugin was never installed, activate it once by hand in **Plugins**. Activation creates the tracking table and schedules the cron sweep.
+
+## Deploy key scope
+
+The deploy key only needs to run rsync into the plugin folder. Limit it on the host with a forced command in the deploy user's `authorized_keys`, for example:
+
+```
+command="rrsync '/path/to/wp-content/plugins/cqc-yoast-optimizer'",restrict ssh-ed25519 AAAA... deploy-key
+```
+
+With this line, the key can no longer open a shell or reach other folders. `rrsync` ships with rsync; its path and options differ by host, so check the host's rsync documentation. This is a host-side step for the site owner. The workflow cannot do it. Test with a `dry-run` deploy after the change. If more people get write access to this repository, also add a required reviewer on the `production` environment (*Settings > Environments > production*), so each deploy waits for an approval.
+
+## If a credential leaks
+
+Triggers: a secret-scanning alert (for example GitGuardian), a security advisory for the pinned deploy action, a lost laptop, or any sign that a key or token was seen by someone who should not have it. Rotate first, then look into the cause. The repository owner does all of this.
+
+**`SFTP_SSH_KEY`** (the deploy key):
+
+1. Generate a new key pair on a trusted machine: `ssh-keygen -t ed25519 -f ./deploy_key -N ''`.
+2. Add the new public key to the deploy user's `authorized_keys` on the host, with the forced command from *Deploy key scope*.
+3. Replace the `SFTP_SSH_KEY` secret on the `production` environment with the new private key. Then delete the private key file from the trusted machine.
+4. Run a `dry-run` deploy to confirm the new key works.
+5. Remove the old public key from `authorized_keys`.
+
+If the leak came from the deploy action or the runner, also check the host's SSH logs for logins you do not recognise.
+
+**`RELEASE_DISPATCH_TOKEN`** (the fine-grained token):
+
+1. Revoke the token in the owner's GitHub token settings.
+2. Create a new fine-grained token with the same scope (this repository only, Contents and Pull requests write).
+3. Replace the `RELEASE_DISPATCH_TOKEN` repository secret.
+4. Check the repository's recent pushes, tags and releases for changes you did not make.
+
+Fine-grained tokens expire. Note the expiry date of the current token in the repository owner's calendar when it is created, and recreate it before then. Without it, release-please falls back to the workflow token, and CI on the release PR waits for approval again.
 
 ## Manual deploy or rollback
 
@@ -67,12 +108,14 @@ A repository ruleset stops `v*` tags from being moved or deleted. Repository adm
 3. In Actions, run *Release & Deploy* on `main` with tag `v1.5.0` and mode `dry-run`. Read the rsync output.
 4. Run it again with mode `deploy`.
 
-**If wp-admin does not load** (for example after a fatal error), do steps 1 and 2 with WP-CLI on the server, from the WordPress root, before step 3:
+**If wp-admin does not load** (for example after a fatal error), do steps 1 and 2 with WP-CLI on the server, from the WordPress root, before step 3. Run `wp` as the site's own user (for example `sudo -u '<site user>' wp ...`), never as root and never with `--allow-root`:
 
 ```
 wp option patch update cqc_yo_run state canceled --skip-plugins=cqc-yoast-optimizer
 wp option patch update cqc_yo_settings apply_mode draft --skip-plugins=cqc-yoast-optimizer
 ```
+
+On a multisite, the plugin's options are stored per site. Add `--url='<site URL>'` to both commands. To get the URL for a site ID: `wp site list --site__in=<id> --field=url`.
 
 `--skip-plugins` keeps WP-CLI working when the plugin itself causes the fatal error. If the first command fails because the `cqc_yo_run` option does not exist, no background run was ever queued; go on with the second.
 
@@ -87,7 +130,7 @@ Release 1.5.0 is here: <https://github.com/christopherqueenconsulting/cqc-yoast-
 
 ## If a deploy fails
 
-A push to `main` does not retry it. Deploys use `rsync --delete --delete-delay --delay-updates`. Updated files are staged in a `.~tmp~` folder inside each target folder and renamed into place in rapid succession at the end, and files dropped from the release are deleted after that. An interrupted run usually leaves the previous version. A run that dies during the final renames can leave a mix. This is not atomic, so after a failure check the site and treat it as possibly part-updated until a deploy succeeds. Interrupted runs can leave `.~tmp~` folders in the plugin folder. A later successful deploy normally removes them, but a leftover for a file the next release does not change stays, so delete any `.~tmp~` folder by hand once the site is healthy. That needs SSH or SFTP access to the plugin folder on the host, which the site owner has; the workflow cannot do it.
+A push to `main` does not retry it. Deploys use `rsync --delete --delete-delay --delay-updates`. Updated files are staged in a `.~tmp~` folder inside each target folder and renamed into place in rapid succession at the end, and files dropped from the release are deleted after that. An interrupted run usually leaves the previous version. A run that dies during the final renames can leave a mix. This is not atomic, so after a failure check the site and treat it as possibly part-updated until a deploy succeeds. Interrupted runs can leave `.~tmp~` folders in the plugin folder. A later successful deploy normally removes them, but a leftover for a file the next release does not change stays, so delete any `.~tmp~` folder by hand once the site is healthy. List them first, and review the list before you remove anything: `find '/path/to/wp-content/plugins/cqc-yoast-optimizer' -maxdepth 2 -name '.~tmp~' -type d`. That needs SSH or SFTP access to the plugin folder on the host, which the site owner has; the workflow cannot do it.
 
 Dispatch the workflow with the new tag in `deploy` mode. Use **Re-run failed jobs** only if no newer release has deployed since, because re-running an older run deploys its older tag. A deploy that shows as *cancelled* was cancelled by hand or replaced by a newer queued run, so check that a later deploy succeeded. Logs are in that run.
 
