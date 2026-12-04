@@ -67,7 +67,7 @@ Tuning hooks (optional): `cqc_yo_run_batch_size` (default 5 posts/batch), `cqc_y
 Generated copy can read as machine-written: em dashes, "delve", "in today's fast-paced world", "in conclusion" endings. The guard (on by default) reduces that:
 
 - **Prompt rules.** Short writing rules are added to the system prompt: no em dashes, avoid a list of stock phrases, no hype openers, no new rhetorical questions, no summary ending, vary sentence length, plain words.
-- **Checks only what the model added.** Each proposed field (meta description, SEO title, focus keyphrase, body text, image alt text) is compared with its current value. A phrase is flagged only when it appears more often than before, so the author's own wording is never flagged. A new "?" in the meta description or body is flagged as a rhetorical question.
+- **Checks only what the model added.** Each proposed field (meta description, SEO title, body text, image alt text, including alt text inside the body) is compared with its current value. The focus keyphrase is not checked: it is exempt, see below. A phrase is flagged only when it appears more often than before, so the author's own wording is never flagged. A new "?" in the meta description or body is flagged as a rhetorical question.
 - **Keyphrase and title are exempt.** A phrase that occurs in the post title or in the current or proposed focus keyphrase is never flagged, because the SEO rules require those words in the title and meta description.
 - **Also checked:** alt attributes inside the model's new body HTML; invisible characters (zero-width, soft hyphen) are ignored when matching; question marks inside headings (h1 to h6) are ignored.
 - **One retry.** If something is flagged, the model is asked once more for the same JSON without those phrases. The retry is used only if it has fewer flags than the first answer; otherwise the first answer is kept. When a retry runs, the post's tracking message says "Retried once for AI-style phrases."
@@ -86,7 +86,7 @@ add_filter( 'cqc_yo_slop_phrases', function ( $phrases ) {
 
 This makes copy read less machine-written to people. It is not designed to defeat AI-detection tools, and a clean result does not mean the text is good, so keep reviewing drafts.
 
-## Upgrading to 1.6.0
+## Upgrading to 1.6.0 (the first release with the guard)
 
 Version 1.6.0 adds the AI-style phrase guard, and it is **on by default for existing installs**. After you upgrade:
 
@@ -97,7 +97,7 @@ Version 1.6.0 adds the AI-style phrase guard, and it is **on by default for exis
 
 ## Data sent to your LLM provider
 
-Every run, and every **Preview**, sends data to the provider you chose (OpenAI, OpenRouter or Anthropic): the post title, the Yoast SEO fields (focus keyphrase, SEO title, meta description), the list of detected issues, the image list with alt text, and the post body up to 18,000 characters. Preview and the guard's retry send it again, so one post can be sent twice. The extra phrases you add in Settings are included in the prompt as part of the writing rules (allowed phrases are removed from it). Check your provider's retention and data-processing terms (DPA) before you use the plugin on content that must stay private.
+Every run, and every **Preview**, sends data to the provider you chose (OpenAI, OpenRouter or Anthropic): the post title, the Yoast SEO fields (focus keyphrase, SEO title, meta description), the list of detected issues, the image list with alt text, and the post body up to 18,000 characters. Each Preview and each run can send it twice (once more when the guard retries), so one post can be sent up to four times: a Preview and its retry, then the run and its retry. The extra phrases you add in Settings are included in the prompt as part of the writing rules (allowed phrases are removed from it). Check your provider's retention and data-processing terms (DPA) before you use the plugin on content that must stay private.
 
 ## How it reads Yoast (important)
 
