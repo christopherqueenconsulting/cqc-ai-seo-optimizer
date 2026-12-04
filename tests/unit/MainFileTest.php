@@ -12,9 +12,10 @@ use Brain\Monkey\Actions;
 use Brain\Monkey\Functions;
 
 /**
- * @covers ::cqc_yo_activate
- * @covers ::cqc_yo_deactivate
- * @covers ::cqc_yo_boot
+ * This class has no covers annotation on purpose: loading the main file runs
+ * its top-level code (the constants, the loader and the hook registrations),
+ * and that code should count as covered too. With the annotation, a release
+ * PR's version bump in the define() line always showed as an uncovered patch.
  */
 class MainFileTest extends CQC_YO_TestCase {
 
