@@ -10,26 +10,27 @@ name: Release & Deploy
 #    run, the plugin zip is built from .distignore and attached to the release,
 #    then the same files are synced to the host over SSH.
 #
-# A release or PR created with GITHUB_TOKEN does not trigger other workflows.
-# That is why packaging and deploy live in this run instead of an
-# `on: release` workflow, and why the release PR itself shows no CI checks (it
-# only changes the version and CHANGELOG; the code was checked on its own PRs).
+# A release created with GITHUB_TOKEN does not trigger other workflows, which
+# is why packaging and deploy live in this run instead of an `on: release`
+# workflow. The release PR is also opened with GITHUB_TOKEN, so its CI runs wait
+# for "Approve workflows to run" on the PR before they start.
 #
-# workflow_dispatch (from main only; the production environment enforces it)
-# re-packages an existing tag and can deploy it. Deploying an older tag is the
-# rollback path. Use dry_run first: it reports what rsync would change without
-# writing anything.
+# workflow_dispatch, run from main (the package and deploy jobs check the ref,
+# and the production environment allows main only), re-packages an existing
+# tag, re-uploads its zip, and with `deploy` on also deploys it. Deploying an
+# older tag is the rollback path. Keep `dry_run` on for the first run: rsync
+# then reports what would change and writes nothing on the host.
 on:
   push:
     branches: [main]
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing release tag to package and deploy, e.g. v1.5.0 (an older tag rolls back)'
+        description: 'Existing release tag (vX.Y.Z) to package and, with deploy on, deploy; an older tag rolls back'
         required: true
         type: string
       deploy:
-        description: 'Deploy this tag to the host after packaging'
+        description: 'Run the deploy job for this tag (a dry run while dry_run is on)'
         type: boolean
         default: false
       dry_run:
@@ -80,6 +81,7 @@ jobs:
       contents: write
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      sha: ${{ steps.verify.outputs.sha }}
     steps:
       - id: tag
         env:
@@ -87,15 +89,31 @@ jobs:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
           tag="${RP_TAG:-$INPUT_TAG}"
-          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::Not a release tag: '$tag'"; exit 1
+          # Bash =~ matches the whole string, so a value with a newline fails.
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Not a release tag"; exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.tag.outputs.tag }}
+          fetch-depth: 0 # needs main's history for the ancestry check
           persist-credentials: false
+
+      # Only a tag whose commit is on main may be packaged or deployed. The
+      # deploy job checks out this exact SHA, so a tag moved after this point
+      # cannot change what is deployed.
+      - name: Verify the tag is on main
+        id: verify
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          sha="$(git rev-list -n1 "refs/tags/$TAG")"
+          if ! git merge-base --is-ancestor "$sha" origin/main; then
+            echo "::error::$TAG ($sha) is not on main"; exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Build zip from .distignore
         env:
@@ -128,15 +146,29 @@ jobs:
     # before a step starts.
     environment: production
     # Live deploys (push and live dispatch) share one group so they run one
-    # after the other; dry runs have their own.
+    # after the other; dry runs have their own. A newer deploy replaces one that
+    # is still pending, since the newer release supersedes it.
     concurrency:
       group: deploy-${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'dry' || 'live' }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.package.outputs.tag }}
+          ref: ${{ needs.package.outputs.sha }}
           persist-credentials: false
+
+      # rsync --delete prunes everything under TARGET that is not in the
+      # release. If the secret were empty, the deploy action would fall back to
+      # the remote user's home directory. Refuse anything that is not the
+      # plugin's own folder.
+      - name: Check the deploy target is the plugin folder
+        env:
+          TARGET: ${{ secrets.SFTP_REMOTE_PATH }}
+        run: |
+          case "$TARGET" in
+            */wp-content/plugins/cqc-yoast-optimizer|*/wp-content/plugins/cqc-yoast-optimizer/) ;;
+            *) echo "::error::SFTP_REMOTE_PATH is missing or is not the plugin folder"; exit 1 ;;
+          esac
 
       # rsync over SSH. Incremental; prunes files removed from the release.
       # Excludes come from .distignore, the same list the zip uses.

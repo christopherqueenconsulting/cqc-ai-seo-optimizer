@@ -150,7 +150,7 @@ Releases are cut by [release-please](https://github.com/googleapis/release-pleas
 
 Merging a normal PR to `main` does not deploy anything.
 
-**Manual deploy or rollback.** Run the *Release & Deploy* workflow from the Actions tab on `main`. Give it an existing tag. With `dry_run` on (the default), it reports what would change and writes nothing. Turn `dry_run` off and `deploy` on to deploy that tag. Deploying an older tag is the rollback. Deploys go through the `production` environment, which accepts runs from `main` only.
+**Manual deploy or rollback.** Run the *Release & Deploy* workflow from the Actions tab on `main` and give it an existing release tag. Every run re-builds that tag's zip and re-uploads it to its release. Turn `deploy` on to run the deploy job: with `dry_run` on (the default) rsync only reports what would change, and with `dry_run` off it deploys the tag. Deploying an older tag is the rollback. Only a tag whose commit is on `main` is accepted, and deploys go through the `production` environment, which accepts runs from `main` (repository admins can bypass that rule).
 
 ## Notes & limitations
 
