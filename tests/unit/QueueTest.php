@@ -440,6 +440,24 @@ class QueueTest extends CQC_YO_TestCase {
 		$this->assertSame( 2, $counts['processed'] );
 	}
 
+	public function test_apply_run_counts_a_post_that_is_no_longer_public_as_skipped() {
+		$this->put_run( array( 'type' => CQC_YO_Queue::TYPE_APPLY, 'ids' => array( 1 ) ) );
+		$this->optimizer->shouldReceive( 'apply_pending' )->with( 1, true )->andReturn(
+			array(
+				'ok'      => false,
+				'skipped' => true,
+				'message' => 'Not applied: this post is no longer published and public, or it has a password.',
+			)
+		);
+
+		$this->queue->run_batch( 'run_abc' );
+
+		$run = $this->saved_run();
+		$this->assertSame( 1, $run['counts']['skipped'] );
+		$this->assertSame( 0, $run['counts']['error'] );
+		$this->assertStringContainsString( '1 skipped (AI-style phrases, or the post is no longer public)', $run['message'] );
+	}
+
 	public function test_discard_run_counts_only_processed() {
 		$this->put_run( array( 'type' => CQC_YO_Queue::TYPE_DISCARD, 'ids' => array( 1, 2 ) ) );
 		$this->optimizer->shouldReceive( 'discard_pending' )->twice();

@@ -879,6 +879,29 @@ class OptimizerTest extends CQC_YO_TestCase {
 		$this->assertTrue( CQC_YO_DB::already_handled( 5, $this->stored_hash( 5 ) ) );
 	}
 
+	public function test_live_write_skips_the_hooks_when_the_post_is_no_longer_public_after_the_write() {
+		$this->make_wpdb();
+		Actions\expectDone( 'cqc_yo_post_updated_live' )->never();
+		Actions\expectDone( 'cq_afi_retranslate_post' )->never();
+		$this->make_post( array( 'ID' => 5, 'post_content' => '<p>' . str_repeat( 'word ', 40 ) . '</p>' ) );
+		$this->meta[5]['_cqc_yo_pending'] = array(
+			'body_html' => '<p>kw ' . str_repeat( 'word ', 39 ) . '</p>',
+			'seo_title' => 'Pending title',
+		);
+		// Someone makes the post private while the write is in progress.
+		Functions\when( 'wp_update_post' )->alias(
+			function () {
+				$this->posts[5]->post_status = 'private';
+				return 5;
+			}
+		);
+
+		$res = $this->opt->apply_pending( 5 );
+
+		$this->assertTrue( $res['ok'] );
+		$this->assertSame( 'Pending title', $this->meta[5]['_yoast_wpseo_title'] );
+	}
+
 	public function test_process_auto_mode_failed_write_is_error_without_post_write_hash_or_hooks() {
 		$wpdb = $this->make_wpdb();
 		$wpdb->shouldReceive( 'get_col' )->andReturn( array( '1' ) );

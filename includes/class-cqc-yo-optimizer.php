@@ -96,9 +96,9 @@ class CQC_YO_Optimizer {
 	}
 
 	/**
-	 * Whether a post may be sent to the LLM provider: it must be published and
-	 * have no password. Drafts, pending, scheduled, private and password-protected
-	 * posts never leave the site.
+	 * Whether a post may be sent to the LLM provider: it must be published, have
+	 * no password and be of a publicly viewable post type. Drafts, pending,
+	 * scheduled, private and password-protected posts never leave the site.
 	 *
 	 * @param WP_Post $post Post.
 	 * @return bool
@@ -131,7 +131,7 @@ class CQC_YO_Optimizer {
 			return $this->result( CQC_YO_DB::STATUS_ERROR, 'Post not found or trashed.' );
 		}
 
-		// Privacy: never send unpublished or password-protected content to the LLM.
+		// Privacy: never send unpublished, password-protected or non-public content to the LLM.
 		if ( ! self::is_sendable( $post ) ) {
 			return $this->result( CQC_YO_DB::STATUS_SKIPPED, self::NOT_SENDABLE_MESSAGE );
 		}
@@ -325,7 +325,7 @@ class CQC_YO_Optimizer {
 			);
 		}
 
-		// Privacy: never send unpublished or password-protected content to the LLM.
+		// Privacy: never send unpublished, password-protected or non-public content to the LLM.
 		if ( ! self::is_sendable( $post ) ) {
 			return array(
 				'ok'      => false,

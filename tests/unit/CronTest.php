@@ -259,6 +259,8 @@ class CronTest extends CQC_YO_TestCase {
 			'run_on_save off' => array( 'run_on_save off' ),
 			'type'            => array( 'type' ),
 			'draft'           => array( 'draft' ),
+			'private'         => array( 'private' ),
+			'future'          => array( 'future' ),
 			'own write'       => array( 'own write' ),
 		);
 	}
