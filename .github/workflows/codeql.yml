@@ -1,0 +1,55 @@
+name: CodeQL
+
+# CodeQL has no PHP support. This scans the plugin's JavaScript (assets/admin.js)
+# and the GitHub Actions workflows. PHP is covered by semgrep.yml.
+# No path filters: a security gate must never sit behind one.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 9 * * 1" # Monday 09:00 UTC
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Dependabot PRs: no new first-party code, and its token is read-only.
+    if: github.actor != 'dependabot[bot]'
+
+    permissions:
+      security-events: write
+      contents: read
+      actions: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
+          # While the repo is private with GitHub Code Security disabled, the SARIF
+          # upload is rejected, so analysis runs without uploading. Once the repo is
+          # public this flips to 'always' by itself and results reach code scanning.
+          upload: ${{ github.event.repository.private && 'never' || 'always' }}

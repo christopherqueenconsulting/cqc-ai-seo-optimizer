@@ -1,0 +1,70 @@
+name: Semgrep
+
+# Semgrep OSS for the plugin's PHP (CodeQL has no PHP support).
+# No path filters: a security gate must never sit behind one.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    name: Semgrep (PHP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Dependabot PRs: dependency bumps do not change first-party PHP.
+    if: github.actor != 'dependabot[bot]'
+
+    permissions:
+      security-events: write
+      contents: read
+      actions: read
+
+    # semgrep/semgrep 1.188.0, pinned by digest.
+    container:
+      image: semgrep/semgrep@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Mark workspace as a safe git directory
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      # Gate: fails only on ERROR-severity findings. WARNING/INFO findings stay in the SARIF.
+      # A finding judged a false positive is suppressed in code with an inline
+      # `nosemgrep: <rule-id> -- <reason>` comment so every exception is reviewable in the diff.
+      - name: Semgrep scan
+        run: >-
+          semgrep scan
+          --metrics=off
+          --config p/php
+          --config p/phpcs-security-audit
+          --config p/wordpress
+          --sarif --output semgrep.sarif
+          --severity ERROR --error
+
+      - name: Upload SARIF artifact
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: semgrep-sarif
+          path: semgrep.sarif
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # Code scanning upload needs GitHub Code Security, which a private repo
+      # without it rejects. Runs only once the repo is public.
+      - name: Upload SARIF to code scanning
+        if: ${{ !cancelled() && !github.event.repository.private }}
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep

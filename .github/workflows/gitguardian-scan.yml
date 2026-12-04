@@ -1,0 +1,50 @@
+name: GitGuardian Security Scan
+
+# No path filters: a security gate must never sit behind one.
+# No merge_group trigger: this repo has no merge queue.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Least privilege: the scan only needs to read the repo.
+permissions:
+  contents: read
+
+jobs:
+  scanning:
+    name: GitGuardian Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Skip conditions:
+    #  - Dependabot PRs: dependency bumps do not introduce secrets, and GitHub
+    #    withholds Actions secrets from Dependabot-triggered runs, so
+    #    GITGUARDIAN_API_KEY would be empty.
+    #  - PRs from forks: GitHub withholds repo/org secrets from fork PRs, so
+    #    GITGUARDIAN_API_KEY is empty and ggshield fails with "Invalid API key".
+    #    Fork PRs are covered by the GitGuardian GitHub App check, and the
+    #    merged commit is scanned again by this job on push to main.
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # Full history required for secret scanning
+
+      - name: GitGuardian scan
+        # GitGuardian/ggshield-action v1.57.0
+        uses: GitGuardian/ggshield-action@60b8b0ad58c307757756e0aa127e23170ef73c2f
+        env:
+          GITHUB_PUSH_BEFORE_SHA: ${{ github.event.before }}
+          GITHUB_PUSH_BASE_SHA: ${{ github.event.base }}
+          GITHUB_PULL_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GITHUB_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GITGUARDIAN_API_KEY: ${{ secrets.GITGUARDIAN_API_KEY }}
