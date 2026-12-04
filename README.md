@@ -20,7 +20,7 @@ Built for **christopherqueenconsulting.com**.
 | Feature | Where |
 |---|---|
 | **Settings** — API keys for OpenAI, OpenRouter and Anthropic, model per provider, default provider, what to fix, scope, score window, apply mode | Yoast Optimizer → Settings |
-| **Preview (dry run)** — pick one post and see exactly what would change; **nothing is written to your site**, but the post text is sent to your LLM provider (see *Data sent to your LLM provider*) | Yoast Optimizer → Bulk Update |
+| **Preview (dry run)** — pick one post and see exactly what would change; **nothing is written to your site**, but the post text is sent to your LLM provider (see *Data sent to your LLM provider*). Only published posts without a password, of a publicly viewable post type, can be previewed | Yoast Optimizer → Bulk Update |
 | **Bulk update (live progress)** — find "ok" posts and process them one by one with a progress bar (keep the tab open) | Yoast Optimizer → Bulk Update → *Run now* |
 | **Optimize everything (background)** — queue **all** "ok" candidates and drain them on the server in batches; close the tab and it keeps going | Yoast Optimizer → Bulk Update |
 | **Per-run apply mode** — choose Draft or Auto (or "use my Settings default") for a single run, without changing your global setting | Yoast Optimizer → Bulk Update |
@@ -95,9 +95,17 @@ Version 1.6.0 adds the AI-style phrase guard, and it is **on by default for exis
 - Changes that were already pending before the upgrade were never scanned. They carry no flags, and **Apply all** applies them as before.
 - To switch it off, untick **AI-style phrase guard** under Yoast Optimizer > Settings. The prompt rules, the retry and the draft hold stop. Bulk **Apply all** then also applies changes that were flagged earlier.
 
+1.6.0 also limits which posts are sent to the LLM (see *Data sent to your LLM provider*):
+
+- **Preview** by post ID no longer works for drafts, pending, scheduled, private or password-protected posts.
+- A scheduled post is picked up once it publishes: by the next cron sweep, or on save when **Assess a post shortly after it is saved** is on in Settings.
+- Pending changes for a post that is no longer published and public, or that now has a password, are not applied, by **Apply** or by **Apply all**. Discard them on the Dashboard, or publish the post again first.
+
 ## Data sent to your LLM provider
 
 Every run, and every **Preview**, sends data to the provider you chose (OpenAI, OpenRouter or Anthropic): the post title, the Yoast SEO fields (focus keyphrase, SEO title, meta description), the list of detected issues, the image list with alt text, and the post body up to 18,000 characters. Each Preview and each run sends it once, or twice when the guard retries. A Preview followed by a run can therefore send a post up to four times, and every further Preview or re-run (a forced run, or a run after the post is saved) sends it again. The extra phrases you add in Settings are included in the prompt as part of the writing rules (allowed phrases are removed from it). Check your provider's retention and data-processing terms (DPA) before you use the plugin on content that must stay private.
+
+**Which posts can be sent.** From 1.6.0, only published posts without a password, of a post type that is publicly viewable, are ever sent: bulk runs, the background queue, the cron sweep, on-save processing and **Preview** all skip drafts, pending, scheduled, private and password-protected posts. The check is post status, password and post type only: content that a membership or paywall plugin hides on a published, password-free post is still sent, so leave those post types out of scope. The plugin sends no attribution headers to OpenRouter, so OpenRouter does not list your site as an app. The post body and the image list sent for analysis still contain your site's URLs (image addresses and links).
 
 ## How it reads Yoast (important)
 

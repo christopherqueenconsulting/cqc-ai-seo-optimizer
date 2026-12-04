@@ -102,8 +102,8 @@ class CQC_YO_Cron {
 		if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
 			return;
 		}
-		if ( 'publish' !== get_post_status( $post_id ) ) {
-			return;
+		if ( 'publish' !== get_post_status( $post_id ) || ! empty( $post->post_password ) ) {
+			return; // Drafts, private and password-protected posts are never sent to the LLM.
 		}
 		$settings = CQC_YO_Settings::get();
 		if ( ! in_array( get_post_type( $post_id ), (array) $settings['post_types'], true ) ) {
@@ -134,8 +134,8 @@ class CQC_YO_Cron {
 		if ( ! in_array( get_post_type( $object_id ), (array) $settings['post_types'], true ) ) {
 			return;
 		}
-		if ( 'publish' !== get_post_status( $object_id ) ) {
-			return;
+		if ( 'publish' !== get_post_status( $object_id ) || '' !== (string) get_post_field( 'post_password', $object_id ) ) {
+			return; // Drafts, private and password-protected posts are never sent to the LLM.
 		}
 		$this->schedule_single( $object_id );
 	}

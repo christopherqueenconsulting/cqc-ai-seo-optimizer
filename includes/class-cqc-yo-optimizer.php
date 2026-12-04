@@ -27,6 +27,11 @@ class CQC_YO_Optimizer {
 	const PENDING_META = '_cqc_yo_pending';
 
 	/**
+	 * Message for a post that is not sent to the LLM (see is_sendable()).
+	 */
+	const NOT_SENDABLE_MESSAGE = 'Skipped: only published, public posts without a password are sent to the LLM.';
+
+	/**
 	 * Max body bytes sent to the model; longer bodies are cut and never rewritten.
 	 */
 	const BODY_PROMPT_LIMIT = 18000;
@@ -91,6 +96,24 @@ class CQC_YO_Optimizer {
 	}
 
 	/**
+	 * Whether a post may be sent to the LLM provider: it must be published, have
+	 * no password and be of a publicly viewable post type. Drafts, pending,
+	 * scheduled, private and password-protected posts never leave the site.
+	 *
+	 * @param WP_Post $post Post.
+	 * @return bool
+	 */
+	public static function is_sendable( $post ) {
+		return $post
+			&& 'publish' === $post->post_status
+			&& '' === (string) $post->post_password
+			// 'publish' is only public for a viewable post type. Plugins store
+			// private records (form entries, settings) as published posts of a
+			// non-viewable type.
+			&& is_post_type_viewable( $post->post_type );
+	}
+
+	/**
 	 * Assess one post and (if it is an "ok" candidate with issues) generate and
 	 * store improvements.
 	 *
@@ -106,6 +129,11 @@ class CQC_YO_Optimizer {
 
 		if ( ! $post || 'trash' === $post->post_status ) {
 			return $this->result( CQC_YO_DB::STATUS_ERROR, 'Post not found or trashed.' );
+		}
+
+		// Privacy: never send unpublished, password-protected or non-public content to the LLM.
+		if ( ! self::is_sendable( $post ) ) {
+			return $this->result( CQC_YO_DB::STATUS_SKIPPED, self::NOT_SENDABLE_MESSAGE );
 		}
 
 		// Post type allowed?
@@ -294,6 +322,14 @@ class CQC_YO_Optimizer {
 			return array(
 				'ok'      => false,
 				'message' => 'Post not found or trashed.',
+			);
+		}
+
+		// Privacy: never send unpublished, password-protected or non-public content to the LLM.
+		if ( ! self::is_sendable( $post ) ) {
+			return array(
+				'ok'      => false,
+				'message' => self::NOT_SENDABLE_MESSAGE,
 			);
 		}
 
@@ -846,7 +882,9 @@ class CQC_YO_Optimizer {
 		// The live post (default language) just changed — ask the translation plugin (if
 		// active) to refresh the other-language versions. Loosely coupled: this
 		// is a no-op unless something listens on 'cq_afi_retranslate_post'.
-		if ( ! empty( $settings['retranslate_on_apply'] ) && self::is_default_language( $post->ID, $settings ) ) {
+		// The hooks hand the post to other plugins (the translation plugin sends
+		// it to an AI service), so they fire only for a post that is still public.
+		if ( $fresh && self::is_sendable( $fresh ) && ! empty( $settings['retranslate_on_apply'] ) && self::is_default_language( $post->ID, $settings ) ) {
 			// Listeners get the change set without the guard's metadata.
 			unset( $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] );
 			/**
@@ -908,6 +946,16 @@ class CQC_YO_Optimizer {
 			return array(
 				'ok'      => false,
 				'message' => 'Post not found.',
+			);
+		}
+		// The changes were made while the post was public. Do not write them, or
+		// hand the post to other plugins, once it is a draft, private or
+		// password-protected. The pending changes stay until discarded.
+		if ( ! self::is_sendable( $post ) ) {
+			return array(
+				'ok'      => false,
+				'skipped' => true,
+				'message' => 'Not applied: this post is no longer published and public, or it has a password. Discard the pending changes, or publish the post first.',
 			);
 		}
 		$changes = get_post_meta( $post_id, self::PENDING_META, true );
@@ -1047,6 +1095,7 @@ class CQC_YO_Optimizer {
 			FROM {$wpdb->posts} p
 			INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_yoast_wpseo_linkdex'
 			WHERE p.post_status = 'publish'
+			AND p.post_password = ''
 			AND p.post_type IN ($placeholders)
 			AND CAST(m.meta_value AS UNSIGNED) BETWEEN %d AND %d
 			ORDER BY p.post_modified DESC
@@ -1067,6 +1116,7 @@ class CQC_YO_Optimizer {
 				FROM {$wpdb->posts} p
 				LEFT JOIN {$wpdb->postmeta} mk ON mk.post_id = p.ID AND mk.meta_key = '_yoast_wpseo_focuskw'
 				WHERE p.post_status = 'publish'
+				AND p.post_password = ''
 				AND p.post_type IN ($placeholders)
 				AND ( mk.meta_id IS NULL OR mk.meta_value = '' )
 				ORDER BY p.post_modified DESC

@@ -67,6 +67,7 @@ class CronTest extends CQC_YO_TestCase {
 		);
 		Functions\when( 'wp_is_post_revision' )->justReturn( false );
 		Functions\when( 'wp_is_post_autosave' )->justReturn( false );
+		Functions\when( 'get_post_field' )->justReturn( '' );
 		Functions\when( 'get_post_status' )->alias(
 			function ( $id ) {
 				return isset( $this->status[ $id ] ) ? $this->status[ $id ] : false;
@@ -131,6 +132,24 @@ class CronTest extends CQC_YO_TestCase {
 		$this->assertEqualsWithDelta( time() + 60, $this->scheduled[0][2], 5 );
 	}
 
+	public function test_save_of_a_password_protected_post_is_not_queued() {
+		$this->status[1] = 'publish';
+		$this->types[1]  = 'post';
+		$this->options[ CQC_YO_OPTION_KEY ] = array( 'run_on_save' => 1 );
+
+		$this->cron()->on_save_post( 1, new WP_Post( array( 'post_password' => 'secret' ) ), true );
+
+		$this->assertSame( array(), $this->scheduled );
+	}
+
+	public function test_score_write_for_a_password_protected_post_is_not_queued() {
+		Functions\when( 'get_post_field' )->justReturn( 'secret' );
+
+		$this->cron()->on_yoast_score_saved( 1, 1, '_yoast_wpseo_linkdex', '55' );
+
+		$this->assertSame( array(), $this->scheduled );
+	}
+
 	/**
 	 * @dataProvider ignored_save_provider
 	 *
@@ -146,6 +165,12 @@ class CronTest extends CQC_YO_TestCase {
 				break;
 			case 'draft':
 				$this->status[1] = 'draft';
+				break;
+			case 'private':
+				$this->status[1] = 'private';
+				break;
+			case 'future':
+				$this->status[1] = 'future';
 				break;
 			case 'type':
 				$this->types[1] = 'page';
@@ -172,6 +197,8 @@ class CronTest extends CQC_YO_TestCase {
 			'revision'  => array( 'revision' ),
 			'autosave'  => array( 'autosave' ),
 			'draft'     => array( 'draft' ),
+			'private'   => array( 'private' ),
+			'future'    => array( 'future' ),
 			'type'      => array( 'type' ),
 			'own write' => array( 'own write' ),
 		);
@@ -203,6 +230,12 @@ class CronTest extends CQC_YO_TestCase {
 			case 'draft':
 				$this->status[1] = 'draft';
 				break;
+			case 'private':
+				$this->status[1] = 'private';
+				break;
+			case 'future':
+				$this->status[1] = 'future';
+				break;
 			case 'own write':
 				$this->set_applying_live( true );
 				break;
@@ -226,6 +259,8 @@ class CronTest extends CQC_YO_TestCase {
 			'run_on_save off' => array( 'run_on_save off' ),
 			'type'            => array( 'type' ),
 			'draft'           => array( 'draft' ),
+			'private'         => array( 'private' ),
+			'future'          => array( 'future' ),
 			'own write'       => array( 'own write' ),
 		);
 	}

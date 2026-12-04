@@ -84,8 +84,9 @@ class LlmClientTest extends CQC_YO_TestCase {
 		( new CQC_YO_LLM_Client() )->complete_json( 's', 'u' );
 
 		$this->assertSame( CQC_YO_LLM_Client::OPENROUTER_URL, $captured[0] );
-		$this->assertSame( 'https://example.test/', $captured[1]['headers']['HTTP-Referer'] );
-		$this->assertSame( 'CQC Yoast Optimizer', $captured[1]['headers']['X-Title'] );
+		// No attribution headers: OpenRouter would list the site URL publicly.
+		$this->assertArrayNotHasKey( 'HTTP-Referer', $captured[1]['headers'] );
+		$this->assertArrayNotHasKey( 'X-Title', $captured[1]['headers'] );
 	}
 
 	public function test_anthropic_request_shape_and_parse() {

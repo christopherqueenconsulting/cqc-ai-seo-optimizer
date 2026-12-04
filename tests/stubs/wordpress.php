@@ -71,6 +71,7 @@ if ( ! class_exists( 'WP_Post' ) ) {
 		public $post_content      = '';
 		public $post_title        = '';
 		public $post_status       = 'publish';
+		public $post_password     = '';
 		public $post_type         = 'post';
 		public $post_date         = '2020-01-02 03:04:05';
 		public $post_date_gmt     = '2020-01-02 08:04:05';

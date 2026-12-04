@@ -879,6 +879,29 @@ class OptimizerTest extends CQC_YO_TestCase {
 		$this->assertTrue( CQC_YO_DB::already_handled( 5, $this->stored_hash( 5 ) ) );
 	}
 
+	public function test_live_write_skips_the_hooks_when_the_post_is_no_longer_public_after_the_write() {
+		$this->make_wpdb();
+		Actions\expectDone( 'cqc_yo_post_updated_live' )->never();
+		Actions\expectDone( 'cq_afi_retranslate_post' )->never();
+		$this->make_post( array( 'ID' => 5, 'post_content' => '<p>' . str_repeat( 'word ', 40 ) . '</p>' ) );
+		$this->meta[5]['_cqc_yo_pending'] = array(
+			'body_html' => '<p>kw ' . str_repeat( 'word ', 39 ) . '</p>',
+			'seo_title' => 'Pending title',
+		);
+		// Someone makes the post private while the write is in progress.
+		Functions\when( 'wp_update_post' )->alias(
+			function () {
+				$this->posts[5]->post_status = 'private';
+				return 5;
+			}
+		);
+
+		$res = $this->opt->apply_pending( 5 );
+
+		$this->assertTrue( $res['ok'] );
+		$this->assertSame( 'Pending title', $this->meta[5]['_yoast_wpseo_title'] );
+	}
+
 	public function test_process_auto_mode_failed_write_is_error_without_post_write_hash_or_hooks() {
 		$wpdb = $this->make_wpdb();
 		$wpdb->shouldReceive( 'get_col' )->andReturn( array( '1' ) );
@@ -1017,6 +1040,113 @@ class OptimizerTest extends CQC_YO_TestCase {
 		$this->assertTrue( CQC_YO_Optimizer::is_default_language( 1, array( 'polylang_default_only' => 0 ) ) );
 		$this->assertTrue( CQC_YO_Optimizer::is_default_language( 1, array( 'polylang_default_only' => 1 ) ) );
 		$this->assertTrue( CQC_YO_Optimizer::is_default_language( 1 ) ); // Settings fetched.
+	}
+
+	// --- privacy: only published, unprotected posts reach the LLM ---------
+
+	/**
+	 * @return array
+	 */
+	public function unsendable_post_provider() {
+		return array(
+			'draft'     => array( array( 'post_status' => 'draft' ) ),
+			'pending'   => array( array( 'post_status' => 'pending' ) ),
+			'future'    => array( array( 'post_status' => 'future' ) ),
+			'private'   => array( array( 'post_status' => 'private' ) ),
+			'password'  => array( array( 'post_password' => 'secret' ) ),
+			'not viewable type' => array( array( 'post_type' => 'flamingo_inbound' ) ),
+		);
+	}
+
+	/**
+	 * @dataProvider unsendable_post_provider
+	 *
+	 * @param array $fields Post fields.
+	 */
+	public function test_process_skips_unsendable_posts_without_calling_the_llm( array $fields ) {
+		$this->make_wpdb();
+		$this->make_post( array_merge( array( 'ID' => 1 ), $fields ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		Functions\expect( 'wp_remote_post' )->never();
+
+		$res = $this->opt->process_post( 1, true );
+
+		$this->assertSame( CQC_YO_DB::STATUS_SKIPPED, $res['status'] );
+		$this->assertSame( CQC_YO_Optimizer::NOT_SENDABLE_MESSAGE, $res['message'] );
+	}
+
+	/**
+	 * @dataProvider unsendable_post_provider
+	 *
+	 * @param array $fields Post fields.
+	 */
+	public function test_preview_refuses_unsendable_posts_without_calling_the_llm( array $fields ) {
+		$this->make_post( array_merge( array( 'ID' => 1 ), $fields ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		Functions\expect( 'wp_remote_post' )->never();
+
+		$res = $this->opt->preview_post( 1 );
+
+		$this->assertFalse( $res['ok'] );
+		$this->assertSame( CQC_YO_Optimizer::NOT_SENDABLE_MESSAGE, $res['message'] );
+	}
+
+	/**
+	 * @dataProvider unsendable_post_provider
+	 *
+	 * @param array $fields Post fields.
+	 */
+	public function test_apply_pending_refuses_a_post_that_is_no_longer_public( array $fields ) {
+		$this->make_wpdb();
+		Functions\expect( 'wp_update_post' )->never();
+		Actions\expectDone( 'cqc_yo_post_updated_live' )->never();
+		Actions\expectDone( 'cq_afi_retranslate_post' )->never();
+		$this->make_post( array_merge( array( 'ID' => 5 ), $fields ) );
+		$pending                          = array( 'seo_title' => 'Pending title' );
+		$this->meta[5]['_cqc_yo_pending'] = $pending;
+
+		$res = $this->opt->apply_pending( 5 );
+
+		$this->assertFalse( $res['ok'] );
+		$this->assertTrue( $res['skipped'] );
+		$this->assertStringStartsWith( 'Not applied: this post is no longer published', $res['message'] );
+		$this->assertSame( $pending, $this->meta[5]['_cqc_yo_pending'] );
+		$this->assertArrayNotHasKey( '_yoast_wpseo_title', $this->meta[5] );
+	}
+
+	public function test_preview_still_works_for_a_normal_published_post() {
+		$res = $this->preview( array( 'seo_title' => 'New' ) );
+
+		$this->assertTrue( $res['ok'] );
+		$this->assertArrayHasKey( 'seo_title', $res['changes'] );
+	}
+
+	public function test_find_candidates_sql_excludes_password_protected_posts() {
+		$wpdb = $this->make_wpdb();
+		$wpdb->shouldReceive( 'get_col' )->twice()->andReturn( array(), array() );
+
+		$this->opt->find_candidates( CQC_YO_Settings::get(), 50, false );
+
+		$queries = 0;
+		foreach ( $this->db_calls as $c ) {
+			if ( 'prepare' === $c[0] ) {
+				++$queries;
+				$this->assertStringContainsString( "p.post_status = 'publish'", $c[1][0] );
+				$this->assertStringContainsString( "p.post_password = ''", $c[1][0] );
+			}
+		}
+		$this->assertSame( 2, $queries );
+	}
+
+	public function test_process_normal_published_post_still_calls_the_llm() {
+		$this->make_wpdb();
+		$this->make_post( array( 'ID' => 1 ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		$this->llm_returns( '{"meta_description":"A new description"}' );
+
+		$res = $this->opt->process_post( 1, true, 'draft' );
+
+		$this->assertNotSame( CQC_YO_DB::STATUS_SKIPPED, $res['status'] );
 	}
 
 	// --- find_candidates -------------------------------------------------

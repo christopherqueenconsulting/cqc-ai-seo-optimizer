@@ -174,7 +174,10 @@
 		var c = run.counts || {};
 		var pct = typeof run.percent === 'number' ? run.percent : 0;
 		$( '#cqc-yo-run-title' ).text( RUN_LABELS[ run.type ] || 'Background run' );
-		$( '#cqc-yo-run-state' ).text( run.state + ( run.message ? ' — ' + run.message : '' ) );
+		// Show the message only when it adds something (not just "Paused." after "paused").
+		var msg = run.message || '';
+		if ( msg.replace( /\.$/, '' ).toLowerCase() === String( run.state ).toLowerCase() ) { msg = ''; }
+		$( '#cqc-yo-run-state' ).text( run.state + ( msg ? ' — ' + msg : '' ) );
 		$( '#cqc-yo-run-fill' ).css( 'width', pct + '%' );
 		$( '#cqc-yo-run-text' ).text( ( c.processed || 0 ) + ' / ' + ( c.total || 0 ) + ' processed (' + pct + '%)' );
 		$( '#cqc-yo-run-counts' ).text(
