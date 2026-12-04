@@ -843,7 +843,7 @@ class CQC_YO_Optimizer {
 			CQC_YO_Yoast_Writer::refresh( $post->ID, $score );
 		}
 
-		// The live English post just changed — ask the translation plugin (if
+		// The live post (default language) just changed — ask the translation plugin (if
 		// active) to refresh the other-language versions. Loosely coupled: this
 		// is a no-op unless something listens on 'cq_afi_retranslate_post'.
 		if ( ! empty( $settings['retranslate_on_apply'] ) && self::is_default_language( $post->ID, $settings ) ) {
