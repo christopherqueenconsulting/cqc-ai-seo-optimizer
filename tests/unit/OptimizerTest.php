@@ -824,6 +824,121 @@ class OptimizerTest extends CQC_YO_TestCase {
 		$this->assertTrue( CQC_YO_DB::already_handled( 5, $this->stored_hash( 5 ) ) );
 	}
 
+	// --- hook errors and failed writes ------------------------------------
+
+	/**
+	 * Make a listener on cq_afi_retranslate_post throw.
+	 *
+	 * @return void
+	 */
+	private function throwing_retranslate_listener() {
+		Actions\expectDone( 'cq_afi_retranslate_post' )->once()->andThrow( new RuntimeException( 'translator down' ) );
+	}
+
+	public function test_process_auto_mode_survives_a_throwing_hook_and_keeps_the_post_write_hash() {
+		$wpdb = $this->make_wpdb();
+		$wpdb->shouldReceive( 'get_col' )->andReturn( array( '1' ) );
+		$this->set_settings_with_key( array( 'include_no_keyphrase' => 0 ) );
+		$this->stub_live_write();
+		$this->throwing_retranslate_listener();
+		$this->make_post( array( 'ID' => 1, 'post_content' => '<p>' . str_repeat( 'word ', 40 ) . '</p>' ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		$before = $this->stored_hash( 1 );
+		$this->llm_returns( wp_json_encode( array( 'meta_description' => 'New desc', 'body_html' => '<p>kw ' . str_repeat( 'word ', 39 ) . '</p>' ) ) );
+
+		$res = $this->opt->process_post( 1, false, 'auto' );
+
+		$this->assertSame( CQC_YO_DB::STATUS_OPTIMIZED, $res['status'] );
+		$row = $this->tracked();
+		$this->assertStringContainsString( 'A post-update hook failed: RuntimeException', $row['message'] );
+		$this->assertNotSame( $before, $row['content_hash'] );
+		$this->assertSame( $this->stored_hash( 1 ), $row['content_hash'] );
+		$this->db_row = array( 'status' => $row['status'], 'content_hash' => $row['content_hash'] );
+		$this->assertTrue( CQC_YO_DB::already_handled( 1, $this->stored_hash( 1 ) ) );
+	}
+
+	public function test_apply_pending_survives_a_throwing_hook_and_keeps_the_post_write_hash() {
+		$this->make_wpdb();
+		$this->stub_live_write();
+		$this->throwing_retranslate_listener();
+		$this->make_post( array( 'ID' => 5, 'post_content' => '<p>' . str_repeat( 'word ', 40 ) . '</p>' ) );
+		$this->set_yoast( 5, array( 'focus' => 'kw', 'score' => 50 ) );
+		$this->meta[5]['_cqc_yo_pending'] = array(
+			'body_html' => '<p>kw ' . str_repeat( 'word ', 39 ) . '</p>',
+			'seo_title' => 'Pending title',
+		);
+
+		$res = $this->opt->apply_pending( 5 );
+
+		$this->assertTrue( $res['ok'] );
+		$this->assertStringContainsString( 'A post-update hook failed: RuntimeException', $res['message'] );
+		$row = $this->tracked();
+		$this->assertSame( 'applied', $row['status'] );
+		$this->assertSame( $this->stored_hash( 5 ), $row['content_hash'] );
+		$this->db_row = array( 'status' => $row['status'], 'content_hash' => $row['content_hash'] );
+		$this->assertTrue( CQC_YO_DB::already_handled( 5, $this->stored_hash( 5 ) ) );
+	}
+
+	public function test_process_auto_mode_failed_write_is_error_without_post_write_hash_or_hooks() {
+		$wpdb = $this->make_wpdb();
+		$wpdb->shouldReceive( 'get_col' )->andReturn( array( '1' ) );
+		$this->set_settings_with_key( array( 'include_no_keyphrase' => 0 ) );
+		Functions\when( 'wp_update_post' )->justReturn( new WP_Error( 'db_update_error', 'Could not update' ) );
+		Actions\expectDone( 'cqc_yo_post_updated_live' )->never();
+		Actions\expectDone( 'cq_afi_retranslate_post' )->never();
+		$this->make_post( array( 'ID' => 1, 'post_content' => '<p>' . str_repeat( 'word ', 40 ) . '</p>' ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		$before = $this->stored_hash( 1 );
+		$this->llm_returns( wp_json_encode( array( 'meta_description' => 'New desc', 'body_html' => '<p>kw ' . str_repeat( 'word ', 39 ) . '</p>' ) ) );
+
+		$res = $this->opt->process_post( 1, false, 'auto' );
+
+		$this->assertSame( CQC_YO_DB::STATUS_ERROR, $res['status'] );
+		$this->assertSame( 'Writing the post failed: Could not update', $res['message'] );
+		$row = $this->tracked();
+		$this->assertSame( CQC_YO_DB::STATUS_ERROR, $row['status'] );
+		$this->assertSame( $before, $row['content_hash'] );
+		$this->assertArrayNotHasKey( '_yoast_wpseo_metadesc', $this->meta[1] );
+		$this->db_row = array( 'status' => $row['status'], 'content_hash' => $row['content_hash'] );
+		$this->assertFalse( CQC_YO_DB::already_handled( 1, $this->stored_hash( 1 ) ) );
+	}
+
+	public function test_process_auto_mode_write_returning_zero_is_error() {
+		$this->make_wpdb();
+		Functions\when( 'wp_update_post' )->justReturn( 0 );
+		$this->make_post( array( 'ID' => 1, 'post_content' => '<p>' . str_repeat( 'word ', 40 ) . '</p>' ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		$this->llm_returns( wp_json_encode( array( 'body_html' => '<p>kw ' . str_repeat( 'word ', 39 ) . '</p>' ) ) );
+
+		$res = $this->opt->process_post( 1, false, 'auto' );
+
+		$this->assertSame( CQC_YO_DB::STATUS_ERROR, $res['status'] );
+		$this->assertStringStartsWith( 'Writing the post failed: ', $res['message'] );
+	}
+
+	public function test_apply_pending_failed_write_keeps_pending_meta_and_records_error() {
+		$this->make_wpdb();
+		Functions\when( 'wp_update_post' )->justReturn( new WP_Error( 'db_update_error', 'Could not update' ) );
+		Actions\expectDone( 'cqc_yo_post_updated_live' )->never();
+		Actions\expectDone( 'cq_afi_retranslate_post' )->never();
+		$this->make_post( array( 'ID' => 5, 'post_content' => '<p>' . str_repeat( 'word ', 40 ) . '</p>' ) );
+		$pending                          = array(
+			'body_html' => '<p>kw ' . str_repeat( 'word ', 39 ) . '</p>',
+			'seo_title' => 'Pending title',
+		);
+		$this->meta[5]['_cqc_yo_pending'] = $pending;
+
+		$res = $this->opt->apply_pending( 5 );
+
+		$this->assertFalse( $res['ok'] );
+		$this->assertSame( 'Writing the post failed: Could not update', $res['message'] );
+		$this->assertSame( $pending, $this->meta[5]['_cqc_yo_pending'] );
+		$this->assertArrayNotHasKey( '_yoast_wpseo_title', $this->meta[5] );
+		$row = $this->tracked();
+		$this->assertSame( CQC_YO_DB::STATUS_ERROR, $row['status'] );
+		$this->assertArrayNotHasKey( 'content_hash', $row );
+	}
+
 	public function test_process_draft_mode_keeps_the_pre_write_hash() {
 		$this->make_wpdb();
 		Functions\expect( 'wp_update_post' )->never();
