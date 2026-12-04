@@ -98,15 +98,18 @@ Use this to undo a 1.7.0 deploy.
 2. In Actions, run *Release & Deploy* on `main` with tag `v1.6.0` and mode `dry-run`. Read the rsync output.
 3. Run it again with mode `deploy`.
 
-If wp-admin does not load, cancel the run with WP-CLI as in *Rolling back to 1.5.0* below (the first command only; 1.6.0 has no long-post bug, so the Apply mode can stay as it is).
+If wp-admin does not load, cancel the run with WP-CLI in place of step 1, before step 2: use the first command shown in *Rolling back to 1.5.0* below (1.6.0 has no long-post bug, so the Apply mode can stay as it is). If neither wp-admin nor WP-CLI is available, the rollback can still go ahead: a run left going resumes under 1.6.0, which has no long-post bug.
 
 Release 1.6.0 is here: <https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases/tag/v1.6.0>. No database step is needed (`CQC_YO_DB::DB_VERSION` is unchanged). What changes back for the site:
 
 - The plugin is named CQC Yoast SEO Optimizer again, and the admin menu reads **Yoast Optimizer**, so the menu paths in this runbook no longer match the screen.
-- The progress log on the Bulk Update page inserts post titles as HTML again.
+- The progress log on the Bulk Update page inserts post titles as HTML again. This is a security regression: markup or script in a post title runs in the browser of the admin who watches the log. WordPress filters titles from users without the `unfiltered_html` capability, so the exposure is titles set by trusted accounts, importers or code. While on 1.6.0, do not start a Bulk Update **Run now** pass unless you trust every source of post titles, and roll forward to a fixed release as soon as you can.
 - Posts of a post type that is not publicly viewable are picked for processing again (they are still never sent).
 - **Apply to live post** stays disabled after a refused apply until the page is reloaded.
 - Uninstall again leaves the background-run state, its lock, two scheduled events and queued Action Scheduler actions behind.
+- The admin screens are no longer translatable, and `README.md` ships again with the plugin files.
+
+After a rollback, do the checks in *After a deploy, check*, but expect **CQC Yoast SEO Optimizer 1.6.0** on the Plugins screen and the menu paths **Yoast Optimizer > Bulk Update** and **Yoast Optimizer > Settings**.
 
 ## Rolling back to 1.5.0
 
@@ -129,6 +132,7 @@ A batch stops as soon as the run's state is not `running`. If neither wp-admin n
 Release 1.5.0 is here: <https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases/tag/v1.5.0>. What changes for the site:
 
 - 1.5.0 has the long-post content-loss bug. An Auto run, **Apply to live post** or **Apply all** can cut a post over 18,000 bytes. Before you roll back, set **Apply mode** to **Draft** (CQC AI SEO > Settings), and after the rollback do not apply body changes on long posts.
+- The progress log on the Bulk Update page inserts post titles as HTML, the same security regression described under *Rolling back to 1.6.0*.
 - 1.5.0 has no AI-style phrase guard. Pending changes that the guard held for review lose their hold, and **Apply all** would apply them. Review or discard them first.
 - The `slop_*` settings stay in the database and do nothing.
 - There is no tracking-table change between 1.5.0 and the guard release (`CQC_YO_DB::DB_VERSION` is unchanged), so a rollback needs no database step.
