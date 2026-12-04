@@ -153,6 +153,7 @@ class CQC_YO_LLM_Client {
 			'Content-Type'  => 'application/json',
 		);
 		if ( $is_openrouter ) {
+			// Sent on purpose: OpenRouter uses the site URL and title for app attribution.
 			$headers['HTTP-Referer'] = home_url( '/' );
 			$headers['X-Title']      = 'CQC Yoast Optimizer';
 		}

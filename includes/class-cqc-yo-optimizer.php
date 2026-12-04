@@ -91,6 +91,20 @@ class CQC_YO_Optimizer {
 	}
 
 	/**
+	 * Whether a post may be sent to the LLM provider: it must be published and
+	 * have no password. Drafts, pending, scheduled, private and password-protected
+	 * posts never leave the site.
+	 *
+	 * @param WP_Post $post Post.
+	 * @return bool
+	 */
+	public static function is_sendable( $post ) {
+		return $post
+			&& 'publish' === $post->post_status
+			&& '' === (string) $post->post_password;
+	}
+
+	/**
 	 * Assess one post and (if it is an "ok" candidate with issues) generate and
 	 * store improvements.
 	 *
@@ -106,6 +120,11 @@ class CQC_YO_Optimizer {
 
 		if ( ! $post || 'trash' === $post->post_status ) {
 			return $this->result( CQC_YO_DB::STATUS_ERROR, 'Post not found or trashed.' );
+		}
+
+		// Privacy: never send unpublished or password-protected content to the LLM.
+		if ( ! self::is_sendable( $post ) ) {
+			return $this->result( CQC_YO_DB::STATUS_SKIPPED, 'Not published, or password-protected: not sent to the LLM.' );
 		}
 
 		// Post type allowed?
@@ -294,6 +313,14 @@ class CQC_YO_Optimizer {
 			return array(
 				'ok'      => false,
 				'message' => 'Post not found or trashed.',
+			);
+		}
+
+		// Privacy: never send unpublished or password-protected content to the LLM.
+		if ( ! self::is_sendable( $post ) ) {
+			return array(
+				'ok'      => false,
+				'message' => 'Not published, or password-protected: not sent to the LLM.',
 			);
 		}
 
@@ -1047,6 +1074,7 @@ class CQC_YO_Optimizer {
 			FROM {$wpdb->posts} p
 			INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_yoast_wpseo_linkdex'
 			WHERE p.post_status = 'publish'
+			AND p.post_password = ''
 			AND p.post_type IN ($placeholders)
 			AND CAST(m.meta_value AS UNSIGNED) BETWEEN %d AND %d
 			ORDER BY p.post_modified DESC
@@ -1067,6 +1095,7 @@ class CQC_YO_Optimizer {
 				FROM {$wpdb->posts} p
 				LEFT JOIN {$wpdb->postmeta} mk ON mk.post_id = p.ID AND mk.meta_key = '_yoast_wpseo_focuskw'
 				WHERE p.post_status = 'publish'
+				AND p.post_password = ''
 				AND p.post_type IN ($placeholders)
 				AND ( mk.meta_id IS NULL OR mk.meta_value = '' )
 				ORDER BY p.post_modified DESC

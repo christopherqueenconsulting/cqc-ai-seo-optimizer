@@ -131,6 +131,16 @@ class CronTest extends CQC_YO_TestCase {
 		$this->assertEqualsWithDelta( time() + 60, $this->scheduled[0][2], 5 );
 	}
 
+	public function test_save_of_a_password_protected_post_is_not_queued() {
+		$this->status[1] = 'publish';
+		$this->types[1]  = 'post';
+		$this->options[ CQC_YO_OPTION_KEY ] = array( 'run_on_save' => 1 );
+
+		$this->cron()->on_save_post( 1, new WP_Post( array( 'post_password' => 'secret' ) ), true );
+
+		$this->assertSame( array(), $this->scheduled );
+	}
+
 	/**
 	 * @dataProvider ignored_save_provider
 	 *
