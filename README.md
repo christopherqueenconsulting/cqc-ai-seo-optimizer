@@ -70,9 +70,9 @@ These were taken on a throwaway demo site: made-up posts about coffee, the free 
 
 ![Bulk Update page with the background run panel and the live progress log](docs/screenshots/bulk-update.png)
 
-**Settings.** Providers and models, what to fix, the score window, the apply mode, and the guard's extra and allowed phrases.
+**Settings.** Providers and models, what to fix, post types, the score window and the apply mode. Below that, the guard's extra and allowed phrases.
 
-![Settings: provider keys and models, what to fix, score window, apply mode and the phrase guard](docs/screenshots/settings.png)
+![Settings: provider keys and models, what to fix, post types, score window and apply mode](docs/screenshots/settings.png)
 
 ![AI-style phrase guard settings with extra and allowed phrase lists](docs/screenshots/settings-guard.png)
 
