@@ -11,12 +11,13 @@
  * runs. A programmatic `wp_update_post()` does NOT recompute — Yoast's indexable
  * watcher just copies the existing stored score across.
  *
- * So after we optimize a post we (a) ESTIMATE a Yoast-band SEO score from our own
- * faithful subset of Yoast's checks (see CQC_YO_Yoast_Reader::assess) and write
+ * So after we optimize a post we (a) ESTIMATE a SEO score from our own
+ * approximations of some Yoast checks (see CQC_YO_Yoast_Reader::assess) and write
  * it to postmeta, and (b) sync the Yoast indexable so the dashboard moves. The
- * estimate is conservative (only "good" when no high/medium issues remain) and is
- * reconciled to Yoast's exact value the next time the post is opened in the
- * editor.
+ * score is our estimate from the enabled checks only, not Yoast's own result. It
+ * can land in the bad, ok or good band, or be 0 when there is no focus keyphrase
+ * ("good" needs no high or medium issues). Yoast replaces it with its exact value
+ * the next time the post is opened in the editor.
  *
  * @package CQC_Yoast_Optimizer
  */

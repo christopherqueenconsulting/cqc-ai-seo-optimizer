@@ -3,9 +3,11 @@
  * Settings access + sane defaults. API keys are stored in the options table.
  *
  * Note on key storage: WordPress has no built-in secret vault, so keys live in
- * wp_options like every other plugin's credentials. We lightly obfuscate them at
- * rest (base64 + a salt derived from WP auth salts) to avoid plain-text in DB
- * dumps. This is obfuscation, not strong encryption — protect the DB itself.
+ * wp_options like every other plugin's credentials. When OpenSSL is available they
+ * are encrypted at rest with AES-256-CBC, using a key derived from the site's WP
+ * auth salts; without OpenSSL they fall back to plain base64 (obfuscation only).
+ * The key lives on the same site as the data, so this keeps keys out of casual DB
+ * dumps but is not a vault: protect the DB and wp-config.php themselves.
  *
  * @package CQC_Yoast_Optimizer
  */
