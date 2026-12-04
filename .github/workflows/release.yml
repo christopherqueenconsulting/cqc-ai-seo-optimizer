@@ -130,6 +130,11 @@ jobs:
           if [ "v$header" != "$TAG" ]; then
             echo "::error::Plugin header version $header does not match tag $TAG"; exit 1
           fi
+          # CQC_YO_VERSION cache-busts the admin assets, so it must match too.
+          const="$(grep -m1 -oE "define\( 'CQC_YO_VERSION', '[^']+' \)" dist/cqc-yoast-optimizer/cqc-yoast-optimizer.php | grep -oE "[0-9]+\.[0-9]+\.[0-9]+")"
+          if [ "v$const" != "$TAG" ]; then
+            echo "::error::CQC_YO_VERSION $const does not match tag $TAG"; exit 1
+          fi
           unzip -l dist/cqc-yoast-optimizer.zip | tail -1
 
       # Syntax gate on the exact files that ship (the release commit's own CI
@@ -188,6 +193,10 @@ jobs:
 
       # rsync over SSH. Incremental; prunes files removed from the release.
       # Excludes come from .distignore, the same list the zip uses.
+      # --delay-updates writes changed files to a temporary name and moves them
+      # all into place at the end, so the site never runs a new main file
+      # against old includes/ (or the reverse) while the copy is in progress,
+      # and a transfer that dies part way leaves the old files in place.
       - name: Deploy via rsync over SSH
         uses: easingthemes/ssh-deploy@35647dbb6c84e9f4c4ff546acffbfe40e5650576 # v6.0.3
         with:
@@ -197,7 +206,7 @@ jobs:
           REMOTE_USER: ${{ secrets.SFTP_USER }}
           TARGET: ${{ secrets.SFTP_REMOTE_PATH }}
           SOURCE: ./
-          ARGS: ${{ format('-rltgoDzvO --delete --exclude-from={0}/.distignore{1}', github.workspace, inputs.mode == 'dry-run' && ' --dry-run' || '') }}
+          ARGS: ${{ format('-rltgoDzvO --delete --delay-updates --exclude-from={0}/.distignore{1}', github.workspace, inputs.mode == 'dry-run' && ' --dry-run' || '') }}
 
       - name: Record what was deployed
         env:
