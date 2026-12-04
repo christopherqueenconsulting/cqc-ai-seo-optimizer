@@ -1,5 +1,12 @@
 # CQC Yoast SEO Optimizer
 
+[![CI](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/actions/workflows/ci.yml/badge.svg)](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/christopherqueenconsulting/cqc-yoast-optimizer/graph/badge.svg)](https://codecov.io/gh/christopherqueenconsulting/cqc-yoast-optimizer)
+[![CodeQL](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/actions/workflows/codeql.yml/badge.svg)](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/actions/workflows/codeql.yml)
+[![Semgrep](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/actions/workflows/semgrep.yml/badge.svg)](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/actions/workflows/semgrep.yml)
+[![Release](https://img.shields.io/github/v/release/christopherqueenconsulting/cqc-yoast-optimizer)](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases)
+[![License: GPL v2](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)](LICENSE)
+
 A WordPress plugin that finds posts Yoast SEO rates **"ok"** (orange) and uses an LLM (OpenAI / OpenRouter / Anthropic) to generate the improvements needed to push them toward **"good"** (green) — improving the meta description, SEO title, focus keyphrase, image alt text, and body content.
 
 Built for **christopherqueenconsulting.com**.
@@ -29,6 +36,32 @@ Built for **christopherqueenconsulting.com**.
 | **Cron catch-up** — a scheduled sweep (hourly / twice-daily / daily) picks up posts that changed or were missed, and resumes a stalled background run | automatic |
 | **Tracking table** — one row per post with scores, content hash, issues, changes and status, to avoid duplicate work | `{prefix}_cqc_yo_tracking` |
 | **Review & apply** — see before/after for each proposed change and apply or discard pending drafts | Yoast Optimizer → Dashboard |
+
+## Screenshots
+
+These were taken on a throwaway demo site: made-up posts about coffee, the free Yoast SEO plugin, and a stubbed LLM reply instead of a real provider. Nothing in them comes from a live site.
+
+**Dashboard.** Counts, the review queue with *Apply all* / *Discard all*, a paused background run, and the history table. One row is expanded to show the proposed changes before they are applied.
+
+![Dashboard with review queue, background run panel and an expanded before/after change](docs/screenshots/dashboard.png)
+
+**AI-style phrase guard.** When the model adds a stock phrase ("delve" here) and the retry does not remove it, the change is held for review with a notice. It is never applied automatically.
+
+![A pending change flagged with "AI-style phrases found: delve (meta description)"](docs/screenshots/dashboard-flagged.png)
+
+**Preview a single post.** A dry run: the issues the server-side checks found, and the before/after the model proposes. Nothing is written to the post.
+
+![Preview of one post: detected issues and proposed SEO title, meta description, alt text and body](docs/screenshots/preview.png)
+
+**Bulk update.** Queue every "ok" post to run in the background, or run them in the tab with a live log.
+
+![Bulk Update page with the background run panel and the live progress log](docs/screenshots/bulk-update.png)
+
+**Settings.** Providers and models, what to fix, the score window, the apply mode, and the guard's extra and allowed phrases.
+
+![Settings page](docs/screenshots/settings.png)
+
+![AI-style phrase guard settings with extra and allowed phrase lists](docs/screenshots/settings-guard.png)
 
 ## Install
 
