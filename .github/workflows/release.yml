@@ -16,27 +16,27 @@ name: Release & Deploy
 # for "Approve workflows to run" on the PR before they start.
 #
 # workflow_dispatch, run from main (the package and deploy jobs check the ref,
-# and the production environment allows main only), re-packages an existing
-# tag, re-uploads its zip, and with `deploy` on also deploys it. Deploying an
-# older tag is the rollback path. Keep `dry_run` on for the first run: rsync
-# then reports what would change and writes nothing on the host.
+# and the production environment allows main only), takes an existing release
+# tag and a mode:
+#   dry-run       rsync reports what would change; nothing is written on the host
+#   deploy        deploys the tag (an older tag is the rollback path)
+#   package-only  rebuilds the zip and replaces the release asset; no deploy
+# Dispatches in dry-run or deploy mode upload the zip only if the release has
+# none yet.
 on:
   push:
     branches: [main]
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing release tag (vX.Y.Z) to package and, with deploy on, deploy; an older tag rolls back'
+        description: 'Existing release tag (vX.Y.Z); an older tag rolls back'
         required: true
         type: string
-      deploy:
-        description: 'Run the deploy job for this tag (a dry run while dry_run is on)'
-        type: boolean
-        default: false
-      dry_run:
-        description: 'Dry run (rsync --dry-run): report what would change without touching the host'
-        type: boolean
-        default: true
+      mode:
+        description: 'dry-run: report only; deploy: deploy the tag; package-only: rebuild and replace the zip'
+        type: choice
+        options: [dry-run, deploy, package-only]
+        default: dry-run
 
 permissions:
   contents: read
@@ -45,7 +45,7 @@ permissions:
 # runs are never cancelled. Dry and live runs use different groups, so a dry
 # run can never replace a pending live one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'dry' || 'live' }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ inputs.mode == 'dry-run' && 'dry' || 'live' }}
   cancel-in-progress: false
 
 jobs:
@@ -66,6 +66,10 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          # Optional token so CI runs on the release PR; GITHUB_TOKEN works
+          # once the repo allows Actions to create pull requests, but CI runs
+          # on PRs it opens wait for approval.
+          token: ${{ secrets.RELEASE_DISPATCH_TOKEN || secrets.GITHUB_TOKEN }}
 
   package:
     name: Build plugin zip
@@ -128,18 +132,30 @@ jobs:
           fi
           unzip -l dist/cqc-yoast-optimizer.zip | tail -1
 
+      # Syntax gate on the exact files that ship (the release commit's own CI
+      # runs in parallel, not before this job).
+      - name: Lint shipped PHP
+        run: find dist/cqc-yoast-optimizer -name '*.php' -print0 | xargs -0 -n1 php -l
+
       - name: Attach zip to the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.tag.outputs.tag }}
-        run: gh release upload "$TAG" dist/cqc-yoast-optimizer.zip --clobber --repo "$GITHUB_REPOSITORY"
+          MODE: ${{ inputs.mode }}
+        run: |
+          has_zip="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | index("cqc-yoast-optimizer.zip") != null')"
+          if [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$MODE" = "package-only" ] || [ "$has_zip" != "true" ]; then
+            gh release upload "$TAG" dist/cqc-yoast-optimizer.zip --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            echo "Release $TAG already has cqc-yoast-optimizer.zip; not replaced (use mode package-only to replace it)."
+          fi
 
   deploy:
     name: Deploy to host (SFTP)
     needs: [package]
     if: >-
       always() && needs.package.result == 'success' && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || inputs.deploy)
+      (github.event_name == 'push' || inputs.mode == 'dry-run' || inputs.mode == 'deploy')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Deployment branch policy: main only. A run from any other ref is rejected
@@ -149,7 +165,7 @@ jobs:
     # after the other; dry runs have their own. A newer deploy replaces one that
     # is still pending, since the newer release supersedes it.
     concurrency:
-      group: deploy-${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'dry' || 'live' }}
+      group: deploy-${{ inputs.mode == 'dry-run' && 'dry' || 'live' }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -181,4 +197,4 @@ jobs:
           REMOTE_USER: ${{ secrets.SFTP_USER }}
           TARGET: ${{ secrets.SFTP_REMOTE_PATH }}
           SOURCE: ./
-          ARGS: ${{ format('-rltgoDzvO --delete --exclude-from={0}/.distignore{1}', github.workspace, (github.event_name == 'workflow_dispatch' && inputs.dry_run) && ' --dry-run' || '') }}
+          ARGS: ${{ format('-rltgoDzvO --delete --exclude-from={0}/.distignore{1}', github.workspace, inputs.mode == 'dry-run' && ' --dry-run' || '') }}

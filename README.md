@@ -143,14 +143,26 @@ CI runs the same checks on every pull request and uploads the coverage report to
 
 ## Releases & deploys
 
-Releases are cut by [release-please](https://github.com/googleapis/release-please) from [Conventional Commit](https://www.conventionalcommits.org/) messages: `feat:` gives a minor version, `fix:` a patch; `ci:`, `test:`, `docs:` and `chore:` do not release.
+Releases are cut by [release-please](https://github.com/googleapis/release-please) from [Conventional Commit](https://www.conventionalcommits.org/) messages. The commit type decides, not the scope: `feat:` (including `feat(ci):`) gives a minor version and `fix:` a patch. `ci:`, `test:`, `docs:` and `chore:` do not release.
 
-1. Every merge to `main` updates one open **release PR**. It bumps the version in the plugin header, `CQC_YO_VERSION` and `version.txt`, and writes `CHANGELOG.md`.
-2. Merging the release PR tags the commit (`vX.Y.Z`), publishes a GitHub Release with `cqc-yoast-optimizer.zip` attached (built from `.distignore`), and deploys those files to the site.
+1. Every merge to `main` updates one open **release PR**. It bumps the version in the plugin header, `CQC_YO_VERSION` and `version.txt`, and writes `CHANGELOG.md`. It can stay open while changes collect. Merge it when you want to ship.
+2. Merging the release PR tags the commit (`vX.Y.Z`) and publishes a GitHub Release. The same workflow run then lints the shipped PHP, attaches `cqc-yoast-optimizer.zip` (built from `.distignore`), and deploys those files to the site.
 
 Merging a normal PR to `main` does not deploy anything.
 
-**Manual deploy or rollback.** Run the *Release & Deploy* workflow from the Actions tab on `main` and give it an existing release tag. Every run re-builds that tag's zip and re-uploads it to its release. Turn `deploy` on to run the deploy job: with `dry_run` on (the default) rsync only reports what would change, and with `dry_run` off it deploys the tag. Deploying an older tag is the rollback. Only a tag whose commit is on `main` is accepted, and deploys go through the `production` environment, which accepts runs from `main` (repository admins can bypass that rule).
+**Prerequisites.** In *Settings > Actions > General*, "Allow GitHub Actions to create and approve pull requests" must be on, so release-please can open its PR. The release PR is opened by the workflow token, so its CI runs wait for **Approve workflows to run** on the PR. Approve them and merge once they are green. Alternatively, add a `RELEASE_DISPATCH_TOKEN` secret (a token allowed to open PRs), and CI then runs on the release PR without the approval step.
+
+**Manual deploy or rollback.** Run the *Release & Deploy* workflow from the Actions tab on `main`. Give it an existing release tag and a mode:
+
+- `dry-run` (default): rsync reports what would change on the site and writes nothing there.
+- `deploy`: deploys that tag. Deploying an older tag is the rollback.
+- `package-only`: rebuilds the zip and replaces the release asset, with no deploy.
+
+In `dry-run` and `deploy` mode the zip is uploaded only if the release has none yet. Only a tag whose commit is on `main` is accepted. The deploy runs in the `production` environment, which accepts runs from `main` (repository admins can bypass that rule). Tags from before this release workflow existed cannot be deployed this way. The first rollback target is `v1.5.0`.
+
+**If a deploy fails.** A push to `main` does not retry it. Open the failed *Release & Deploy* run and use **Re-run failed jobs**, or dispatch the workflow with the new tag in `deploy` mode. Logs are in that run. The *production* environment page lists every deploy, including dry runs. Each entry names the commit, so the latest successful non-dry entry is the version on the site.
+
+**Database changes.** A rollback replaces the plugin files only. If a future version changes the tracking-table schema (`CQC_YO_DB::DB_VERSION`), rolling back does not undo it.
 
 ## Notes & limitations
 
