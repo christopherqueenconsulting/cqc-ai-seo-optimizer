@@ -198,3 +198,11 @@ jobs:
           TARGET: ${{ secrets.SFTP_REMOTE_PATH }}
           SOURCE: ./
           ARGS: ${{ format('-rltgoDzvO --delete --exclude-from={0}/.distignore{1}', github.workspace, inputs.mode == 'dry-run' && ' --dry-run' || '') }}
+
+      - name: Record what was deployed
+        env:
+          TAG: ${{ needs.package.outputs.tag }}
+          SHA: ${{ needs.package.outputs.sha }}
+          MODE: ${{ inputs.mode || 'deploy' }}
+        run: |
+          echo "Mode ${MODE}, tag ${TAG}, commit ${SHA}" >> "$GITHUB_STEP_SUMMARY"

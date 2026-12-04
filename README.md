@@ -160,7 +160,7 @@ Merging a normal PR to `main` does not deploy anything.
 
 In `dry-run` and `deploy` mode the zip is uploaded only if the release has none yet. Only a tag whose commit is on `main` is accepted. The deploy runs in the `production` environment, which accepts runs from `main` (repository admins can bypass that rule). Tags from before this release workflow existed cannot be deployed this way. The first rollback target is `v1.5.0`.
 
-**If a deploy fails.** A push to `main` does not retry it. Open the failed *Release & Deploy* run and use **Re-run failed jobs**, or dispatch the workflow with the new tag in `deploy` mode. Logs are in that run. The *production* environment page lists every deploy, including dry runs. Each entry names the commit, so the latest successful non-dry entry is the version on the site.
+**If a deploy fails.** A push to `main` does not retry it. Open the failed *Release & Deploy* run and use **Re-run failed jobs**, or dispatch the workflow with the new tag in `deploy` mode. Logs are in that run. Each *Release & Deploy* run's summary names the mode, tag and commit it deployed. The latest successful run in `deploy` mode, or from a release merge, is the version on the site. The *production* environment page lists these runs too, including dry runs, under the workflow's own commit.
 
 **Database changes.** A rollback replaces the plugin files only. If a future version changes the tracking-table schema (`CQC_YO_DB::DB_VERSION`), rolling back does not undo it.
 
