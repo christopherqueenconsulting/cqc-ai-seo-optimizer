@@ -1120,9 +1120,14 @@ class CQC_YO_Optimizer {
 	public function find_candidates( $settings, $limit = 200, $only_unhandled = true ) {
 		global $wpdb;
 
-		$post_types = (array) $settings['post_types'];
-		$min        = (int) $settings['min_score'];
-		$max        = (int) $settings['max_score'];
+		// Only publicly viewable types can be sent to the model (see is_sendable()),
+		// so selecting others would re-pick them every sweep and waste batch slots.
+		$post_types = array_values( array_filter( (array) $settings['post_types'], 'is_post_type_viewable' ) );
+		if ( empty( $post_types ) ) {
+			return array();
+		}
+		$min = (int) $settings['min_score'];
+		$max = (int) $settings['max_score'];
 
 		$placeholders = implode( ',', array_fill( 0, count( $post_types ), '%s' ) );
 

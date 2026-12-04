@@ -1168,6 +1168,35 @@ class OptimizerTest extends CQC_YO_TestCase {
 		$this->assertSame( array( 'post', 41, 70, 50 ), $window[1] );
 	}
 
+	public function test_find_candidates_queries_only_viewable_post_types() {
+		$wpdb = $this->make_wpdb();
+		$wpdb->shouldReceive( 'get_col' )->twice()->andReturn( array(), array() );
+		$this->set_settings_with_key( array( 'post_types' => array( 'post', 'wp_navigation', 'page', 'flamingo_inbound' ) ) );
+
+		$this->opt->find_candidates( CQC_YO_Settings::get(), 50, false );
+
+		$queries = 0;
+		foreach ( $this->db_calls as $c ) {
+			if ( 'prepare' === $c[0] ) {
+				++$queries;
+				$this->assertStringContainsString( 'IN (%s,%s)', $c[1][0] );
+				$this->assertSame( array( 'post', 'page' ), array_slice( $c[1][1], 0, 2 ) );
+				$this->assertNotContains( 'wp_navigation', $c[1][1] );
+				$this->assertNotContains( 'flamingo_inbound', $c[1][1] );
+			}
+		}
+		$this->assertSame( 2, $queries );
+	}
+
+	public function test_find_candidates_runs_no_query_when_no_post_type_is_viewable() {
+		$wpdb = $this->make_wpdb();
+		$wpdb->shouldReceive( 'get_col' )->never();
+		$this->set_settings_with_key( array( 'post_types' => array( 'wp_navigation', 'flamingo_inbound' ) ) );
+
+		$this->assertSame( array(), $this->opt->find_candidates( CQC_YO_Settings::get(), 50, false ) );
+		$this->assertCount( 0, $this->db_calls );
+	}
+
 	public function test_find_candidates_skips_no_keyphrase_query_when_disabled() {
 		$wpdb = $this->make_wpdb();
 		$wpdb->shouldReceive( 'get_col' )->once()->andReturn( array( '4' ) );

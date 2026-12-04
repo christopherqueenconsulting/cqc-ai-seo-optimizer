@@ -39,7 +39,11 @@
 		$btn.prop( 'disabled', true );
 		$res.text( __( 'Applying…', 'cqc-ai-seo-optimizer' ) );
 		post( 'cqc_yo_apply_pending', { post_id: pid } )
-			.done( function ( r ) { $res.text( r.data.message ); } )
+			.done( function ( r ) {
+				$res.text( r && r.data && r.data.message ? r.data.message : __( 'Failed.', 'cqc-ai-seo-optimizer' ) );
+				// A refused apply (success=false or data.ok=false) leaves the button usable.
+				if ( ! r || ! r.success || ! r.data || ! r.data.ok ) { $btn.prop( 'disabled', false ); }
+			} )
 			.fail( function () { $res.text( __( 'Failed.', 'cqc-ai-seo-optimizer' ) ); $btn.prop( 'disabled', false ); } );
 	} );
 
