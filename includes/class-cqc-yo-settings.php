@@ -74,6 +74,7 @@ class CQC_YO_Settings {
 			// model adds, one retry, and no automatic live writes for flagged changes.
 			'slop_guard'            => 1,
 			'slop_extra_phrases'    => '', // One phrase per line, added to the built-in list.
+			'slop_allow_phrases'    => '', // One phrase per line, removed from the effective list.
 		);
 	}
 
@@ -137,6 +138,7 @@ class CQC_YO_Settings {
 		}
 
 		$out['slop_extra_phrases'] = CQC_YO_Slop_Guard::sanitize_extra_phrases( isset( $input['slop_extra_phrases'] ) ? $input['slop_extra_phrases'] : $defaults['slop_extra_phrases'] );
+		$out['slop_allow_phrases'] = CQC_YO_Slop_Guard::sanitize_extra_phrases( isset( $input['slop_allow_phrases'] ) ? $input['slop_allow_phrases'] : $defaults['slop_allow_phrases'] );
 
 		$pt                = isset( $input['post_types'] ) ? (array) $input['post_types'] : array();
 		$pt                = array_values( array_filter( array_map( 'sanitize_key', $pt ) ) );

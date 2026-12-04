@@ -97,8 +97,10 @@ class CQC_YO_Slop_Guard {
 	}
 
 	/**
-	 * Effective phrase list: defaults + the settings textarea, passed through the
-	 * `cqc_yo_slop_phrases` filter, trimmed and de-duplicated (case-insensitive).
+	 * Effective phrase list: defaults + the extra-phrases textarea, minus the
+	 * allow-list textarea, passed through the `cqc_yo_slop_phrases` filter,
+	 * trimmed and de-duplicated (case-insensitive). Phrases that are not valid
+	 * UTF-8 are skipped.
 	 *
 	 * @param array|null $settings Settings (fetched if null).
 	 * @return string[]
@@ -111,6 +113,19 @@ class CQC_YO_Slop_Guard {
 		$list = self::default_phrases();
 		if ( ! empty( $settings['slop_extra_phrases'] ) ) {
 			$list = array_merge( $list, preg_split( '/\r\n|\r|\n/', (string) $settings['slop_extra_phrases'] ) );
+		}
+
+		if ( ! empty( $settings['slop_allow_phrases'] ) ) {
+			$allow = array();
+			foreach ( preg_split( '/\r\n|\r|\n/', (string) $settings['slop_allow_phrases'] ) as $line ) {
+				$allow[ self::lower( trim( self::straighten( $line ) ) ) ] = true;
+			}
+			$list = array_filter(
+				$list,
+				static function ( $phrase ) use ( $allow ) {
+					return ! is_string( $phrase ) || ! isset( $allow[ self::lower( trim( self::straighten( $phrase ) ) ) ] );
+				}
+			);
 		}
 
 		/**
@@ -126,8 +141,8 @@ class CQC_YO_Slop_Guard {
 				continue;
 			}
 			$phrase = trim( self::straighten( $phrase ) );
-			if ( '' === $phrase ) {
-				continue;
+			if ( '' === $phrase || false === preg_split( '/\s+/u', $phrase ) ) {
+				continue; // Empty, or not valid UTF-8 (a filter can add anything).
 			}
 			$key = self::lower( $phrase );
 			if ( ! isset( $out[ $key ] ) ) {
@@ -170,7 +185,11 @@ class CQC_YO_Slop_Guard {
 	 *
 	 * @param array $changes  Normalised change set.
 	 * @param array $original Original values keyed meta_description, seo_title,
-	 *                        focus_keyphrase, body_html and image_alts (src => alt).
+	 *                        focus_keyphrase, body_html, image_alts (src => alt)
+	 *                        and post_title. A phrase that occurs in the post
+	 *                        title or the current or proposed focus keyphrase is
+	 *                        never flagged, because the SEO rules require those
+	 *                        words in the title and meta description.
 	 * @return array[] List of array( 'field' => string, 'match' => string ).
 	 */
 	public static function scan( array $changes, array $original ) {
@@ -195,6 +214,25 @@ class CQC_YO_Slop_Guard {
 			}
 		}
 
+		// Alt attributes inside the new body are text a reader or screen reader gets.
+		if ( isset( $changes['body_html'] ) && is_string( $changes['body_html'] ) ) {
+			$body_old_alts = self::existing_alts( isset( $original['body_html'] ) ? (string) $original['body_html'] : '' );
+			foreach ( self::existing_alts( $changes['body_html'] ) as $src => $alt ) {
+				$pairs[] = array(
+					'image_alt',
+					$alt,
+					isset( $body_old_alts[ $src ] ) ? $body_old_alts[ $src ] : '',
+				);
+			}
+		}
+
+		$exempt = array();
+		foreach ( array( isset( $original['post_title'] ) ? $original['post_title'] : '', isset( $original['focus_keyphrase'] ) ? $original['focus_keyphrase'] : '', isset( $changes['focus_keyphrase'] ) ? $changes['focus_keyphrase'] : '' ) as $source ) {
+			if ( is_string( $source ) && '' !== $source ) {
+				$exempt[] = self::plain_text( $source );
+			}
+		}
+
 		$phrases = self::phrases();
 		$flags   = array();
 		$seen    = array();
@@ -205,12 +243,12 @@ class CQC_YO_Slop_Guard {
 			$old                               = self::plain_text( $old_raw );
 
 			foreach ( $phrases as $phrase ) {
-				if ( self::count_phrase( $new, $phrase ) > self::count_phrase( $old, $phrase ) ) {
+				if ( self::count_phrase( $new, $phrase ) > self::count_phrase( $old, $phrase ) && ! self::occurs_in_any( $exempt, $phrase ) ) {
 					self::add_flag( $flags, $seen, $field, $phrase );
 				}
 			}
 
-			if ( in_array( $field, array( 'meta_description', 'body_html' ), true ) && substr_count( $new, '?' ) > substr_count( $old, '?' ) ) {
+			if ( in_array( $field, array( 'meta_description', 'body_html' ), true ) && self::question_count( $new_raw ) > self::question_count( $old_raw ) ) {
 				self::add_flag( $flags, $seen, $field, self::QUESTION_MATCH );
 			}
 		}
@@ -358,6 +396,35 @@ class CQC_YO_Slop_Guard {
 	}
 
 	/**
+	 * Whether a phrase occurs in any of the given plain texts.
+	 *
+	 * @param string[] $texts  Plain texts.
+	 * @param string   $phrase Phrase.
+	 * @return bool
+	 */
+	private static function occurs_in_any( array $texts, $phrase ) {
+		foreach ( $texts as $text ) {
+			if ( self::count_phrase( $text, $phrase ) > 0 ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Number of "?" in the visible text, ignoring headings (FAQ-style headings
+	 * are legitimate).
+	 *
+	 * @param string $value Raw value (may be HTML).
+	 * @return int
+	 */
+	private static function question_count( $value ) {
+		$value = (string) $value;
+		$clean = preg_replace( '#<h[1-6](?:\s[^>]*)?>.*?</h[1-6]\s*>#is', ' ', $value );
+		return substr_count( self::plain_text( null === $clean ? $value : $clean ), '?' );
+	}
+
+	/**
 	 * Visible text of a value: tags stripped, entities decoded, quotes straightened.
 	 *
 	 * @param string $value Raw value (may be HTML).
@@ -366,7 +433,11 @@ class CQC_YO_Slop_Guard {
 	private static function plain_text( $value ) {
 		$text = wp_strip_all_tags( (string) $value );
 		$text = html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-		return self::straighten( $text );
+
+		// Zero-width and other invisible format characters (and the soft hyphen)
+		// would hide a phrase from the matcher without changing how it reads.
+		$clean = preg_replace( '/[\p{Cf}\x{00AD}]/u', '', $text );
+		return self::straighten( null === $clean ? $text : $clean );
 	}
 
 	/**

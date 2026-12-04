@@ -143,6 +143,7 @@ class SlopGuardTest extends CQC_YO_TestCase {
 	}
 
 	public function test_each_text_field_is_scanned_against_its_own_original() {
+		// The proposed keyphrase 'moreover seo' is exempt from flagging by design.
 		$changes  = array(
 			'meta_description' => 'Pivotal results',
 			'seo_title'        => 'Pivotal guide',
@@ -159,7 +160,6 @@ class SlopGuardTest extends CQC_YO_TestCase {
 		$this->assertSame(
 			array(
 				array( 'field' => 'seo_title', 'match' => 'pivotal' ),
-				array( 'field' => 'focus_keyphrase', 'match' => 'moreover' ),
 			),
 			$flags
 		);
@@ -254,6 +254,88 @@ class SlopGuardTest extends CQC_YO_TestCase {
 
 		$this->assertSame( array( '/a.jpg' => 'Old', '/b.jpg' => 'x', '/c.jpg' => '' ), $alts );
 		$this->assertSame( array(), CQC_YO_Slop_Guard::existing_alts( 'no images' ) );
+	}
+
+	// --- review round: allow list, exemptions, hardening ------------------
+
+	public function test_allow_phrases_remove_matching_phrases_case_insensitively() {
+		$this->set_settings( array( 'slop_extra_phrases' => 'synergy', 'slop_allow_phrases' => "REALM\nSynergy" ) );
+
+		$list = CQC_YO_Slop_Guard::phrases();
+
+		$this->assertNotContains( 'realm', $list );
+		$this->assertNotContains( 'synergy', $list );
+		$this->assertContains( 'delve', $list );
+		$this->assertSame( array(), $this->found( 'meta_description', 'The realm of synergy' ) );
+	}
+
+	public function test_allow_list_runs_before_the_filter() {
+		$this->set_settings( array( 'slop_allow_phrases' => 'realm' ) );
+		Filters\expectApplied( 'cqc_yo_slop_phrases' )->once()->andReturnUsing(
+			function ( $list ) {
+				$this->assertNotContains( 'realm', $list );
+				$list[] = 'realm';
+				return $list;
+			}
+		);
+
+		$this->assertContains( 'realm', CQC_YO_Slop_Guard::phrases() );
+	}
+
+	public function test_phrase_in_the_focus_keyphrase_or_title_is_never_flagged() {
+		$flags = CQC_YO_Slop_Guard::scan(
+			array(
+				'focus_keyphrase'  => 'Realm of tools',
+				'meta_description' => 'Cutting-edge tools in the realm of SEO, delve in',
+				'seo_title'        => 'Pivotal guide',
+			),
+			array(
+				'post_title'      => 'A cutting-edge guide',
+				'focus_keyphrase' => 'old',
+			)
+		);
+		$match = array_column( $flags, 'match' );
+
+		$this->assertNotContains( 'cutting-edge', $match );
+		$this->assertNotContains( 'realm', $match );
+		$this->assertContains( 'delve', $match );
+		$this->assertContains( 'pivotal', $match );
+	}
+
+	public function test_alt_text_inside_new_body_html_is_flagged_only_when_added() {
+		$old = '<p>Hi</p><img src="/a.jpg" alt="A pivotal moment"><img src="/b.jpg" alt="Plain">';
+		$new = '<p>Hi</p><img src="/a.jpg" alt="A pivotal moment"><img src="/b.jpg" alt="Delve into it"><img src="/c.jpg" alt="Seamlessly done">';
+
+		$flags = CQC_YO_Slop_Guard::scan( array( 'body_html' => $new ), array( 'body_html' => $old ) );
+
+		$this->assertSame(
+			array(
+				array( 'field' => 'image_alt', 'match' => 'delve' ),
+				array( 'field' => 'image_alt', 'match' => 'seamlessly' ),
+			),
+			$flags
+		);
+	}
+
+	public function test_zero_width_and_soft_hyphen_cannot_hide_a_phrase() {
+		$this->assertSame( array( 'delve' ), $this->found( 'meta_description', "We del\xE2\x80\x8Bve in" ) );
+		$this->assertSame( array( 'delve' ), $this->found( 'meta_description', "We de\xC2\xADlve in" ) );
+		$this->assertSame( array( 'in conclusion' ), $this->found( 'body_html', "<p>In\xE2\x80\x8D conclusion</p>" ) );
+	}
+
+	public function test_invalid_or_unsplittable_filter_phrases_are_skipped_without_error() {
+		Filters\expectApplied( 'cqc_yo_slop_phrases' )->andReturn( array( "bad \xC3\x28 phrase", 'bespoke' ) );
+
+		$this->assertSame( array( 'bespoke' ), CQC_YO_Slop_Guard::phrases( array() ) );
+		$this->assertSame( array( 'bespoke' ), $this->found( 'meta_description', 'A bespoke plan' ) );
+	}
+
+	public function test_question_marks_inside_headings_are_ignored() {
+		$q = CQC_YO_Slop_Guard::QUESTION_MATCH;
+
+		$this->assertSame( array(), $this->found( 'body_html', '<h2>What is SEO?</h2><h3 class="x">Why?</h3><p>Plain.</p>' ) );
+		$this->assertSame( array( $q ), $this->found( 'body_html', '<h2>What is SEO?</h2><p>Sure about it?</p>' ) );
+		$this->assertSame( array(), $this->found( 'body_html', '<p>Sure?</p><h2>New?</h2>', '<p>Sure?</p>' ) );
 	}
 
 	// --- settings sanitising ---------------------------------------------

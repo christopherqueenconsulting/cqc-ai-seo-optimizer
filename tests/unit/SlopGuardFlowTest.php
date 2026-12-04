@@ -137,7 +137,7 @@ class SlopGuardFlowTest extends CQC_YO_TestCase {
 	public function test_both_flagged_stores_flags_and_preview_returns_them() {
 		$this->llm_sequence(
 			array(
-				array( 'meta_description' => 'Delve into our guide' ),
+				array( 'meta_description' => 'Delve and dive into our guide' ),
 				array( 'meta_description' => 'Dive into our guide' ),
 			)
 		);
@@ -150,6 +150,35 @@ class SlopGuardFlowTest extends CQC_YO_TestCase {
 			array( array( 'field' => 'meta_description', 'match' => 'dive into' ) ),
 			$res['changes']['_slop_flags']
 		);
+	}
+
+	public function test_retry_with_more_flags_or_a_tie_keeps_the_first_answer() {
+		$this->llm_sequence(
+			array(
+				array( 'meta_description' => 'Delve into our guide' ),
+				array( 'meta_description' => 'Delve and dive into our guide' ),
+				array( 'meta_description' => 'Delve into our guide' ),
+				array( 'meta_description' => 'Dive into our guide' ),
+			)
+		);
+
+		$worse = $this->opt->preview_post( 1 );
+		$tie   = $this->opt->preview_post( 1 );
+
+		$this->assertSame( 'Delve into our guide', $worse['changes']['meta_description'] );
+		$this->assertSame( 'delve', $worse['changes']['_slop_flags'][0]['match'] );
+		$this->assertSame( 'Delve into our guide', $tie['changes']['meta_description'] );
+	}
+
+	public function test_a_phrase_in_the_focus_keyphrase_is_not_flagged_and_needs_no_retry() {
+		$this->set_yoast( 1, array( 'focus' => 'cutting-edge tools', 'score' => 50 ) );
+		$this->llm_sequence( array( array( 'meta_description' => 'Cutting-edge tools for small teams that want a clear, practical start.' ) ) );
+
+		$res = $this->opt->preview_post( 1 );
+
+		$this->assertCount( 1, $this->requests );
+		$this->assertArrayNotHasKey( '_slop_flags', $res['changes'] );
+		$this->assertArrayHasKey( 'meta_description', $res['changes'] );
 	}
 
 	public function test_retry_error_keeps_the_first_result_with_its_flags() {
@@ -239,7 +268,9 @@ class SlopGuardFlowTest extends CQC_YO_TestCase {
 		$this->assertStringContainsString( 'AI-style phrases found (delve (meta description))', $res['message'] );
 		$this->assertStringContainsString( 'not applied automatically', $res['message'] );
 		$this->assertArrayNotHasKey( '_yoast_wpseo_metadesc', $this->meta[1] );
-		$this->assertSame( 'Delve deeper into our guide', $this->meta[1]['_cqc_yo_pending']['meta_description'] );
+		$this->assertSame( 'Delve into our guide', $this->meta[1]['_cqc_yo_pending']['meta_description'] );
+		$this->assertStringContainsString( 'Retried once for AI-style phrases.', $res['message'] );
+		$this->assertStringContainsString( 'Retried once for AI-style phrases.', $this->db_call( 'insert' )[1]['message'] );
 		$this->assertSame( 'delve', $this->tracked_changes()['_slop_flags'][0]['match'] );
 		$this->assertSame( 'delve', $res['changes']['_slop_flags'][0]['match'] );
 	}
@@ -262,7 +293,9 @@ class SlopGuardFlowTest extends CQC_YO_TestCase {
 
 		$res = $this->opt->process_post( 1, false, 'auto' );
 
-		$this->assertSame( 'Changes applied live to the post and Yoast fields.', $res['message'] );
+		$this->assertStringStartsWith( 'Changes applied live to the post and Yoast fields.', $res['message'] );
+		$this->assertStringContainsString( 'Retried once for AI-style phrases.', $res['message'] );
+		$this->assertStringContainsString( 'Retried once for AI-style phrases.', $this->db_call( 'insert' )[1]['message'] );
 		$this->assertSame( 'Read on', $this->meta[1]['_yoast_wpseo_metadesc'] );
 		$this->assertArrayNotHasKey( '_slop_flags', $this->tracked_changes() );
 	}
@@ -324,6 +357,21 @@ class SlopGuardFlowTest extends CQC_YO_TestCase {
 		$this->assertArrayNotHasKey( '_yoast_wpseo_title', $this->meta[5] );
 		$this->assertArrayHasKey( '_cqc_yo_pending', $this->meta[5] );
 		$this->assertNull( $this->db_call( 'insert' ) );
+	}
+
+	public function test_bulk_apply_applies_flagged_changes_when_the_guard_is_off() {
+		$this->make_wpdb();
+		$this->make_post( array( 'ID' => 5 ) );
+		$this->set_settings_with_key( array( 'slop_guard' => 0 ) );
+		$this->meta[5]['_cqc_yo_pending'] = array(
+			'seo_title'   => 'Held title',
+			'_slop_flags' => array( array( 'field' => 'seo_title', 'match' => 'delve' ) ),
+		);
+
+		$res = $this->opt->apply_pending( 5, true );
+
+		$this->assertTrue( $res['ok'] );
+		$this->assertSame( 'Held title', $this->meta[5]['_yoast_wpseo_title'] );
 	}
 
 	public function test_bulk_apply_still_applies_unflagged_pending_changes() {
@@ -421,6 +469,7 @@ class SlopGuardFlowTest extends CQC_YO_TestCase {
 
 		$this->assertSame( 1, $defaults['slop_guard'] );
 		$this->assertSame( '', $defaults['slop_extra_phrases'] );
+		$this->assertSame( '', $defaults['slop_allow_phrases'] );
 	}
 
 	public function test_settings_save_sanitises_the_guard_fields() {
@@ -431,15 +480,18 @@ class SlopGuardFlowTest extends CQC_YO_TestCase {
 			array(
 				'slop_guard'         => '1',
 				'slop_extra_phrases' => " <i>Synergy</i> \n\nsynergy\nleverage ",
+				'slop_allow_phrases' => " <b>Realm</b> \nrealm\npivotal ",
 			)
 		);
 
 		$this->assertSame( 1, $out['slop_guard'] );
 		$this->assertSame( "Synergy\nleverage", $out['slop_extra_phrases'] );
+		$this->assertSame( "Realm\npivotal", $out['slop_allow_phrases'] );
 		$this->assertSame( $out['slop_extra_phrases'], CQC_YO_Settings::get()['slop_extra_phrases'] );
 
 		$off = CQC_YO_Settings::save( array() );
 		$this->assertSame( 0, $off['slop_guard'] ); // Unchecked box.
 		$this->assertSame( '', $off['slop_extra_phrases'] );
+		$this->assertSame( '', $off['slop_allow_phrases'] );
 	}
 }

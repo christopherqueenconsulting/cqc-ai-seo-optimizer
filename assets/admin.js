@@ -232,7 +232,8 @@
 		e.preventDefault();
 		var type = $( this ).data( 'type' );
 		var verb = type === 'discard_pending' ? 'discard' : 'apply';
-		if ( ! window.confirm( 'This will ' + verb + ' ALL pending changes in the background. Continue?' ) ) { return; }
+		var note = type === 'discard_pending' ? '' : ' Changes flagged for AI-style phrases are skipped and stay pending while the guard is on.';
+		if ( ! window.confirm( 'This will ' + verb + ' ALL pending changes in the background.' + note + ' Continue?' ) ) { return; }
 		startRun( type, false );
 	} );
 

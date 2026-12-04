@@ -27,6 +27,13 @@ class CQC_YO_Optimizer {
 	const PENDING_META = '_cqc_yo_pending';
 
 	/**
+	 * Whether the last request_changes() call ran the guard's retry.
+	 *
+	 * @var bool
+	 */
+	private $retried = false;
+
+	/**
 	 * True while we are writing changes to a live post. The save/score hooks check
 	 * this so the plugin does not react to its own writes (which would schedule a
 	 * redundant deferred re-process and churn the tracking row).
@@ -198,6 +205,9 @@ class CQC_YO_Optimizer {
 			$mode = 'draft';
 		}
 		$apply = $this->apply_changes( $post, $changes, $mode );
+		if ( $this->retried ) {
+			$apply['message'] .= ' Retried once for AI-style phrases.';
+		}
 		if ( $flags ) {
 			$apply['message'] .= ' AI-style phrases found (' . CQC_YO_Slop_Guard::describe_flags( $flags ) . '): held for review, not applied automatically.';
 		}
@@ -305,8 +315,9 @@ class CQC_YO_Optimizer {
 	 * @return array|WP_Error Change set (empty if none), or the LLM error.
 	 */
 	private function request_changes( $client, $post, $meta, $assessment, $settings ) {
-		$guard  = CQC_YO_Slop_Guard::enabled( $settings );
-		$system = $this->build_system_prompt( $settings );
+		$this->retried = false;
+		$guard         = CQC_YO_Slop_Guard::enabled( $settings );
+		$system        = $this->build_system_prompt( $settings );
 		if ( $guard ) {
 			$system .= "\n" . CQC_YO_Slop_Guard::prompt_rules();
 		}
@@ -329,20 +340,26 @@ class CQC_YO_Optimizer {
 			'focus_keyphrase'  => $meta['focus_keyphrase'],
 			'body_html'        => $post->post_content,
 			'image_alts'       => CQC_YO_Slop_Guard::existing_alts( $post->post_content ),
+			'post_title'       => $post->post_title,
 		);
 		$flags    = CQC_YO_Slop_Guard::scan( $changes, $original );
 
 		if ( $flags ) {
 			// One retry. If it errors or returns nothing usable, keep the first result.
-			$retry = $client->complete_json(
+			$retry         = $client->complete_json(
 				$system,
 				$user . "\n\nYour previous answer used wording we do not allow: " . CQC_YO_Slop_Guard::describe_flags( $flags ) . '. Return the same JSON again with the same changes, without those phrases, em dashes or new rhetorical questions.'
 			);
+			$this->retried = true;
 			if ( ! is_wp_error( $retry ) ) {
 				$retried = $this->normalise_changes( $retry, $post, $meta, $assessment, $settings );
 				if ( ! empty( $retried ) ) {
-					$changes = $retried;
-					$flags   = CQC_YO_Slop_Guard::scan( $changes, $original );
+					$retry_flags = CQC_YO_Slop_Guard::scan( $retried, $original );
+					// Keep the retry only when it is cleaner than the first answer.
+					if ( count( $retry_flags ) < count( $flags ) ) {
+						$changes = $retried;
+						$flags   = $retry_flags;
+					}
 				}
 			}
 		}
@@ -802,6 +819,7 @@ class CQC_YO_Optimizer {
 	 * @param int  $post_id      Post ID.
 	 * @param bool $skip_flagged Leave the changes pending when they carry AI-style
 	 *                           phrase flags (used by the bulk "Apply all" run).
+	 *                           Only while the guard is switched on.
 	 * @return array{ok: bool, message: string, skipped?: bool}
 	 */
 	public function apply_pending( $post_id, $skip_flagged = false ) {
@@ -820,7 +838,7 @@ class CQC_YO_Optimizer {
 			);
 		}
 
-		if ( $skip_flagged && ! empty( $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] ) ) {
+		if ( $skip_flagged && ! empty( $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] ) && CQC_YO_Slop_Guard::enabled( CQC_YO_Settings::get() ) ) {
 			return array(
 				'ok'      => false,
 				'skipped' => true,
