@@ -53,7 +53,7 @@ class CQC_YO_Optimizer {
 	 * @return string
 	 */
 	public function content_hash( $post, $meta ) {
-		return sha1( // nosemgrep: php.lang.security.weak-crypto.weak-crypto -- change-detection fingerprint, not a security control
+		return sha1( // nosemgrep: php.lang.security.weak-crypto.weak-crypto -- change-detection fingerprint, not a security control.
 			$post->post_content . '|' .
 			$post->post_title . '|' .
 			$meta['focus_keyphrase'] . '|' .
