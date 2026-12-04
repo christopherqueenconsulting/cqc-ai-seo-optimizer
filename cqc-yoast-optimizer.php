@@ -40,6 +40,7 @@ define( 'CQC_YO_RUN_OPTION', 'cqc_yo_run' );
  */
 require_once CQC_YO_PATH . 'includes/class-cqc-yo-db.php';
 require_once CQC_YO_PATH . 'includes/class-cqc-yo-settings.php';
+require_once CQC_YO_PATH . 'includes/class-cqc-yo-slop-guard.php';
 require_once CQC_YO_PATH . 'includes/class-cqc-yo-yoast-reader.php';
 require_once CQC_YO_PATH . 'includes/class-cqc-yo-yoast-writer.php';
 require_once CQC_YO_PATH . 'includes/class-cqc-yo-llm-client.php';

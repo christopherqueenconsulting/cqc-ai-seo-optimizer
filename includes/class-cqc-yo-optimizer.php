@@ -27,6 +27,13 @@ class CQC_YO_Optimizer {
 	const PENDING_META = '_cqc_yo_pending';
 
 	/**
+	 * Whether the last request_changes() call ran the guard's retry.
+	 *
+	 * @var bool
+	 */
+	private $retried = false;
+
+	/**
 	 * True while we are writing changes to a live post. The save/score hooks check
 	 * this so the plugin does not react to its own writes (which would schedule a
 	 * redundant deferred re-process and churn the tracking row).
@@ -153,11 +160,9 @@ class CQC_YO_Optimizer {
 			return $this->result( CQC_YO_DB::STATUS_ERROR, 'No LLM provider configured.' );
 		}
 
-		$system = $this->build_system_prompt( $settings );
-		$user   = $this->build_user_prompt( $post, $meta, $assessment, $settings );
-
-		$llm = $client->complete_json( $system, $user );
-		if ( is_wp_error( $llm ) ) {
+		$changes = $this->request_changes( $client, $post, $meta, $assessment, $settings );
+		if ( is_wp_error( $changes ) ) {
+			$llm = $changes;
 			CQC_YO_DB::upsert(
 				$post_id,
 				array(
@@ -168,14 +173,11 @@ class CQC_YO_Optimizer {
 					'issues_json'      => wp_json_encode( $issues ),
 					'provider'         => $client->provider(),
 					'model'            => $client->model(),
-					'message'          => 'LLM error: ' . $llm->get_error_message(),
+					'message'          => 'LLM error: ' . $changes->get_error_message(),
 				)
 			);
-			return $this->result( CQC_YO_DB::STATUS_ERROR, $llm->get_error_message() );
+			return $this->result( CQC_YO_DB::STATUS_ERROR, $changes->get_error_message() );
 		}
-
-		// Normalise + validate the model's proposed changes.
-		$changes = $this->normalise_changes( $llm, $post, $meta, $assessment, $settings );
 
 		if ( empty( $changes ) ) {
 			CQC_YO_DB::upsert(
@@ -197,7 +199,18 @@ class CQC_YO_Optimizer {
 		// Apply according to mode. A per-run override (from a queued run) wins over
 		// the global Settings value when supplied.
 		$mode  = in_array( $apply_mode, array( 'draft', 'auto' ), true ) ? $apply_mode : $settings['apply_mode'];
+		$flags = isset( $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] ) ? $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] : array();
+		if ( $flags ) {
+			// Never write flagged text live automatically; a person reviews it first.
+			$mode = 'draft';
+		}
 		$apply = $this->apply_changes( $post, $changes, $mode );
+		if ( $this->retried ) {
+			$apply['message'] .= ' Retried once for AI-style phrases.';
+		}
+		if ( $flags ) {
+			$apply['message'] .= ' AI-style phrases found (' . CQC_YO_Slop_Guard::describe_flags( $flags ) . '): held for review, not applied automatically.';
+		}
 
 		CQC_YO_DB::upsert(
 			$post_id,
@@ -272,24 +285,89 @@ class CQC_YO_Optimizer {
 			return $base;
 		}
 
-		$system = $this->build_system_prompt( $settings );
-		$user   = $this->build_user_prompt( $post, $meta, $assessment, $settings );
-
-		$llm = $client->complete_json( $system, $user );
-		if ( is_wp_error( $llm ) ) {
+		$changes = $this->request_changes( $client, $post, $meta, $assessment, $settings );
+		if ( is_wp_error( $changes ) ) {
 			return array(
 				'ok'      => false,
-				'message' => 'LLM error: ' . $llm->get_error_message(),
+				'message' => 'LLM error: ' . $changes->get_error_message(),
 			);
 		}
 
-		$changes         = $this->normalise_changes( $llm, $post, $meta, $assessment, $settings );
 		$base['changes'] = $changes;
 		$base['message'] = empty( $changes )
 			? 'The model returned no usable changes for this post.'
 			: sprintf( 'Preview only — nothing was written. %d issue(s) detected; proposed changes shown below.', count( $issues ) );
 
 		return $base;
+	}
+
+	/**
+	 * Ask the model for changes and normalise them. With the AI-style phrase guard
+	 * on, the writing rules are added to the system prompt, the result is scanned
+	 * for phrases the model added, and one retry names what to remove. Flags that
+	 * survive the retry are stored under CQC_YO_Slop_Guard::FLAGS_KEY.
+	 *
+	 * @param CQC_YO_LLM_Client $client     Ready client.
+	 * @param WP_Post           $post       Post being optimized.
+	 * @param array             $meta       Yoast meta fields.
+	 * @param array             $assessment Assessment data.
+	 * @param array             $settings   Plugin settings.
+	 * @return array|WP_Error Change set (empty if none), or the LLM error.
+	 */
+	private function request_changes( $client, $post, $meta, $assessment, $settings ) {
+		$this->retried = false;
+		$guard         = CQC_YO_Slop_Guard::enabled( $settings );
+		$system        = $this->build_system_prompt( $settings );
+		if ( $guard ) {
+			$system .= "\n" . CQC_YO_Slop_Guard::prompt_rules();
+		}
+		$user = $this->build_user_prompt( $post, $meta, $assessment, $settings );
+
+		$llm = $client->complete_json( $system, $user );
+		if ( is_wp_error( $llm ) ) {
+			return $llm;
+		}
+
+		// Normalise + validate the model's proposed changes.
+		$changes = $this->normalise_changes( $llm, $post, $meta, $assessment, $settings );
+		if ( ! $guard || empty( $changes ) ) {
+			return $changes;
+		}
+
+		$original = array(
+			'meta_description' => $meta['meta_description'],
+			'seo_title'        => $meta['seo_title'],
+			'focus_keyphrase'  => $meta['focus_keyphrase'],
+			'body_html'        => $post->post_content,
+			'image_alts'       => CQC_YO_Slop_Guard::existing_alts( $post->post_content ),
+			'post_title'       => $post->post_title,
+		);
+		$flags    = CQC_YO_Slop_Guard::scan( $changes, $original );
+
+		if ( $flags ) {
+			// One retry. If it errors or returns nothing usable, keep the first result.
+			$retry         = $client->complete_json(
+				$system,
+				$user . "\n\nYour previous answer used wording we do not allow: " . CQC_YO_Slop_Guard::describe_flags( $flags ) . '. Return the same JSON again with the same changes, without those phrases, em dashes or new rhetorical questions.'
+			);
+			$this->retried = true;
+			if ( ! is_wp_error( $retry ) ) {
+				$retried = $this->normalise_changes( $retry, $post, $meta, $assessment, $settings );
+				if ( ! empty( $retried ) ) {
+					$retry_flags = CQC_YO_Slop_Guard::scan( $retried, $original );
+					// Keep the retry only when it is cleaner than the first answer.
+					if ( count( $retry_flags ) < count( $flags ) ) {
+						$changes = $retried;
+						$flags   = $retry_flags;
+					}
+				}
+			}
+		}
+
+		if ( $flags ) {
+			$changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] = $flags;
+		}
+		return $changes;
 	}
 
 	/*
@@ -696,6 +774,8 @@ class CQC_YO_Optimizer {
 		// active) to refresh the other-language versions. Loosely coupled: this
 		// is a no-op unless something listens on 'cq_afi_retranslate_post'.
 		if ( ! empty( $settings['retranslate_on_apply'] ) && self::is_default_language( $post->ID, $settings ) ) {
+			// Listeners get the change set without the guard's metadata.
+			unset( $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] );
 			/**
 			 * Fires after the optimizer writes changes to a live source-language post.
 			 *
@@ -736,10 +816,13 @@ class CQC_YO_Optimizer {
 	 * Apply the pending change set for a post to the live post (used by the
 	 * review screen's Apply button).
 	 *
-	 * @param int $post_id Post ID.
-	 * @return array{ok: bool, message: string}
+	 * @param int  $post_id      Post ID.
+	 * @param bool $skip_flagged Leave the changes pending when they carry AI-style
+	 *                           phrase flags (used by the bulk "Apply all" run).
+	 *                           Only while the guard is switched on.
+	 * @return array{ok: bool, message: string, skipped?: bool}
 	 */
-	public function apply_pending( $post_id ) {
+	public function apply_pending( $post_id, $skip_flagged = false ) {
 		$post = get_post( $post_id );
 		if ( ! $post ) {
 			return array(
@@ -752,6 +835,14 @@ class CQC_YO_Optimizer {
 			return array(
 				'ok'      => false,
 				'message' => 'No pending changes for this post.',
+			);
+		}
+
+		if ( $skip_flagged && ! empty( $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] ) && CQC_YO_Slop_Guard::enabled( CQC_YO_Settings::get() ) ) {
+			return array(
+				'ok'      => false,
+				'skipped' => true,
+				'message' => 'Skipped: AI-style phrases were found. Review and apply this one on its own.',
 			);
 		}
 

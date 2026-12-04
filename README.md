@@ -20,7 +20,7 @@ Built for **christopherqueenconsulting.com**.
 | Feature | Where |
 |---|---|
 | **Settings** — API keys for OpenAI, OpenRouter and Anthropic, model per provider, default provider, what to fix, scope, score window, apply mode | Yoast Optimizer → Settings |
-| **Preview (dry run)** — pick one post and see exactly what would change; **nothing is written** | Yoast Optimizer → Bulk Update |
+| **Preview (dry run)** — pick one post and see exactly what would change; **nothing is written to your site**, but the post text is sent to your LLM provider (see *Data sent to your LLM provider*) | Yoast Optimizer → Bulk Update |
 | **Bulk update (live progress)** — find "ok" posts and process them one by one with a progress bar (keep the tab open) | Yoast Optimizer → Bulk Update → *Run now* |
 | **Optimize everything (background)** — queue **all** "ok" candidates and drain them on the server in batches; close the tab and it keeps going | Yoast Optimizer → Bulk Update |
 | **Per-run apply mode** — choose Draft or Auto (or "use my Settings default") for a single run, without changing your global setting | Yoast Optimizer → Bulk Update |
@@ -61,6 +61,43 @@ The **Bulk Update** screen offers two ways to run:
 **Engine.** If **Action Scheduler** is available (e.g. bundled by WooCommerce or other plugins), the queue uses it to drain batches reliably. Otherwise it falls back to **WP-Cron plus a self-triggering loopback** request so batches keep advancing even on a low-traffic site. Either way, the daily cron sweep also nudges a stalled run back to life. Only one background run is active at a time, and a lock prevents overlapping batches.
 
 Tuning hooks (optional): `cqc_yo_run_batch_size` (default 5 posts/batch), `cqc_yo_run_time_budget` (default 20 s/batch), `cqc_yo_run_max_candidates` (default 10000), `cqc_yo_loopback_sslverify`.
+
+## AI-style phrase guard
+
+Generated copy can read as machine-written: em dashes, "delve", "in today's fast-paced world", "in conclusion" endings. The guard (on by default) reduces that:
+
+- **Prompt rules.** Short writing rules are added to the system prompt: no em dashes, avoid a list of stock phrases, no hype openers, no new rhetorical questions, no summary ending, vary sentence length, plain words.
+- **Checks only what the model added.** Each proposed field (meta description, SEO title, body text, image alt text, including alt text inside the body) is compared with its current value. The focus keyphrase is not checked: it is exempt, see below. A phrase is flagged only when it appears more often than before, so the author's own wording is never flagged. A new "?" in the meta description or body is flagged as a rhetorical question.
+- **Keyphrase and title are exempt.** A phrase that occurs in the post title or in the current or proposed focus keyphrase is never flagged, because the SEO rules require those words in the title and meta description.
+- **Also checked:** alt attributes inside the model's new body HTML; invisible characters (zero-width, soft hyphen) are ignored when matching; question marks inside headings (h1 to h6) are ignored.
+- **One retry.** If something is flagged, the model is asked once more for the same JSON without those phrases. The retry is used only if it has fewer flags than the first answer; otherwise the first answer is kept. When a retry runs, the post's tracking message says "Retried once for AI-style phrases."
+- **Flagged changes never auto-apply.** If flags remain, the change is saved as a draft even when the run is in Auto mode, and the Dashboard and preview show an "AI-style phrases found" notice. The single **Apply** button still works once you have checked the wording. Bulk **Apply all** skips flagged rows and reports how many it skipped. Flags are stored with each pending change. If you switch the guard off, **Apply all** applies flagged changes too.
+
+**Settings** (Yoast Optimizer > Settings): switch the guard on or off, add your own phrases to flag (one per line), and list phrases to allow (one per line). Allowed phrases are removed from the built-in and extra lists, ignoring case, so they are neither flagged nor named in the prompt.
+
+**Filter.** Developers can change the list with the `cqc_yo_slop_phrases` filter, which receives and returns an array of strings (matching is case-insensitive and on word boundaries). It runs after the allow list. Phrases that are not valid UTF-8 are skipped. Put filter code in an mu-plugin (for example `wp-content/mu-plugins/cqc-yo-phrases.php`) so a theme change does not remove it:
+
+```php
+add_filter( 'cqc_yo_slop_phrases', function ( $phrases ) {
+	$phrases[] = 'best-in-class';
+	return array_diff( $phrases, array( 'moreover' ) );
+} );
+```
+
+This makes copy read less machine-written to people. It is not designed to defeat AI-detection tools, and a clean result does not mean the text is good, so keep reviewing drafts.
+
+## Upgrading to 1.6.0 (the first release with the guard)
+
+Version 1.6.0 adds the AI-style phrase guard, and it is **on by default for existing installs**. After you upgrade:
+
+- Auto runs hold a flagged post as a draft instead of writing it live.
+- A flagged post costs up to 2 LLM calls (the first answer plus one retry). This also applies to **Preview**.
+- Changes that were already pending before the upgrade were never scanned. They carry no flags, and **Apply all** applies them as before.
+- To switch it off, untick **AI-style phrase guard** under Yoast Optimizer > Settings. The prompt rules, the retry and the draft hold stop. Bulk **Apply all** then also applies changes that were flagged earlier.
+
+## Data sent to your LLM provider
+
+Every run, and every **Preview**, sends data to the provider you chose (OpenAI, OpenRouter or Anthropic): the post title, the Yoast SEO fields (focus keyphrase, SEO title, meta description), the list of detected issues, the image list with alt text, and the post body up to 18,000 characters. Each Preview and each run sends it once, or twice when the guard retries. A Preview followed by a run can therefore send a post up to four times, and every further Preview or re-run (a forced run, or a run after the post is saved) sends it again. The extra phrases you add in Settings are included in the prompt as part of the writing rules (allowed phrases are removed from it). Check your provider's retention and data-processing terms (DPA) before you use the plugin on content that must stay private.
 
 ## How it reads Yoast (important)
 
@@ -120,6 +157,7 @@ cqc-yoast-optimizer/
 │   ├── class-cqc-yo-yoast-reader.php  Reads Yoast meta + server-side checks
 │   ├── class-cqc-yo-llm-client.php    OpenAI / OpenRouter / Anthropic client
 │   ├── class-cqc-yo-optimizer.php     Core: assess → prompt → apply
+│   ├── class-cqc-yo-slop-guard.php    AI-style phrase list, prompt rules, scan
 │   ├── class-cqc-yo-cron.php          save_post hook + cron sweep
 │   └── class-cqc-yo-admin.php         Settings, bulk update, dashboard, AJAX
 └── assets/

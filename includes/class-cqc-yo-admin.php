@@ -184,7 +184,7 @@ class CQC_YO_Admin {
 			$pending = CQC_YO_DB::count_pending();
 			?>
 			<div class="cqc-yo-pending-bar" id="cqc-yo-pending-bar" style="<?php echo $pending ? '' : 'display:none;'; ?>margin:16px 0;padding:12px 16px;background:#fff;border:1px solid #dcdcde;border-left:4px solid #2271b1;border-radius:4px;">
-				<strong>Review queue:</strong> <span id="cqc-yo-pending-count"><?php echo (int) $pending; ?></span> post(s) have optimized changes awaiting approval.
+				<strong>Review queue:</strong> <span id="cqc-yo-pending-count"><?php echo (int) $pending; ?></span> post(s) have optimized changes awaiting approval. While the AI-style phrase guard is on, <em>Apply all</em> skips any with AI-style phrases flagged; apply those one at a time after you check the wording.
 				<span style="margin-left:8px;">
 					<button class="button button-primary cqc-yo-run-apply-all" data-type="apply_pending">Apply all</button>
 					<button class="button cqc-yo-run-apply-all" data-type="discard_pending">Discard all</button>
@@ -340,6 +340,10 @@ class CQC_YO_Admin {
 			echo '<p class="description">Model notes: ' . esc_html( $changes['notes'] ) . '</p>';
 		}
 
+		if ( ! empty( $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] ) ) {
+			echo CQC_YO_Slop_Guard::notice_html( $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped inside notice_html().
+		}
+
 		if ( $is_pending ) {
 			echo '<p class="cqc-yo-actions">';
 			echo '<button class="button button-primary cqc-yo-apply" data-post="' . esc_attr( $pid ) . '">Apply to live post</button> ';
@@ -384,7 +388,7 @@ class CQC_YO_Admin {
 			?>
 			<div class="cqc-yo-preview-box card" style="max-width:none;padding:12px 16px;margin-bottom:16px;">
 				<h2 style="margin-top:0;">Preview a single post</h2>
-				<p class="description">Dry run one post — see exactly what would change. <strong>Nothing is written</strong> to the post or database. Use this to test before running bulk or enabling Auto mode.</p>
+				<p class="description">Dry run one post — see exactly what would change. <strong>Nothing is written</strong> to the post or database, but the post's text and SEO fields are sent to your LLM provider, as in a real run (a flagged post can cost a second call). Use this to test before running bulk or enabling Auto mode.</p>
 				<p class="description">The list below holds the same <strong>candidates</strong> bulk would process: posts scoring <?php echo (int) $settings['min_score']; ?>–<?php echo (int) $settings['max_score']; ?> ("ok")<?php echo ( ! empty( $settings['fix_focus_kw'] ) && ! empty( $settings['include_no_keyphrase'] ) ) ? ', plus posts with no focus keyphrase' : ''; ?><?php echo ( ! empty( $settings['polylang_default_only'] ) && function_exists( 'pll_default_language' ) ) ? ' — default language (' . esc_html( (string) pll_default_language( 'slug' ) ) . ') only' : ''; ?>. To preview any other post, type its ID.</p>
 				<p>
 					<select id="cqc-yo-preview-select" style="min-width:320px;max-width:100%;">
@@ -622,6 +626,18 @@ class CQC_YO_Admin {
 						</td>
 					</tr>
 					<tr>
+						<th scope="row">AI-style phrase guard</th>
+						<td>
+							<label><input type="checkbox" name="slop_guard" value="1" <?php checked( $s['slop_guard'] ); ?>> Ask the model to avoid AI-sounding wording, check the text it adds, and never apply flagged changes automatically</label>
+							<p class="description">Only text the model added is checked, never the author's own wording. If something is flagged the model gets one retry; anything still flagged is saved as a draft for review, even in Auto mode, and is skipped by <em>Apply all</em>. Flags are stored with each pending change. If you switch the guard off, <em>Apply all</em> applies flagged changes too, as it does for any others. Posts changed before this guard existed were never scanned.</p>
+							<p><label for="cqc-yo-slop-extra">Extra phrases to flag (one per line)</label><br>
+							<textarea id="cqc-yo-slop-extra" name="slop_extra_phrases" rows="4" class="large-text code"><?php echo esc_textarea( $s['slop_extra_phrases'] ); ?></textarea></p>
+							<p><label for="cqc-yo-slop-allow">Phrases to allow (one per line)</label><br>
+							<textarea id="cqc-yo-slop-allow" name="slop_allow_phrases" rows="3" class="large-text code"><?php echo esc_textarea( $s['slop_allow_phrases'] ); ?></textarea></p>
+							<p class="description">Allowed phrases are removed from the built-in and extra lists, so they are neither flagged nor named in the prompt. Matching ignores case.</p>
+						</td>
+					</tr>
+					<tr>
 						<th scope="row">On save</th>
 						<td><label><input type="checkbox" name="run_on_save" value="1" <?php checked( $s['run_on_save'] ); ?>> Assess a post shortly after it is saved</label></td>
 					</tr>
@@ -832,6 +848,10 @@ class CQC_YO_Admin {
 
 		if ( ! empty( $changes['notes'] ) ) {
 			echo '<p class="description">Model notes: ' . esc_html( $changes['notes'] ) . '</p>';
+		}
+
+		if ( ! empty( $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] ) ) {
+			echo CQC_YO_Slop_Guard::notice_html( $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped inside notice_html().
 		}
 
 		echo '<p class="description"><strong>This was a preview — nothing was written to the post or database.</strong></p>';

@@ -429,8 +429,8 @@ class QueueTest extends CQC_YO_TestCase {
 
 	public function test_apply_run_counts_applied_and_errors() {
 		$this->put_run( array( 'type' => CQC_YO_Queue::TYPE_APPLY, 'ids' => array( 1, 2 ) ) );
-		$this->optimizer->shouldReceive( 'apply_pending' )->with( 1 )->andReturn( array( 'ok' => true ) );
-		$this->optimizer->shouldReceive( 'apply_pending' )->with( 2 )->andReturn( array( 'ok' => false ) );
+		$this->optimizer->shouldReceive( 'apply_pending' )->with( 1, true )->andReturn( array( 'ok' => true ) );
+		$this->optimizer->shouldReceive( 'apply_pending' )->with( 2, true )->andReturn( array( 'ok' => false ) );
 
 		$this->queue->run_batch( 'run_abc' );
 
