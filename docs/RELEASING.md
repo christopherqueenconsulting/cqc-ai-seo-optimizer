@@ -9,6 +9,15 @@ Releases are cut by [release-please](https://github.com/googleapis/release-pleas
 
 Merging a normal PR to `main` does not deploy anything.
 
+## Before you merge a release PR
+
+Merging the release PR deploys to the site in the same run, so do these first:
+
+1. Cancel any background run (Yoast Optimizer > Bulk Update > **Cancel**). A run left *Running* is saved in the database and resumes on the next cron sweep with the apply mode it was started with.
+2. Decide the **Apply mode** (Yoast Optimizer > Settings) the upgrade runs under. For 1.6.0: after the upgrade, every post an earlier version wrote live, and that is still in the ok window or has no focus keyphrase, is processed once more (1 or 2 LLM calls each, plus a live write in **Auto** mode). Set **Draft** first if you want to review that pass. See the README section [Upgrading from 1.5.x to 1.6.0](../README.md#upgrading-from-15x-to-160).
+3. Before the first live deploy with a new deploy key or a new host, confirm the deploy user can write the plugin folder and the files in it. Dry runs do not test write access.
+4. Whoever merges watches the *Release & Deploy* run that the merge starts, to the end of the deploy job, and does the checks in *After a deploy, check* below. GitHub notifies only the person who triggered a run when it fails.
+
 ## Prerequisites
 
 - Deploy secrets, set on the `production` environment (*Settings > Environments > production*), which allows deployments from `main` only:
@@ -38,10 +47,15 @@ A repository ruleset stops `v*` tags from being moved or deleted. Repository adm
 
 1. The run summary shows `Mode deploy`, the tag you expect and its commit.
 2. The site front page and `wp-admin` load without a critical error.
-3. Yoast Optimizer > Settings shows the **AI-style phrase guard** checkbox (it confirms the new files are live).
-4. After the next cron sweep (up to 24 hours with the default daily schedule; run **Preview** on one post for an immediate check), the Dashboard shows tracking messages at a plausible rate. Look for "Retried once for AI-style phrases." on some posts and for changes held for review ("AI-style phrases found ... held for review"). None at all, or the same message on every post, is worth a look.
-5. Provider usage (the provider's usage page) is at most about twice the usual. A flagged post can need 2 calls, so a rise is expected, but not much more than double.
-6. If something fails, PHP fatal errors land in the host's PHP error log, or in `wp-content/debug.log` when `WP_DEBUG_LOG` is on.
+3. **Plugins** lists CQC Yoast SEO Optimizer at the new version, and Yoast Optimizer > Settings shows the **AI-style phrase guard** checkbox.
+4. For an immediate check, run **Preview** on one post (Yoast Optimizer > Bulk Update). The result appears on that screen, with an "AI-style phrases found:" notice if the guard flagged anything. Preview writes nothing to the Dashboard, and it can cost 2 LLM calls.
+5. After the next cron sweep (up to 24 hours with the default daily schedule), or a one-post Bulk run, the Dashboard shows tracking messages at a plausible rate. Look for "Retried once for AI-style phrases." on some posts and for changes held for review ("AI-style phrases found ... held for review"). None at all, or the same message on every post, is worth a look.
+6. Provider usage (the provider's usage page) is at most about twice the usual. A flagged post can need 2 calls. For 1.6.0, the first sweeps also re-process posts an earlier version wrote live (see *Before you merge a release PR*), so usage can run higher until that pass is done.
+7. Do the upgrade actions in the README section [Upgrading from 1.5.x to 1.6.0](../README.md#upgrading-from-15x-to-160):
+   - check posts over 18,000 bytes that an earlier version optimized in **Auto** mode, or whose change was applied with **Apply to live post** or **Apply all**, for a lost end, and restore them from **Revisions**;
+   - with Polylang and the translation plugin active, check **Language (Polylang)** and **Re-translate on apply** in Settings (an earlier bug could switch them off);
+   - discard pending changes for posts that are no longer published and public, or that now have a password.
+8. If something fails, PHP fatal errors land in the host's PHP error log, or in `wp-content/debug.log` when `WP_DEBUG_LOG` is on.
 
 **Roll back** if there is a fatal error, or if the guard holds every post.
 
@@ -55,9 +69,11 @@ A repository ruleset stops `v*` tags from being moved or deleted. Repository adm
 **If wp-admin does not load** (for example after a fatal error), do steps 1 and 2 with WP-CLI on the server, from the WordPress root, before step 3:
 
 ```
-wp option patch update cqc_yo_run state canceled
-wp option patch update cqc_yo_settings apply_mode draft
+wp option patch update cqc_yo_run state canceled --skip-plugins=cqc-yoast-optimizer
+wp option patch update cqc_yo_settings apply_mode draft --skip-plugins=cqc-yoast-optimizer
 ```
+
+`--skip-plugins` keeps WP-CLI working when the plugin itself causes the fatal error.
 
 A batch stops as soon as the run's state is not `running`. If neither wp-admin nor WP-CLI is available, do not roll back to 1.5.0; ship a fix release instead (see *Release tags* above).
 
@@ -78,9 +94,11 @@ When the deploy job succeeds, the run summary names the mode, tag and commit. Th
 
 If packaging or deploy fails after the tag exists, the tag cannot be moved (see Release tags). Recover with a fix release, not a re-tag.
 
-## Before you deploy or deactivate
+**Release PR merged, but no tag or release.** A queued run can be replaced by a newer push before it starts (see the concurrency note in the workflow). release-please creates the release for a merged release PR on its next run, so re-run the *Release & Deploy* run of the merge commit (**Re-run all jobs**), or merge the next change. Then check that the tag, the release with its zip and a successful deploy job exist.
 
-Cancel any background run (Yoast Optimizer > Bulk Update > **Cancel**) before you deploy, roll back or deactivate the plugin. A run left *Running* is saved in the database and resumes on the next cron sweep after the plugin is active again.
+## Before you deactivate
+
+Cancel any background run (Yoast Optimizer > Bulk Update > **Cancel**) before you deactivate the plugin, as before a deploy or rollback. A run left *Running* is saved in the database and resumes on the next cron sweep after the plugin is active again.
 
 ## Database changes
 
