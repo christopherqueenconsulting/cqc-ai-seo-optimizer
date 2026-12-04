@@ -28,6 +28,7 @@ Yoast's per-check advice ("meta description too short", "keyphrase not in introd
 - Also targets posts that have **no focus keyphrase** set (a setting, on by default), suggesting one so a later pass can optimise the rest.
 - **Polylang aware:** when Polylang is active, only posts in the site's **default language** are targeted (toggle in Settings, shown only while Polylang is active).
 - **Translation refresh:** when changes are applied to the **live** default-language post, the plugin fires `do_action( 'cq_afi_retranslate_post', $post_id )`. An optional companion translation plugin (the Settings screen calls it *CQ Auto Featured Image + AI Translate*) listens on that hook and re-translates the other-language versions. The toggle is shown only while that plugin is active.
+- Both toggles (Polylang default language only, and re-translate on apply) appear in Settings only while their plugin is active. When the row is hidden, the saved value is kept, not reset.
 - Runs approximations of some of Yoast's own checks on the server to produce a concrete list of issues (see *How it reads Yoast*).
 - Sends the post and issue list to your chosen LLM and asks for targeted fixes.
 - Saves the result **as a draft / revision by default**. The live post is not changed until you approve. (You can switch to auto-apply in settings.)
