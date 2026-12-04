@@ -150,7 +150,15 @@ Releases are cut by [release-please](https://github.com/googleapis/release-pleas
 
 Merging a normal PR to `main` does not deploy anything.
 
-**Prerequisites.** In *Settings > Actions > General*, "Allow GitHub Actions to create and approve pull requests" must be on, so release-please can open its PR. The release PR is opened by the workflow token, so its CI runs wait for **Approve workflows to run** on the PR. Approve them and merge once they are green. Alternatively, add a `RELEASE_DISPATCH_TOKEN` secret (a token allowed to open PRs), and CI then runs on the release PR without the approval step.
+**Prerequisites.**
+
+- Deploy secrets, set on the `production` environment (*Settings > Environments > production*), which allows deployments from `main` only:
+  - `SFTP_SSH_KEY`: private key for the deploy user.
+  - `SFTP_HOST`: the server.
+  - `SFTP_PORT`: the SSH port.
+  - `SFTP_USER`: the deploy user.
+  - `SFTP_REMOTE_PATH`: the plugin's folder on the server. It must end in `/wp-content/plugins/cqc-yoast-optimizer`, or the deploy stops at *Check the deploy target*.
+- In *Settings > Actions > General*, "Allow GitHub Actions to create and approve pull requests" must be on, so release-please can open its PR. The release PR is opened by the workflow token, so its CI runs wait for **Approve workflows to run** on the PR. Approve them and merge once they are green. Alternatively, add a `RELEASE_DISPATCH_TOKEN` secret (a token allowed to open PRs), and CI then runs on the release PR without the approval step.
 
 **Manual deploy or rollback.** Run the *Release & Deploy* workflow from the Actions tab on `main`. Give it an existing release tag and a mode:
 
@@ -158,9 +166,9 @@ Merging a normal PR to `main` does not deploy anything.
 - `deploy`: deploys that tag. Deploying an older tag is the rollback.
 - `package-only`: rebuilds the zip and replaces the release asset, with no deploy.
 
-In `dry-run` and `deploy` mode the zip is uploaded only if the release has none yet. Only a tag whose commit is on `main` is accepted. The deploy runs in the `production` environment, which accepts runs from `main` (repository admins can bypass that rule). Tags from before this release workflow existed cannot be deployed this way. The first rollback target is `v1.5.0`.
+In `dry-run` and `deploy` mode the zip is uploaded only if the release has none yet. Only a tag whose commit is on `main` is accepted. The deploy runs in the `production` environment, which accepts runs from `main` (repository admins can bypass that rule). A tag with no GitHub Release cannot be deployed this way. After this workflow first merges, GitHub Release `v1.5.0` is created on that merge commit as the first rollback target.
 
-**If a deploy fails.** A push to `main` does not retry it. Open the failed *Release & Deploy* run and use **Re-run failed jobs**, or dispatch the workflow with the new tag in `deploy` mode. Logs are in that run. Each *Release & Deploy* run's summary names the mode, tag and commit it deployed. The latest successful run in `deploy` mode, or from a release merge, is the version on the site. The *production* environment page lists these runs too, including dry runs, under the workflow's own commit.
+**If a deploy fails.** A push to `main` does not retry it. If rsync stopped mid-transfer, the plugin folder may hold a mix of old and new files until a deploy succeeds. Dispatch the workflow with the new tag in `deploy` mode. Use **Re-run failed jobs** only if no newer release has deployed since, because re-running an older run deploys its older tag. A deploy that shows as *cancelled* was replaced by a newer queued deploy. Logs are in that run. When the deploy job finishes, the run summary names the mode, tag and commit. The latest successful run in `deploy` mode, or from a release merge, is the version on the site. The *production* environment page lists these runs too, including dry runs, under the workflow's own commit.
 
 **Database changes.** A rollback replaces the plugin files only. If a future version changes the tracking-table schema (`CQC_YO_DB::DB_VERSION`), rolling back does not undo it.
 

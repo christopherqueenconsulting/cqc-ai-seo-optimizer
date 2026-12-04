@@ -20,7 +20,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'CQC_YO_VERSION', '1.5.0' ); // x-release-please-version.
+// x-release-please-start-version.
+define( 'CQC_YO_VERSION', '1.5.0' );
+// x-release-please-end.
 define( 'CQC_YO_FILE', __FILE__ );
 define( 'CQC_YO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'CQC_YO_URL', plugin_dir_url( __FILE__ ) );
