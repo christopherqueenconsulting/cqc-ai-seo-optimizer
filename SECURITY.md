@@ -13,22 +13,24 @@ public issue for a security problem.
 |---|---|---|
 | `gitguardian-scan.yml` | Secrets in the commits of each push to `main` and each same-repo PR | any detected secret |
 | `semgrep.yml` | PHP code, with the `p/php` and `p/phpcs-security-audit` rule packs | ERROR-severity findings (WARNING and INFO are reported, not blocking) |
-| `codeql.yml` | `assets/admin.js` and the GitHub Actions workflows (CodeQL has no PHP support) | nothing by itself; findings appear in code scanning |
+| `codeql.yml` | `assets/admin.js` and the GitHub Actions workflows (CodeQL has no PHP support) | nothing by itself; runs only while the repository is public, and findings appear in code scanning |
 | `dependabot.yml` | Composer dev dependencies and GitHub Actions versions, weekly | n/a (opens PRs) |
 
 Notes for whoever maintains this repository:
 
 - **Secret used:** `GITGUARDIAN_API_KEY`, an Actions secret provided by the
-  owning GitHub organization. Codecov uses `CODECOV_TOKEN` the same way.
+  owning GitHub organization.
 - **Skipped runs are not scans.** Dependabot PRs skip all three scanners, and
   fork PRs skip the GitGuardian job (secrets are withheld from forks; the
   GitGuardian GitHub App check covers them instead). A skipped check counts as
   passing, so "green" on those PRs does not mean "scanned". Every merge is
   scanned again on `main`.
-- **Results while the repository is private:** code-scanning uploads need
-  GitHub Code Security, so CodeQL and Semgrep keep their SARIF output as a
-  7-day workflow artifact (`codeql-sarif`, `semgrep-sarif`) and upload nothing.
-  Once the repository is public, uploads start automatically.
+- **While the repository is private:** CodeQL is skipped (its licence covers
+  open-source code, and code scanning needs GitHub Code Security). Semgrep
+  still runs and keeps its SARIF as a 7-day `semgrep-sarif` artifact. Once the
+  repository is public, both upload to code scanning automatically.
+- **Who is alerted:** a failed run on `main` notifies the repository owner
+  through GitHub's standard Actions failure notifications.
 - **Suppressing a false positive:** add an inline
   `// nosemgrep: <rule-id> -- <reason>` comment on the flagged line so the
   exception is visible in review. Do not add `.semgrepignore` entries for
@@ -37,7 +39,8 @@ Notes for whoever maintains this repository:
 ## If a real secret is detected
 
 1. Revoke or rotate the credential at its provider first. Removing it from git
-   does not make it safe; assume it is compromised.
+   does not make it safe; assume it is compromised, and assume it may already
+   be in a published release.
 2. Remove it from the working tree in a normal PR.
 3. Decide separately whether the git history needs a rewrite. That is a
    destructive change and needs the repository owner's approval.

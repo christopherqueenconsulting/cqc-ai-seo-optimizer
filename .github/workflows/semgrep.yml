@@ -77,9 +77,15 @@ jobs:
                   if (r.get("level") or level.get(r["ruleId"])) == "error":
                       errors.append(r)
           print(f"{total} finding(s), {len(errors)} at ERROR severity, {suppressed} suppressed inline")
+          def clean(value):
+              # Keep file names and rule ids from injecting workflow commands.
+              return str(value).replace("\r", " ").replace("\n", " ").replace("::", ": :").replace(",", " ")
           for r in errors:
-              loc = r["locations"][0]["physicalLocation"]
-              print(f"::error file={loc['artifactLocation']['uri']},line={loc['region']['startLine']}::{r['ruleId']}")
+              locs = r.get("locations") or [{}]
+              loc = locs[0].get("physicalLocation", {})
+              uri = clean(loc.get("artifactLocation", {}).get("uri", "unknown"))
+              line = int(loc.get("region", {}).get("startLine", 1))
+              print(f"::error file={uri},line={line}::{clean(r.get('ruleId', 'unknown-rule'))}")
           sys.exit(1 if errors else 0)
 
       - name: Upload SARIF artifact
