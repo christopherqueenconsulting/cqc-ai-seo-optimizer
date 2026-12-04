@@ -21,7 +21,7 @@ global $wpdb;
 $wpdb->delete( $wpdb->postmeta, array( 'meta_key' => '_cqc_yo_pending' ) );
 
 // Tracking table.
-$cqc_yo_table = $wpdb->prefix . 'cqc_yo_tracking';
+$cqc_yo_table = esc_sql( $wpdb->prefix . 'cqc_yo_tracking' );
 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Dropping the plugin's own table on uninstall; table name is a trusted $wpdb identifier, not bindable via placeholders.
 $wpdb->query( "DROP TABLE IF EXISTS {$cqc_yo_table}" );
 

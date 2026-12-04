@@ -133,7 +133,7 @@ class CQC_YO_Optimizer {
 
 		// Privacy: never send unpublished, password-protected or non-public content to the LLM.
 		if ( ! self::is_sendable( $post ) ) {
-			return $this->result( CQC_YO_DB::STATUS_SKIPPED, self::NOT_SENDABLE_MESSAGE );
+			return $this->result( CQC_YO_DB::STATUS_SKIPPED, __( 'Skipped: only published, public posts without a password are sent to the LLM.', 'cqc-optimizer-for-yoast-seo' ) );
 		}
 
 		// Post type allowed?
@@ -166,10 +166,19 @@ class CQC_YO_Optimizer {
 					'readability_score_before' => (int) $meta['readability_score'],
 					'content_hash'             => $hash,
 					'focus_keyphrase'          => $meta['focus_keyphrase'],
-					'message'                  => sprintf( 'Not an "ok" candidate (rank: %s, score: %d).', $rank, (int) $meta['seo_score'] ),
+					'message'                  => sprintf(
+						/* translators: 1: Yoast rank label, 2: SEO score. */
+						__( 'Not an "ok" candidate (rank: %1$s, score: %2$d).', 'cqc-optimizer-for-yoast-seo' ),
+						$rank,
+						(int) $meta['seo_score']
+					),
 				)
 			);
-			return $this->result( CQC_YO_DB::STATUS_SKIPPED, sprintf( 'Not "ok" rated (rank %s).', $rank ) );
+			return $this->result(
+				CQC_YO_DB::STATUS_SKIPPED,
+				/* translators: %s: Yoast rank label. */
+				sprintf( __( 'Not "ok" rated (rank %s).', 'cqc-optimizer-for-yoast-seo' ), $rank )
+			);
 		}
 
 		// Assess to get a concrete issue list.
@@ -186,10 +195,10 @@ class CQC_YO_Optimizer {
 					'content_hash'             => $hash,
 					'focus_keyphrase'          => $meta['focus_keyphrase'],
 					'issues_json'              => wp_json_encode( array() ),
-					'message'                  => 'Rated "ok" but no actionable issues were detected by the checks.',
+					'message'                  => __( 'Rated "ok" but no actionable issues were detected by the checks.', 'cqc-optimizer-for-yoast-seo' ),
 				)
 			);
-			return $this->result( CQC_YO_DB::STATUS_NOCHANGE, 'No actionable issues found.' );
+			return $this->result( CQC_YO_DB::STATUS_NOCHANGE, __( 'No actionable issues found.', 'cqc-optimizer-for-yoast-seo' ) );
 		}
 
 		// Ask the LLM for improvements.
@@ -203,7 +212,7 @@ class CQC_YO_Optimizer {
 					'content_hash'     => $hash,
 					'focus_keyphrase'  => $meta['focus_keyphrase'],
 					'issues_json'      => wp_json_encode( $issues ),
-					'message'          => 'No LLM provider configured. Add an API key in settings.',
+					'message'          => __( 'No LLM provider configured. Add an API key in settings.', 'cqc-optimizer-for-yoast-seo' ),
 				)
 			);
 			return $this->result( CQC_YO_DB::STATUS_ERROR, 'No LLM provider configured.' );
@@ -222,7 +231,8 @@ class CQC_YO_Optimizer {
 					'issues_json'      => wp_json_encode( $issues ),
 					'provider'         => $client->provider(),
 					'model'            => $client->model(),
-					'message'          => 'LLM error: ' . $changes->get_error_message(),
+					/* translators: %s: error message from the provider or the plugin. */
+					'message'          => sprintf( __( 'LLM error: %s', 'cqc-optimizer-for-yoast-seo' ), $changes->get_error_message() ),
 				)
 			);
 			return $this->result( CQC_YO_DB::STATUS_ERROR, $changes->get_error_message() );
@@ -239,10 +249,10 @@ class CQC_YO_Optimizer {
 					'issues_json'      => wp_json_encode( $issues ),
 					'provider'         => $client->provider(),
 					'model'            => $client->model(),
-					'message'          => 'Model returned no usable changes.',
+					'message'          => __( 'Model returned no usable changes.', 'cqc-optimizer-for-yoast-seo' ),
 				)
 			);
-			return $this->result( CQC_YO_DB::STATUS_NOCHANGE, 'Model returned no usable changes.' );
+			return $this->result( CQC_YO_DB::STATUS_NOCHANGE, __( 'Model returned no usable changes.', 'cqc-optimizer-for-yoast-seo' ) );
 		}
 
 		// Apply according to mode. A per-run override (from a queued run) wins over
@@ -279,10 +289,14 @@ class CQC_YO_Optimizer {
 			}
 		}
 		if ( $this->retried ) {
-			$apply['message'] .= ' Retried once for AI-style phrases.';
+			$apply['message'] .= ' ' . __( 'Retried once for AI-style phrases.', 'cqc-optimizer-for-yoast-seo' );
 		}
 		if ( $flags ) {
-			$apply['message'] .= ' AI-style phrases found (' . CQC_YO_Slop_Guard::describe_flags( $flags ) . '): held for review, not applied automatically.';
+			$apply['message'] .= ' ' . sprintf(
+				/* translators: %s: list of flagged phrases and the fields they were found in. */
+				__( 'AI-style phrases found (%s): held for review, not applied automatically.', 'cqc-optimizer-for-yoast-seo' ),
+				CQC_YO_Slop_Guard::describe_flags( $flags )
+			);
 		}
 
 		CQC_YO_DB::upsert(
@@ -321,7 +335,7 @@ class CQC_YO_Optimizer {
 		if ( ! $post || 'trash' === $post->post_status ) {
 			return array(
 				'ok'      => false,
-				'message' => 'Post not found or trashed.',
+				'message' => __( 'Post not found or trashed.', 'cqc-optimizer-for-yoast-seo' ),
 			);
 		}
 
@@ -329,7 +343,7 @@ class CQC_YO_Optimizer {
 		if ( ! self::is_sendable( $post ) ) {
 			return array(
 				'ok'      => false,
-				'message' => self::NOT_SENDABLE_MESSAGE,
+				'message' => __( 'Skipped: only published, public posts without a password are sent to the LLM.', 'cqc-optimizer-for-yoast-seo' ),
 			);
 		}
 
@@ -341,7 +355,7 @@ class CQC_YO_Optimizer {
 		if ( ! $client->is_ready() ) {
 			return array(
 				'ok'      => false,
-				'message' => 'No LLM provider configured. Add an API key in Settings first.',
+				'message' => __( 'No LLM provider configured. Add an API key in Settings first.', 'cqc-optimizer-for-yoast-seo' ),
 			);
 		}
 
@@ -362,7 +376,12 @@ class CQC_YO_Optimizer {
 		);
 
 		if ( empty( $issues ) ) {
-			$base['message'] = sprintf( 'Checked (rank: %s, score: %d) — no actionable issues detected, so there is nothing to preview.', $rank, (int) $meta['seo_score'] );
+			$base['message'] = sprintf(
+				/* translators: 1: Yoast rank label, 2: SEO score. */
+				__( 'Checked (rank: %1$s, score: %2$d) — no actionable issues detected, so there is nothing to preview.', 'cqc-optimizer-for-yoast-seo' ),
+				$rank,
+				(int) $meta['seo_score']
+			);
 			return $base;
 		}
 
@@ -370,14 +389,19 @@ class CQC_YO_Optimizer {
 		if ( is_wp_error( $changes ) ) {
 			return array(
 				'ok'      => false,
-				'message' => 'LLM error: ' . $changes->get_error_message(),
+				/* translators: %s: error message from the provider or the plugin. */
+				'message' => sprintf( __( 'LLM error: %s', 'cqc-optimizer-for-yoast-seo' ), $changes->get_error_message() ),
 			);
 		}
 
 		$base['changes'] = $changes;
 		$base['message'] = empty( $changes )
-			? 'The model returned no usable changes for this post.'
-			: sprintf( 'Preview only — nothing was written. %d issue(s) detected; proposed changes shown below.', count( $issues ) );
+			? __( 'The model returned no usable changes for this post.', 'cqc-optimizer-for-yoast-seo' )
+			: sprintf(
+				/* translators: %d: number of detected issues. */
+				__( 'Preview only — nothing was written. %d issue(s) detected; proposed changes shown below.', 'cqc-optimizer-for-yoast-seo' ),
+				count( $issues )
+			);
 
 		return $base;
 	}
@@ -762,9 +786,14 @@ class CQC_YO_Optimizer {
 		}
 
 		$message = sprintf(
-			'Draft saved. Proposed changes (%s) are pending your approval — the live post is unchanged.%s',
+			/* translators: 1: comma-separated list of changed fields, 2: optional note about the saved revision. */
+			__( 'Draft saved. Proposed changes (%1$s) are pending your approval — the live post is unchanged.%2$s', 'cqc-optimizer-for-yoast-seo' ),
 			implode( ', ', $parts ),
-			$revision_id ? sprintf( ' Body saved as revision #%d (restore it from the post\'s Revisions screen).', $revision_id ) : ''
+			$revision_id ? sprintf(
+				/* translators: %d: revision ID. */
+				__( ' Body saved as revision #%d (restore it from the post\'s Revisions screen).', 'cqc-optimizer-for-yoast-seo' ),
+				$revision_id
+			) : ''
 		);
 
 		return array(
@@ -840,7 +869,11 @@ class CQC_YO_Optimizer {
 				// tracking state alone so the post is retried, and tell nobody
 				// downstream the post changed.
 				return array(
-					'message'     => 'Writing the post failed: ' . ( is_wp_error( $updated ) ? $updated->get_error_message() : 'WordPress did not save it.' ),
+					'message'     => sprintf(
+						/* translators: %s: reason the write failed. */
+						__( 'Writing the post failed: %s', 'cqc-optimizer-for-yoast-seo' ),
+						is_wp_error( $updated ) ? $updated->get_error_message() : __( 'WordPress did not save it.', 'cqc-optimizer-for-yoast-seo' )
+					),
 					'revision_id' => 0,
 					'failed'      => true,
 				);
@@ -900,12 +933,16 @@ class CQC_YO_Optimizer {
 			} catch ( \Throwable $e ) {
 				// The post is already written. A broken listener must not stop it
 				// being tracked, or the next sweep would rewrite it.
-				$hook_error = ' A post-update hook failed: ' . get_class( $e );
+				$hook_error = sprintf(
+					/* translators: %s: PHP exception class name. */
+					__( ' A post-update hook failed: %s', 'cqc-optimizer-for-yoast-seo' ),
+					get_class( $e )
+				);
 			}
 		}
 
 		return array(
-			'message'     => 'Changes applied live to the post and Yoast fields.' . $hook_error,
+			'message'     => __( 'Changes applied live to the post and Yoast fields.', 'cqc-optimizer-for-yoast-seo' ) . $hook_error,
 			'revision_id' => 0,
 			'hook_error'  => $hook_error,
 		);
@@ -945,7 +982,7 @@ class CQC_YO_Optimizer {
 		if ( ! $post ) {
 			return array(
 				'ok'      => false,
-				'message' => 'Post not found.',
+				'message' => __( 'Post not found.', 'cqc-optimizer-for-yoast-seo' ),
 			);
 		}
 		// The changes were made while the post was public. Do not write them, or
@@ -955,14 +992,14 @@ class CQC_YO_Optimizer {
 			return array(
 				'ok'      => false,
 				'skipped' => true,
-				'message' => 'Not applied: this post is no longer published and public, or it has a password. Discard the pending changes, or publish the post first.',
+				'message' => __( 'Not applied: this post is no longer published and public, or it has a password. Discard the pending changes, or publish the post first.', 'cqc-optimizer-for-yoast-seo' ),
 			);
 		}
 		$changes = get_post_meta( $post_id, self::PENDING_META, true );
 		if ( empty( $changes ) || ! is_array( $changes ) ) {
 			return array(
 				'ok'      => false,
-				'message' => 'No pending changes for this post.',
+				'message' => __( 'No pending changes for this post.', 'cqc-optimizer-for-yoast-seo' ),
 			);
 		}
 
@@ -970,7 +1007,7 @@ class CQC_YO_Optimizer {
 			return array(
 				'ok'      => false,
 				'skipped' => true,
-				'message' => 'Skipped: AI-style phrases were found. Review and apply this one on its own.',
+				'message' => __( 'Skipped: AI-style phrases were found. Review and apply this one on its own.', 'cqc-optimizer-for-yoast-seo' ),
 			);
 		}
 
@@ -1003,7 +1040,7 @@ class CQC_YO_Optimizer {
 
 		$row = array(
 			'status'  => CQC_YO_DB::STATUS_APPLIED,
-			'message' => 'Pending changes applied live by admin.' . ( $body_dropped ? ' Body change dropped: post is longer than the limit.' : '' ) . $applied['hook_error'],
+			'message' => __( 'Pending changes applied live by admin.', 'cqc-optimizer-for-yoast-seo' ) . ( $body_dropped ? ' ' . __( 'Body change dropped: post is longer than the limit.', 'cqc-optimizer-for-yoast-seo' ) : '' ) . $applied['hook_error'],
 		);
 		// Store the hash of the post as written, so our own edit is not seen as a
 		// change by already_handled() and the post is not processed again.
@@ -1015,7 +1052,7 @@ class CQC_YO_Optimizer {
 
 		return array(
 			'ok'      => true,
-			'message' => 'Pending changes applied to the live post.' . ( $body_dropped ? ' The body change was dropped because the post is longer than the limit.' : '' ) . $applied['hook_error'],
+			'message' => __( 'Pending changes applied to the live post.', 'cqc-optimizer-for-yoast-seo' ) . ( $body_dropped ? ' ' . __( 'The body change was dropped because the post is longer than the limit.', 'cqc-optimizer-for-yoast-seo' ) : '' ) . $applied['hook_error'],
 		);
 	}
 
@@ -1031,12 +1068,12 @@ class CQC_YO_Optimizer {
 			$post_id,
 			array(
 				'status'  => CQC_YO_DB::STATUS_NOCHANGE,
-				'message' => 'Pending changes discarded by admin.',
+				'message' => __( 'Pending changes discarded by admin.', 'cqc-optimizer-for-yoast-seo' ),
 			)
 		);
 		return array(
 			'ok'      => true,
-			'message' => 'Pending changes discarded.',
+			'message' => __( 'Pending changes discarded.', 'cqc-optimizer-for-yoast-seo' ),
 		);
 	}
 

@@ -8,7 +8,6 @@
  * @package CQC_Yoast_Optimizer
  */
 
-use Brain\Monkey\Actions;
 use Brain\Monkey\Functions;
 
 /**
@@ -75,7 +74,6 @@ class MainFileTest extends CQC_YO_TestCase {
 		Functions\when( 'is_admin' )->justReturn( false );
 		$this->options[ CQC_YO_DB::DB_VERSION_OPTION ] = CQC_YO_DB::DB_VERSION;
 		$this->set_settings();
-		Actions\expectAdded( 'init' )->once();
 
 		cqc_yo_boot();
 

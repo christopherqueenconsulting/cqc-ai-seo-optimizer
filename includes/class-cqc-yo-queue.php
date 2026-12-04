@@ -79,7 +79,7 @@ class CQC_YO_Queue {
 		if ( ! in_array( $type, array( self::TYPE_OPTIMIZE, self::TYPE_APPLY, self::TYPE_DISCARD ), true ) ) {
 			return array(
 				'ok'      => false,
-				'message' => 'Unknown run type.',
+				'message' => __( 'Unknown run type.', 'cqc-optimizer-for-yoast-seo' ),
 			);
 		}
 
@@ -87,7 +87,7 @@ class CQC_YO_Queue {
 		if ( $current && self::STATE_RUNNING === $current['state'] ) {
 			return array(
 				'ok'      => false,
-				'message' => 'A run is already in progress. Pause or cancel it first.',
+				'message' => __( 'A run is already in progress. Pause or cancel it first.', 'cqc-optimizer-for-yoast-seo' ),
 			);
 		}
 
@@ -124,7 +124,7 @@ class CQC_YO_Queue {
 
 		if ( empty( $ids ) ) {
 			$run['state']   = self::STATE_DONE;
-			$run['message'] = 'Nothing to process — the queue is empty.';
+			$run['message'] = __( 'Nothing to process — the queue is empty.', 'cqc-optimizer-for-yoast-seo' );
 			$this->save_run( $run );
 			return array(
 				'ok'      => true,
@@ -138,7 +138,8 @@ class CQC_YO_Queue {
 
 		return array(
 			'ok'      => true,
-			'message' => sprintf( 'Started — %d item(s) queued.', count( $ids ) ),
+			/* translators: %d: number of queued items. */
+			'message' => sprintf( __( 'Started — %d item(s) queued.', 'cqc-optimizer-for-yoast-seo' ), count( $ids ) ),
 			'run'     => $this->public_run( $run ),
 		);
 	}
@@ -154,7 +155,7 @@ class CQC_YO_Queue {
 		if ( ! $run ) {
 			return array(
 				'ok'      => false,
-				'message' => 'No run to control.',
+				'message' => __( 'No run to control.', 'cqc-optimizer-for-yoast-seo' ),
 			);
 		}
 
@@ -162,20 +163,20 @@ class CQC_YO_Queue {
 			case 'pause':
 				if ( self::STATE_RUNNING === $run['state'] ) {
 					$run['state']   = self::STATE_PAUSED;
-					$run['message'] = 'Paused.';
+					$run['message'] = __( 'Paused.', 'cqc-optimizer-for-yoast-seo' );
 				}
 				break;
 
 			case 'resume':
 				if ( self::STATE_PAUSED === $run['state'] ) {
 					$run['state']      = self::STATE_RUNNING;
-					$run['message']    = 'Resumed.';
+					$run['message']    = __( 'Resumed.', 'cqc-optimizer-for-yoast-seo' );
 					$run['updated_at'] = current_time( 'mysql' );
 					$this->save_run( $run );
 					$this->dispatch_next( $run );
 					return array(
 						'ok'      => true,
-						'message' => 'Resumed.',
+						'message' => __( 'Resumed.', 'cqc-optimizer-for-yoast-seo' ),
 						'run'     => $this->public_run( $run ),
 					);
 				}
@@ -183,13 +184,13 @@ class CQC_YO_Queue {
 
 			case 'cancel':
 				$run['state']   = self::STATE_CANCELED;
-				$run['message'] = 'Canceled.';
+				$run['message'] = __( 'Canceled.', 'cqc-optimizer-for-yoast-seo' );
 				break;
 
 			default:
 				return array(
 					'ok'      => false,
-					'message' => 'Unknown control action.',
+					'message' => __( 'Unknown control action.', 'cqc-optimizer-for-yoast-seo' ),
 				);
 		}
 
@@ -272,10 +273,12 @@ class CQC_YO_Queue {
 			}
 
 			if ( $run['cursor'] >= $total && self::STATE_RUNNING === $run['state'] ) {
-				$run['state']   = self::STATE_DONE;
-				$run['message'] = sprintf( 'Completed — %d processed.', (int) $run['counts']['processed'] );
+				$run['state'] = self::STATE_DONE;
+				/* translators: %d: number of processed items. */
+				$run['message'] = sprintf( __( 'Completed — %d processed.', 'cqc-optimizer-for-yoast-seo' ), (int) $run['counts']['processed'] );
 				if ( self::TYPE_APPLY === $run['type'] && ! empty( $run['counts']['skipped'] ) ) {
-					$run['message'] .= sprintf( ' %d skipped (AI-style phrases, or the post is no longer public); review those one by one.', (int) $run['counts']['skipped'] );
+					/* translators: %d: number of skipped items. */
+					$run['message'] .= sprintf( __( ' %d skipped (AI-style phrases, or the post is no longer public); review those one by one.', 'cqc-optimizer-for-yoast-seo' ), (int) $run['counts']['skipped'] );
 				}
 			}
 

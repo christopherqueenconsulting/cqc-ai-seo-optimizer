@@ -1,15 +1,17 @@
 <?php
 /**
- * Plugin Name:       CQC Yoast SEO Optimizer
+ * Plugin Name:       CQC Optimizer for Yoast SEO
  * Plugin URI:        https://christopherqueenconsulting.com/
- * Description:        Finds posts Yoast SEO rates "ok" and uses an LLM (OpenAI / OpenRouter / Anthropic) to improve meta description, SEO title, focus keyphrase, image alt text, and body content. Changes are saved as drafts/revisions so the live post is never touched until you approve. Includes a background "optimize everything" queue, bulk apply/discard of the review queue, per-run apply mode, on-save and cron catch-up, and a DB table that tracks what has already been processed to avoid duplicate work.
+ * Description:       Finds posts Yoast SEO rates "ok" and uses an LLM you choose (OpenAI, OpenRouter or Anthropic) to draft SEO fixes, saved as drafts for your review.
  * x-release-please-start-version
  * Version:           1.6.0
  * x-release-please-end
  * Author:            Christopher Queen Consulting
  * Author URI:        https://christopherqueenconsulting.com/
  * License:           GPL-2.0-or-later
- * Text Domain:       cqc-yoast-optimizer
+ * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
+ * Text Domain:       cqc-optimizer-for-yoast-seo
+ * Domain Path:       /languages
  * Requires PHP:      7.4
  * Requires at least: 5.8
  *
