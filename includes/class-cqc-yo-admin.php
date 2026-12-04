@@ -184,7 +184,7 @@ class CQC_YO_Admin {
 			$pending = CQC_YO_DB::count_pending();
 			?>
 			<div class="cqc-yo-pending-bar" id="cqc-yo-pending-bar" style="<?php echo $pending ? '' : 'display:none;'; ?>margin:16px 0;padding:12px 16px;background:#fff;border:1px solid #dcdcde;border-left:4px solid #2271b1;border-radius:4px;">
-				<strong>Review queue:</strong> <span id="cqc-yo-pending-count"><?php echo (int) $pending; ?></span> post(s) have optimized changes awaiting approval.
+				<strong>Review queue:</strong> <span id="cqc-yo-pending-count"><?php echo (int) $pending; ?></span> post(s) have optimized changes awaiting approval. <em>Apply all</em> skips any with AI-style phrases flagged; apply those one at a time after you check the wording.
 				<span style="margin-left:8px;">
 					<button class="button button-primary cqc-yo-run-apply-all" data-type="apply_pending">Apply all</button>
 					<button class="button cqc-yo-run-apply-all" data-type="discard_pending">Discard all</button>
@@ -338,6 +338,10 @@ class CQC_YO_Admin {
 
 		if ( ! empty( $changes['notes'] ) ) {
 			echo '<p class="description">Model notes: ' . esc_html( $changes['notes'] ) . '</p>';
+		}
+
+		if ( ! empty( $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] ) ) {
+			echo CQC_YO_Slop_Guard::notice_html( $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped inside notice_html().
 		}
 
 		if ( $is_pending ) {
@@ -622,6 +626,15 @@ class CQC_YO_Admin {
 						</td>
 					</tr>
 					<tr>
+						<th scope="row">AI-style phrase guard</th>
+						<td>
+							<label><input type="checkbox" name="slop_guard" value="1" <?php checked( $s['slop_guard'] ); ?>> Ask the model to avoid AI-sounding wording, check the text it adds, and never apply flagged changes automatically</label>
+							<p class="description">Only text the model added is checked, never the author's own wording. If something is flagged the model gets one retry; anything still flagged is saved as a draft for review, even in Auto mode, and is skipped by <em>Apply all</em>.</p>
+							<p><label for="cqc-yo-slop-extra">Extra phrases to flag (one per line)</label><br>
+							<textarea id="cqc-yo-slop-extra" name="slop_extra_phrases" rows="4" class="large-text code"><?php echo esc_textarea( $s['slop_extra_phrases'] ); ?></textarea></p>
+						</td>
+					</tr>
+					<tr>
 						<th scope="row">On save</th>
 						<td><label><input type="checkbox" name="run_on_save" value="1" <?php checked( $s['run_on_save'] ); ?>> Assess a post shortly after it is saved</label></td>
 					</tr>
@@ -832,6 +845,10 @@ class CQC_YO_Admin {
 
 		if ( ! empty( $changes['notes'] ) ) {
 			echo '<p class="description">Model notes: ' . esc_html( $changes['notes'] ) . '</p>';
+		}
+
+		if ( ! empty( $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] ) ) {
+			echo CQC_YO_Slop_Guard::notice_html( $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped inside notice_html().
 		}
 
 		echo '<p class="description"><strong>This was a preview — nothing was written to the post or database.</strong></p>';

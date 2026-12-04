@@ -62,6 +62,19 @@ The **Bulk Update** screen offers two ways to run:
 
 Tuning hooks (optional): `cqc_yo_run_batch_size` (default 5 posts/batch), `cqc_yo_run_time_budget` (default 20 s/batch), `cqc_yo_run_max_candidates` (default 10000), `cqc_yo_loopback_sslverify`.
 
+## AI-style phrase guard
+
+Generated copy can read as machine-written: em dashes, "delve", "in today's fast-paced world", "in conclusion" endings. The guard (on by default) reduces that:
+
+- **Prompt rules.** Short writing rules are added to the system prompt: no em dashes, avoid a list of stock phrases, no hype openers, no new rhetorical questions, no summary ending, vary sentence length, plain words.
+- **Checks only what the model added.** Each proposed field (meta description, SEO title, focus keyphrase, body text, image alt text) is compared with its current value. A phrase is flagged only when it appears more often than before, so the author's own wording is never flagged. A new "?" in the meta description or body is flagged as a rhetorical question.
+- **One retry.** If something is flagged, the model is asked once more for the same JSON without those phrases. If the retry fails, the first answer is kept.
+- **Flagged changes never auto-apply.** If flags remain, the change is saved as a draft even when the run is in Auto mode, and the Dashboard and preview show an "AI-style phrases found" notice. The single **Apply** button still works once you have checked the wording. Bulk **Apply all** skips flagged rows and reports how many it skipped.
+
+**Settings** (Yoast Optimizer > Settings): switch the guard on or off, and add your own phrases, one per line. Developers can change the list with the `cqc_yo_slop_phrases` filter, which receives and returns an array of strings (matching is case-insensitive and on word boundaries).
+
+This makes copy read less machine-written to people. It is not designed to defeat AI-detection tools, and a clean result does not mean the text is good, so keep reviewing drafts.
+
 ## How it reads Yoast (important)
 
 Yoast computes the per-check recommendations you see in the editor metabox ("meta description too short", "keyphrase not in introduction", etc.) **in JavaScript, in the editor**. Those individual results are **not stored in the database** — only the final numeric scores are (`_yoast_wpseo_linkdex` for SEO, `_yoast_wpseo_content_score` for readability).
@@ -120,6 +133,7 @@ cqc-yoast-optimizer/
 │   ├── class-cqc-yo-yoast-reader.php  Reads Yoast meta + server-side checks
 │   ├── class-cqc-yo-llm-client.php    OpenAI / OpenRouter / Anthropic client
 │   ├── class-cqc-yo-optimizer.php     Core: assess → prompt → apply
+│   ├── class-cqc-yo-slop-guard.php    AI-style phrase list, prompt rules, scan
 │   ├── class-cqc-yo-cron.php          save_post hook + cron sweep
 │   └── class-cqc-yo-admin.php         Settings, bulk update, dashboard, AJAX
 └── assets/

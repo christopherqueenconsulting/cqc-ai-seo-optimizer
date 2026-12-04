@@ -69,6 +69,11 @@ class CQC_YO_Settings {
 			'cron_recurrence'       => 'daily',
 			'cron_batch_size'       => 15,
 			'enable_logging'        => 1,
+
+			// AI-style phrase guard: writing rules in the prompt, a check of the text the
+			// model adds, one retry, and no automatic live writes for flagged changes.
+			'slop_guard'            => 1,
+			'slop_extra_phrases'    => '', // One phrase per line, added to the built-in list.
 		);
 	}
 
@@ -127,9 +132,11 @@ class CQC_YO_Settings {
 			$out[ $k ] = isset( $input[ $k ] ) ? sanitize_text_field( $input[ $k ] ) : $defaults[ $k ];
 		}
 
-		foreach ( array( 'fix_meta_desc', 'fix_seo_title', 'fix_focus_kw', 'fix_alt_text', 'fix_body', 'run_on_save', 'enable_logging', 'include_no_keyphrase', 'polylang_default_only', 'retranslate_on_apply', 'update_yoast_score' ) as $k ) {
+		foreach ( array( 'fix_meta_desc', 'fix_seo_title', 'fix_focus_kw', 'fix_alt_text', 'fix_body', 'run_on_save', 'enable_logging', 'include_no_keyphrase', 'polylang_default_only', 'retranslate_on_apply', 'update_yoast_score', 'slop_guard' ) as $k ) {
 			$out[ $k ] = empty( $input[ $k ] ) ? 0 : 1;
 		}
+
+		$out['slop_extra_phrases'] = CQC_YO_Slop_Guard::sanitize_extra_phrases( isset( $input['slop_extra_phrases'] ) ? $input['slop_extra_phrases'] : $defaults['slop_extra_phrases'] );
 
 		$pt                = isset( $input['post_types'] ) ? (array) $input['post_types'] : array();
 		$pt                = array_values( array_filter( array_map( 'sanitize_key', $pt ) ) );

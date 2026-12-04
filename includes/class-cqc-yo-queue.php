@@ -274,6 +274,9 @@ class CQC_YO_Queue {
 			if ( $run['cursor'] >= $total && self::STATE_RUNNING === $run['state'] ) {
 				$run['state']   = self::STATE_DONE;
 				$run['message'] = sprintf( 'Completed — %d processed.', (int) $run['counts']['processed'] );
+				if ( self::TYPE_APPLY === $run['type'] && ! empty( $run['counts']['skipped'] ) ) {
+					$run['message'] .= sprintf( ' %d skipped because of AI-style phrases; review those one by one.', (int) $run['counts']['skipped'] );
+				}
 			}
 
 			$run['updated_at'] = current_time( 'mysql' );
@@ -325,7 +328,11 @@ class CQC_YO_Queue {
 				return $this->status_key( isset( $res['status'] ) ? $res['status'] : '' );
 
 			case self::TYPE_APPLY:
-				$res = $this->optimizer->apply_pending( $id );
+				// Bulk apply never writes AI-style flagged changes; those count as skipped.
+				$res = $this->optimizer->apply_pending( $id, true );
+				if ( ! empty( $res['skipped'] ) ) {
+					return 'skipped';
+				}
 				return ! empty( $res['ok'] ) ? 'applied' : 'error';
 
 			case self::TYPE_DISCARD:
