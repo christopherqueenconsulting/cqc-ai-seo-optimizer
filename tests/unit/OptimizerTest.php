@@ -671,6 +671,59 @@ class OptimizerTest extends CQC_YO_TestCase {
 		$this->assertSame( 'applied', $this->tracked()['status'] );
 	}
 
+	public function test_apply_pending_drops_cut_body_for_long_post_but_keeps_other_fields() {
+		$old = '<p>' . str_repeat( 'x', 24990 ) . '</p>';
+		$cut = '<p>' . str_repeat( 'x', 17990 ) . '</p>';
+		foreach ( array( false, true ) as $skip ) {
+			$this->meta = array();
+			$this->make_wpdb();
+			$this->make_post( array( 'ID' => 5, 'post_content' => $old ) );
+			$this->meta[5]['_cqc_yo_pending'] = array(
+				'body_html' => $cut,
+				'seo_title' => 'Pending title',
+			);
+			$writes = array();
+			Functions\when( 'wp_update_post' )->alias(
+				function ( $args ) use ( &$writes ) {
+					$writes[] = $args;
+					return 1;
+				}
+			);
+
+			$res = $this->opt->apply_pending( 5, $skip );
+
+			$this->assertTrue( $res['ok'] );
+			$this->assertStringContainsString( 'body change was dropped', $res['message'] );
+			$this->assertSame( array(), $writes );
+			$this->assertSame( 'Pending title', $this->meta[5]['_yoast_wpseo_title'] );
+		}
+	}
+
+	public function test_apply_pending_applies_alt_only_body_for_long_post() {
+		$old  = '<p>' . str_repeat( 'x', 24990 ) . '</p><img src="/a.jpg">';
+		$full = '<p>' . str_repeat( 'x', 24990 ) . '</p><img alt="New alt" src="/a.jpg">';
+		$this->make_wpdb();
+		$this->make_post( array( 'ID' => 5, 'post_content' => $old ) );
+		$this->meta[5]['_cqc_yo_pending'] = array(
+			'body_html'  => $full,
+			'image_alts' => array( '/a.jpg' => 'New alt' ),
+		);
+		$writes = array();
+		Functions\when( 'wp_update_post' )->alias(
+			function ( $args ) use ( &$writes ) {
+				$writes[] = $args;
+				return 1;
+			}
+		);
+
+		$res = $this->opt->apply_pending( 5 );
+
+		$this->assertTrue( $res['ok'] );
+		$this->assertStringNotContainsString( 'dropped', $res['message'] );
+		$this->assertCount( 1, $writes );
+		$this->assertSame( wp_slash( $full ), $writes[0]['post_content'] );
+	}
+
 	public function test_discard_pending_clears_meta_and_marks_no_change() {
 		$this->make_wpdb();
 		$this->meta[5]['_cqc_yo_pending'] = array( 'seo_title' => 'x' );

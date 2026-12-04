@@ -863,19 +863,30 @@ class CQC_YO_Optimizer {
 			);
 		}
 
+		// Rows saved before the long-post fix can hold a cut model body. Only the
+		// alt-only rewrite of the full body is safe to write for a long post.
+		$body_dropped = false;
+		if ( isset( $changes['body_html'] ) && self::body_is_truncated( $post->post_content ) ) {
+			$alt_only = $this->inject_alt_text( $post->post_content, (array) ( isset( $changes['image_alts'] ) ? $changes['image_alts'] : array() ) );
+			if ( $changes['body_html'] !== $alt_only ) {
+				unset( $changes['body_html'] );
+				$body_dropped = true;
+			}
+		}
+
 		$this->apply_live( $post, $changes );
 
 		CQC_YO_DB::upsert(
 			$post_id,
 			array(
 				'status'  => CQC_YO_DB::STATUS_APPLIED,
-				'message' => 'Pending changes applied live by admin.',
+				'message' => 'Pending changes applied live by admin.' . ( $body_dropped ? ' Body change dropped: post is longer than the limit.' : '' ),
 			)
 		);
 
 		return array(
 			'ok'      => true,
-			'message' => 'Pending changes applied to the live post.',
+			'message' => 'Pending changes applied to the live post.' . ( $body_dropped ? ' The body change was dropped because the post is longer than the limit.' : '' ),
 		);
 	}
 

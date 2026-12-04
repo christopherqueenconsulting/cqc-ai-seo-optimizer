@@ -205,6 +205,15 @@ class SettingsTest extends CQC_YO_TestCase {
 		$this->assertSame( '', CQC_YO_Settings::api_key( 'unknown' ) );
 	}
 
+	public function test_save_without_stored_option_keeps_hidden_row_defaults_on() {
+		$this->assertArrayNotHasKey( CQC_YO_OPTION_KEY, $this->options );
+
+		$out = CQC_YO_Settings::save( array( 'fix_body' => '1' ) );
+
+		$this->assertSame( 1, $out['polylang_default_only'] );
+		$this->assertSame( 1, $out['retranslate_on_apply'] );
+	}
+
 	public function test_save_keeps_hidden_row_checkboxes_when_row_not_rendered() {
 		$this->set_settings(
 			array(
