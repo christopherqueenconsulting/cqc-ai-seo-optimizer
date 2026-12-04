@@ -12,6 +12,10 @@
         {
           "type": "generic",
           "path": "cqc-yoast-optimizer.php"
+        },
+        {
+          "type": "generic",
+          "path": "readme.txt"
         }
       ]
     }
