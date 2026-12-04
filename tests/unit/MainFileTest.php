@@ -29,7 +29,7 @@ class MainFileTest extends CQC_YO_TestCase {
 		@require_once CQC_YO_FILE;
 	}
 
-	public function test_main_file_registers_hooks_and_boot_action() {
+	public function test_main_file_defines_activation_deactivation_and_boot_functions() {
 		$this->assertTrue( function_exists( 'cqc_yo_activate' ) );
 		$this->assertTrue( function_exists( 'cqc_yo_deactivate' ) );
 		$this->assertTrue( function_exists( 'cqc_yo_boot' ) );

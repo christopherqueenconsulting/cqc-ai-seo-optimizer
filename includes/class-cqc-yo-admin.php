@@ -770,8 +770,6 @@ class CQC_YO_Admin {
 	 * @param int   $pid Post ID.
 	 * @param array $res Preview result from CQC_YO_Optimizer::preview_post().
 	 * @return string
-	 *
-	 * @codeCoverageIgnore View rendering only; excluded from unit-test coverage.
 	 */
 	private function render_preview_html( $pid, array $res ) {
 		$meta    = isset( $res['meta'] ) ? $res['meta'] : CQC_YO_Yoast_Reader::get_meta( $pid );

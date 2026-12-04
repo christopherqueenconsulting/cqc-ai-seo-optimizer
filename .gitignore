@@ -23,6 +23,7 @@ npm-debug.log*
 
 # PHPUnit
 .phpunit.result.cache
+.phpunit.cache/
 
 # Local env / secrets — never commit API keys
 .env

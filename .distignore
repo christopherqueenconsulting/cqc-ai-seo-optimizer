@@ -12,6 +12,8 @@ phpcs.xml.dist
 phpcs.xml
 phpunit.xml.dist
 phpunit.xml
+.phpunit.result.cache
+.phpunit.cache
 codecov.yml
 tests/
 build/
