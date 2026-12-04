@@ -40,7 +40,7 @@ class CQC_YO_Yoast_Writer {
 	 *  - any medium-severity issue → capped in the "ok"   range (41-70)
 	 *  - only low / no issues      → floored into "good"  (71-100)
 	 *
-	 * A post with no focus keyphrase returns 0 ("not analysed"), matching Yoast.
+	 * A post with no focus keyphrase returns 0 ("not analysed").
 	 *
 	 * @param array $assessment Result of CQC_YO_Yoast_Reader::assess().
 	 * @return int

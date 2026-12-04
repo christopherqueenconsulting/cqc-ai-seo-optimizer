@@ -55,17 +55,18 @@ class CQC_YO_Settings {
 			// Polylang: when active, only target posts in the site's DEFAULT
 			// language. Has no effect if Polylang is not installed.
 			'polylang_default_only' => 1,
-			// When a change is applied to the LIVE English post, ask the CQ Auto
-			// Translate plugin to refresh the other-language versions. Has no
+			// When a change is applied to a live post in the default language, ask
+			// the CQ Auto Translate plugin to refresh the other-language versions. Has no
 			// effect unless that plugin (which registers the
 			// 'cq_afi_retranslate_post' hook) is active.
 			'retranslate_on_apply'  => 1,
 			'apply_mode'            => 'draft', // draft = save as pending revision, never touch live.
 			// After writing changes to a LIVE post, estimate a Yoast SEO score from
 			// our own checks and write it to Yoast's storage (postmeta + indexable)
-			// so the SEO dashboard / Posts Overview reflect the improvement without
-			// re-opening each post in the editor. Conservative estimate; Yoast
-			// reconciles the exact value when the post is next edited.
+			// so the SEO dashboard / Posts Overview reflect the change without
+			// re-opening each post in the editor. This is our estimate from the
+			// enabled checks, not Yoast's result: it can be good, ok, bad or 0, and
+			// Yoast replaces it when the post is next opened in the editor.
 			'update_yoast_score'    => 1,
 			'run_on_save'           => 1,
 			'cron_recurrence'       => 'daily',
