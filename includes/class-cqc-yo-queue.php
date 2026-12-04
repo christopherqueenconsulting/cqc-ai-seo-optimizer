@@ -275,7 +275,7 @@ class CQC_YO_Queue {
 				$run['state']   = self::STATE_DONE;
 				$run['message'] = sprintf( 'Completed — %d processed.', (int) $run['counts']['processed'] );
 				if ( self::TYPE_APPLY === $run['type'] && ! empty( $run['counts']['skipped'] ) ) {
-					$run['message'] .= sprintf( ' %d skipped because of AI-style phrases; review those one by one.', (int) $run['counts']['skipped'] );
+					$run['message'] .= sprintf( ' %d skipped (AI-style phrases, or the post is no longer public); review those one by one.', (int) $run['counts']['skipped'] );
 				}
 			}
 

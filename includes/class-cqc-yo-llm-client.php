@@ -105,11 +105,11 @@ class CQC_YO_LLM_Client {
 				$result = $this->call_anthropic( $system, $user );
 				break;
 			case 'openrouter':
-				$result = $this->call_openai_compatible( self::OPENROUTER_URL, $system, $user, true );
+				$result = $this->call_openai_compatible( self::OPENROUTER_URL, $system, $user );
 				break;
 			case 'openai':
 			default:
-				$result = $this->call_openai_compatible( self::OPENAI_URL, $system, $user, false );
+				$result = $this->call_openai_compatible( self::OPENAI_URL, $system, $user );
 				break;
 		}
 
@@ -126,10 +126,9 @@ class CQC_YO_LLM_Client {
 	 * @param string $url             Endpoint.
 	 * @param string $system          System prompt.
 	 * @param string $user            User prompt.
-	 * @param bool   $is_openrouter   Adds referer headers OpenRouter likes.
 	 * @return string|WP_Error Raw model text.
 	 */
-	private function call_openai_compatible( $url, $system, $user, $is_openrouter ) {
+	private function call_openai_compatible( $url, $system, $user ) {
 		$body = array(
 			'model'       => $this->model,
 			'messages'    => array(
@@ -152,11 +151,9 @@ class CQC_YO_LLM_Client {
 			'Authorization' => 'Bearer ' . $this->api_key,
 			'Content-Type'  => 'application/json',
 		);
-		if ( $is_openrouter ) {
-			// Sent on purpose: OpenRouter uses the site URL and title for app attribution.
-			$headers['HTTP-Referer'] = home_url( '/' );
-			$headers['X-Title']      = 'CQC Yoast Optimizer';
-		}
+		// No OpenRouter attribution headers (HTTP-Referer, X-Title): OpenRouter
+		// lists attributed apps publicly by default, which would publish each
+		// site's URL. Both headers are optional.
 
 		$response = wp_remote_post(
 			$url,

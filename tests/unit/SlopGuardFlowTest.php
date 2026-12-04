@@ -426,7 +426,7 @@ class SlopGuardFlowTest extends CQC_YO_TestCase {
 		$this->assertSame( 0, $saved['counts']['error'] );
 		$this->assertSame( CQC_YO_Queue::STATE_DONE, $saved['state'] );
 		$this->assertStringContainsString( '3 processed', $saved['message'] );
-		$this->assertStringContainsString( '2 skipped because of AI-style phrases', $saved['message'] );
+		$this->assertStringContainsString( '2 skipped (AI-style phrases, or the post is no longer public)', $saved['message'] );
 	}
 
 	// --- admin preview ---------------------------------------------------

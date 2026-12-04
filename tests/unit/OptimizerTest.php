@@ -1031,6 +1031,7 @@ class OptimizerTest extends CQC_YO_TestCase {
 			'future'    => array( array( 'post_status' => 'future' ) ),
 			'private'   => array( array( 'post_status' => 'private' ) ),
 			'password'  => array( array( 'post_password' => 'secret' ) ),
+			'not viewable type' => array( array( 'post_type' => 'flamingo_inbound' ) ),
 		);
 	}
 
@@ -1048,7 +1049,7 @@ class OptimizerTest extends CQC_YO_TestCase {
 		$res = $this->opt->process_post( 1, true );
 
 		$this->assertSame( CQC_YO_DB::STATUS_SKIPPED, $res['status'] );
-		$this->assertSame( 'Not published, or password-protected: not sent to the LLM.', $res['message'] );
+		$this->assertSame( CQC_YO_Optimizer::NOT_SENDABLE_MESSAGE, $res['message'] );
 	}
 
 	/**
@@ -1064,7 +1065,30 @@ class OptimizerTest extends CQC_YO_TestCase {
 		$res = $this->opt->preview_post( 1 );
 
 		$this->assertFalse( $res['ok'] );
-		$this->assertSame( 'Not published, or password-protected: not sent to the LLM.', $res['message'] );
+		$this->assertSame( CQC_YO_Optimizer::NOT_SENDABLE_MESSAGE, $res['message'] );
+	}
+
+	/**
+	 * @dataProvider unsendable_post_provider
+	 *
+	 * @param array $fields Post fields.
+	 */
+	public function test_apply_pending_refuses_a_post_that_is_no_longer_public( array $fields ) {
+		$this->make_wpdb();
+		Functions\expect( 'wp_update_post' )->never();
+		Actions\expectDone( 'cqc_yo_post_updated_live' )->never();
+		Actions\expectDone( 'cq_afi_retranslate_post' )->never();
+		$this->make_post( array_merge( array( 'ID' => 5 ), $fields ) );
+		$pending                          = array( 'seo_title' => 'Pending title' );
+		$this->meta[5]['_cqc_yo_pending'] = $pending;
+
+		$res = $this->opt->apply_pending( 5 );
+
+		$this->assertFalse( $res['ok'] );
+		$this->assertTrue( $res['skipped'] );
+		$this->assertStringStartsWith( 'Not applied: this post is no longer published', $res['message'] );
+		$this->assertSame( $pending, $this->meta[5]['_cqc_yo_pending'] );
+		$this->assertArrayNotHasKey( '_yoast_wpseo_title', $this->meta[5] );
 	}
 
 	public function test_preview_still_works_for_a_normal_published_post() {

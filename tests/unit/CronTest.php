@@ -67,6 +67,7 @@ class CronTest extends CQC_YO_TestCase {
 		);
 		Functions\when( 'wp_is_post_revision' )->justReturn( false );
 		Functions\when( 'wp_is_post_autosave' )->justReturn( false );
+		Functions\when( 'get_post_field' )->justReturn( '' );
 		Functions\when( 'get_post_status' )->alias(
 			function ( $id ) {
 				return isset( $this->status[ $id ] ) ? $this->status[ $id ] : false;
@@ -141,6 +142,14 @@ class CronTest extends CQC_YO_TestCase {
 		$this->assertSame( array(), $this->scheduled );
 	}
 
+	public function test_score_write_for_a_password_protected_post_is_not_queued() {
+		Functions\when( 'get_post_field' )->justReturn( 'secret' );
+
+		$this->cron()->on_yoast_score_saved( 1, 1, '_yoast_wpseo_linkdex', '55' );
+
+		$this->assertSame( array(), $this->scheduled );
+	}
+
 	/**
 	 * @dataProvider ignored_save_provider
 	 *
@@ -156,6 +165,12 @@ class CronTest extends CQC_YO_TestCase {
 				break;
 			case 'draft':
 				$this->status[1] = 'draft';
+				break;
+			case 'private':
+				$this->status[1] = 'private';
+				break;
+			case 'future':
+				$this->status[1] = 'future';
 				break;
 			case 'type':
 				$this->types[1] = 'page';
@@ -182,6 +197,8 @@ class CronTest extends CQC_YO_TestCase {
 			'revision'  => array( 'revision' ),
 			'autosave'  => array( 'autosave' ),
 			'draft'     => array( 'draft' ),
+			'private'   => array( 'private' ),
+			'future'    => array( 'future' ),
 			'type'      => array( 'type' ),
 			'own write' => array( 'own write' ),
 		);
@@ -212,6 +229,12 @@ class CronTest extends CQC_YO_TestCase {
 				break;
 			case 'draft':
 				$this->status[1] = 'draft';
+				break;
+			case 'private':
+				$this->status[1] = 'private';
+				break;
+			case 'future':
+				$this->status[1] = 'future';
 				break;
 			case 'own write':
 				$this->set_applying_live( true );

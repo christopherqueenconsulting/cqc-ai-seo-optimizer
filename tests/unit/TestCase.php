@@ -191,6 +191,9 @@ abstract class CQC_YO_TestCase extends \PHPUnit\Framework\TestCase {
 					return str_repeat( 'x', $length );
 				},
 				'home_url'                           => 'https://example.test/',
+				'is_post_type_viewable'              => function ( $type ) {
+					return ! in_array( $type, array( 'wp_navigation', 'flamingo_inbound' ), true );
+				},
 				'admin_url'                          => function ( $path = '' ) {
 					return 'https://example.test/wp-admin/' . $path;
 				},
