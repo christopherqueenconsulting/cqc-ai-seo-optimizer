@@ -36,7 +36,11 @@
 		$btn.prop( 'disabled', true );
 		$res.text( 'Applying…' );
 		post( 'cqc_yo_apply_pending', { post_id: pid } )
-			.done( function ( r ) { $res.text( r.data.message ); } )
+			.done( function ( r ) {
+				$res.text( r && r.data && r.data.message ? r.data.message : 'Failed.' );
+				// A refused apply (success=false or data.ok=false) leaves the button usable.
+				if ( ! r || ! r.success || ! r.data || ! r.data.ok ) { $btn.prop( 'disabled', false ); }
+			} )
 			.fail( function () { $res.text( 'Failed.' ); $btn.prop( 'disabled', false ); } );
 	} );
 
