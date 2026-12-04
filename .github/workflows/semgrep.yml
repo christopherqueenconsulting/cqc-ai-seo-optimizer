@@ -20,8 +20,9 @@ jobs:
     name: Semgrep (PHP)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Dependabot PRs: dependency bumps do not change first-party PHP.
-    if: github.actor != 'dependabot[bot]'
+    # Skip Dependabot PRs: dependency bumps do not change first-party PHP. Uses
+    # the PR author, not github.actor, which a later push can change.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
 
     permissions:
       security-events: write
@@ -33,38 +34,72 @@ jobs:
       image: semgrep/semgrep@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Mark workspace as a safe git directory
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      # Gate: fails only on ERROR-severity findings. WARNING/INFO findings stay in the SARIF.
-      # A finding judged a false positive is suppressed in code with an inline
-      # `nosemgrep: <rule-id> -- <reason>` comment so every exception is reviewable in the diff.
-      - name: Semgrep scan
+      # Rule packs: p/php and p/phpcs-security-audit. p/wordpress is not used:
+      # its rules only match files under wp-content/plugins/, and this repo has
+      # the plugin at its root, so none of them would run.
+      #
+      # Step 1 runs every rule (all severities) and writes the full SARIF.
+      - name: Semgrep scan (all severities)
         run: >-
           semgrep scan
           --metrics=off
           --config p/php
           --config p/phpcs-security-audit
-          --config p/wordpress
           --sarif --output semgrep.sarif
-          --severity ERROR --error
+
+      # Step 2 is the gate: it fails only on ERROR-severity results (SARIF level
+      # "error"). WARNING and INFO results stay in the SARIF for review.
+      # A finding judged a false positive is suppressed in code with an inline
+      # `nosemgrep: <rule-id> -- <reason>` comment, so every exception shows in a diff.
+      - name: Gate on ERROR-severity findings
+        shell: python3 {0}
+        run: |
+          import json, sys
+          errors, total, suppressed = [], 0, 0
+          for run in json.load(open("semgrep.sarif"))["runs"]:
+              # Semgrep puts severity on the rule, not on each result.
+              level = {
+                  rule["id"]: rule.get("defaultConfiguration", {}).get("level")
+                  for rule in run["tool"]["driver"].get("rules", [])
+              }
+              for r in run.get("results", []):
+                  if r.get("suppressions"):  # inline nosemgrep
+                      suppressed += 1
+                      continue
+                  total += 1
+                  if (r.get("level") or level.get(r["ruleId"])) == "error":
+                      errors.append(r)
+          print(f"{total} finding(s), {len(errors)} at ERROR severity, {suppressed} suppressed inline")
+          for r in errors:
+              loc = r["locations"][0]["physicalLocation"]
+              print(f"::error file={loc['artifactLocation']['uri']},line={loc['region']['startLine']}::{r['ruleId']}")
+          sys.exit(1 if errors else 0)
 
       - name: Upload SARIF artifact
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: semgrep-sarif
           path: semgrep.sarif
           retention-days: 7
           if-no-files-found: ignore
 
-      # Code scanning upload needs GitHub Code Security, which a private repo
-      # without it rejects. Runs only once the repo is public.
+      # Code scanning upload needs GitHub Code Security, which this repo lacks
+      # while private. Runs once the repo is public. Fork PRs are skipped: their
+      # token is read-only, so the upload would fail and turn the PR red.
       - name: Upload SARIF to code scanning
-        if: ${{ !cancelled() && !github.event.repository.private }}
-        uses: github/codeql-action/upload-sarif@v4
+        if: >-
+          !cancelled() && !github.event.repository.private &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: semgrep.sarif
           category: semgrep
