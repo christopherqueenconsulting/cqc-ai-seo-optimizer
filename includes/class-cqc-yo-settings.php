@@ -137,6 +137,15 @@ class CQC_YO_Settings {
 			$out[ $k ] = empty( $input[ $k ] ) ? 0 : 1;
 		}
 
+		// Rows that only render while another plugin is active post no value when
+		// hidden. Keep the stored value unless the form says the row was shown.
+		$rendered = isset( $input['rendered_rows'] ) ? (array) $input['rendered_rows'] : array();
+		foreach ( array( 'polylang_default_only', 'retranslate_on_apply' ) as $k ) {
+			if ( ! in_array( $k, $rendered, true ) ) {
+				$out[ $k ] = empty( $current[ $k ] ) ? 0 : 1;
+			}
+		}
+
 		$out['slop_extra_phrases'] = CQC_YO_Slop_Guard::sanitize_extra_phrases( isset( $input['slop_extra_phrases'] ) ? $input['slop_extra_phrases'] : $defaults['slop_extra_phrases'] );
 		$out['slop_allow_phrases'] = CQC_YO_Slop_Guard::sanitize_extra_phrases( isset( $input['slop_allow_phrases'] ) ? $input['slop_allow_phrases'] : $defaults['slop_allow_phrases'] );
 

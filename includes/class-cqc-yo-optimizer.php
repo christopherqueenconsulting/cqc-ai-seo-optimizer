@@ -27,6 +27,11 @@ class CQC_YO_Optimizer {
 	const PENDING_META = '_cqc_yo_pending';
 
 	/**
+	 * Max body bytes sent to the model; longer bodies are cut and never rewritten.
+	 */
+	const BODY_PROMPT_LIMIT = 18000;
+
+	/**
 	 * Whether the last request_changes() call ran the guard's retry.
 	 *
 	 * @var bool
@@ -402,6 +407,16 @@ class CQC_YO_Optimizer {
 	}
 
 	/**
+	 * Whether the post body is longer than what is sent to the model.
+	 *
+	 * @param string $body Post content.
+	 * @return bool
+	 */
+	private static function body_is_truncated( $body ) {
+		return strlen( (string) $body ) > self::BODY_PROMPT_LIMIT;
+	}
+
+	/**
 	 * Build the per-post user prompt describing the post, its SEO fields, detected
 	 * issues, and the change permissions derived from settings.
 	 *
@@ -445,8 +460,8 @@ class CQC_YO_Optimizer {
 
 		// Cap body length sent to the model to control token cost.
 		$body = $post->post_content;
-		if ( strlen( $body ) > 18000 ) {
-			$body = substr( $body, 0, 18000 ) . "\n<!-- truncated for analysis -->";
+		if ( self::body_is_truncated( $body ) ) {
+			$body = substr( $body, 0, self::BODY_PROMPT_LIMIT ) . "\n<!-- truncated for analysis -->";
 		}
 
 		$schema = array(
@@ -487,6 +502,7 @@ class CQC_YO_Optimizer {
 				'Return JSON with exactly these keys: ' . wp_json_encode( array_keys( $schema ) ),
 				'Field guidance: ' . wp_json_encode( $schema ),
 				'Set a field to null (or {} for image_alts) when no change is needed or not permitted.',
+				self::body_is_truncated( $post->post_content ) ? 'The post body above was truncated, so body_html MUST be null. Never return a partial body.' : '',
 			)
 		);
 	}
@@ -554,7 +570,8 @@ class CQC_YO_Optimizer {
 		}
 
 		// Body HTML.
-		if ( ! empty( $settings['fix_body'] ) && ! empty( $llm['body_html'] ) && is_string( $llm['body_html'] ) ) {
+		// A body the model only saw in part is never replaced: the rewrite would drop the cut-off tail.
+		if ( ! empty( $settings['fix_body'] ) && ! self::body_is_truncated( $post->post_content ) && ! empty( $llm['body_html'] ) && is_string( $llm['body_html'] ) ) {
 			$new_body = $this->sanitize_body( $llm['body_html'] );
 			// Guard against the model returning something drastically shorter
 			// (likely a truncation or refusal) — require >= 60% of original length.
@@ -846,19 +863,30 @@ class CQC_YO_Optimizer {
 			);
 		}
 
+		// Rows saved before the long-post fix can hold a cut model body. Only the
+		// alt-only rewrite of the full body is safe to write for a long post.
+		$body_dropped = false;
+		if ( isset( $changes['body_html'] ) && self::body_is_truncated( $post->post_content ) ) {
+			$alt_only = $this->inject_alt_text( $post->post_content, (array) ( isset( $changes['image_alts'] ) ? $changes['image_alts'] : array() ) );
+			if ( $changes['body_html'] !== $alt_only ) {
+				unset( $changes['body_html'] );
+				$body_dropped = true;
+			}
+		}
+
 		$this->apply_live( $post, $changes );
 
 		CQC_YO_DB::upsert(
 			$post_id,
 			array(
 				'status'  => CQC_YO_DB::STATUS_APPLIED,
-				'message' => 'Pending changes applied live by admin.',
+				'message' => 'Pending changes applied live by admin.' . ( $body_dropped ? ' Body change dropped: post is longer than the limit.' : '' ),
 			)
 		);
 
 		return array(
 			'ok'      => true,
-			'message' => 'Pending changes applied to the live post.',
+			'message' => 'Pending changes applied to the live post.' . ( $body_dropped ? ' The body change was dropped because the post is longer than the limit.' : '' ),
 		);
 	}
 

@@ -204,4 +204,55 @@ class SettingsTest extends CQC_YO_TestCase {
 		$this->assertFalse( CQC_YO_Settings::provider_ready( 'openai' ) );
 		$this->assertSame( '', CQC_YO_Settings::api_key( 'unknown' ) );
 	}
+
+	public function test_save_without_stored_option_keeps_hidden_row_defaults_on() {
+		$this->assertArrayNotHasKey( CQC_YO_OPTION_KEY, $this->options );
+
+		$out = CQC_YO_Settings::save( array( 'fix_body' => '1' ) );
+
+		$this->assertSame( 1, $out['polylang_default_only'] );
+		$this->assertSame( 1, $out['retranslate_on_apply'] );
+	}
+
+	public function test_save_keeps_hidden_row_checkboxes_when_row_not_rendered() {
+		$this->set_settings(
+			array(
+				'polylang_default_only' => 1,
+				'retranslate_on_apply'  => 1,
+			)
+		);
+
+		$out = CQC_YO_Settings::save( array( 'fix_body' => '1' ) );
+
+		$this->assertSame( 1, $out['polylang_default_only'] );
+		$this->assertSame( 1, $out['retranslate_on_apply'] );
+		$this->assertSame( 1, $out['fix_body'] );
+	}
+
+	public function test_save_sets_rendered_row_checkbox_to_zero_when_unchecked() {
+		$this->set_settings(
+			array(
+				'polylang_default_only' => 1,
+				'retranslate_on_apply'  => 1,
+			)
+		);
+
+		$out = CQC_YO_Settings::save( array( 'rendered_rows' => array( 'polylang_default_only', 'retranslate_on_apply' ) ) );
+
+		$this->assertSame( 0, $out['polylang_default_only'] );
+		$this->assertSame( 0, $out['retranslate_on_apply'] );
+	}
+
+	public function test_save_rendered_row_checkbox_checked_is_one() {
+		$this->set_settings( array( 'polylang_default_only' => 0 ) );
+
+		$out = CQC_YO_Settings::save(
+			array(
+				'rendered_rows'         => array( 'polylang_default_only' ),
+				'polylang_default_only' => '1',
+			)
+		);
+
+		$this->assertSame( 1, $out['polylang_default_only'] );
+	}
 }

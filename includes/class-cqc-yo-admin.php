@@ -597,6 +597,7 @@ class CQC_YO_Admin {
 					<tr>
 						<th scope="row">Language (Polylang)</th>
 						<td>
+							<input type="hidden" name="rendered_rows[]" value="polylang_default_only">
 							<label><input type="checkbox" name="polylang_default_only" value="1" <?php checked( $s['polylang_default_only'] ); ?>> Only target posts in the <strong>default language</strong> (<code><?php echo esc_html( (string) pll_default_language( 'slug' ) ); ?></code>)</label>
 							<p class="description">Polylang is active. With this on, posts in other languages are skipped by the preview list, bulk update, cron sweep, and on-save processing.</p>
 						</td>
@@ -606,6 +607,7 @@ class CQC_YO_Admin {
 					<tr>
 						<th scope="row">Re-translate on apply</th>
 						<td>
+							<input type="hidden" name="rendered_rows[]" value="retranslate_on_apply">
 							<label><input type="checkbox" name="retranslate_on_apply" value="1" <?php checked( $s['retranslate_on_apply'] ); ?>> When a change is written to the <strong>live</strong> post, refresh the other-language versions</label>
 							<p class="description">Detected <strong>CQ Auto Featured Image + AI Translate</strong>. After the optimizer applies changes live (Auto mode, or the Dashboard "Apply to live" button), it asks that plugin to re-translate the existing translations of this post. Runs in the background; no effect in Draft mode (nothing is live yet).</p>
 						</td>
