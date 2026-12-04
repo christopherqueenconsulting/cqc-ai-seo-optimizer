@@ -85,7 +85,7 @@
 			$( '#cqc-yo-start' ).prop( 'disabled', false ).show();
 			$( '#cqc-yo-stop' ).hide();
 			if ( bulk.index >= bulk.ids.length && bulk.ids.length ) {
-				$( '#cqc-yo-progress-text' ).append( ' ' + __( '— done.', 'cqc-ai-seo-optimizer' ) );
+				$( '#cqc-yo-progress-text' ).append( document.createTextNode( ' ' + __( '— done.', 'cqc-ai-seo-optimizer' ) ) );
 			}
 			return;
 		}
