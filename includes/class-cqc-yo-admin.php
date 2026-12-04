@@ -79,17 +79,17 @@ class CQC_YO_Admin {
 	 */
 	public function menu() {
 		add_menu_page(
-			__( 'Yoast Optimizer', 'cqc-ai-seo-optimizer' ),
-			__( 'Yoast Optimizer', 'cqc-ai-seo-optimizer' ),
+			__( 'CQC AI SEO Optimizer — Dashboard', 'cqc-ai-seo-optimizer' ),
+			__( 'CQC AI SEO', 'cqc-ai-seo-optimizer' ),
 			self::CAPABILITY,
 			self::MENU_SLUG,
 			array( $this, 'render_dashboard' ),
 			'dashicons-search',
 			81
 		);
-		add_submenu_page( self::MENU_SLUG, __( 'Dashboard & Status', 'cqc-ai-seo-optimizer' ), __( 'Dashboard', 'cqc-ai-seo-optimizer' ), self::CAPABILITY, self::MENU_SLUG, array( $this, 'render_dashboard' ) );
-		add_submenu_page( self::MENU_SLUG, __( 'Bulk Update', 'cqc-ai-seo-optimizer' ), __( 'Bulk Update', 'cqc-ai-seo-optimizer' ), self::CAPABILITY, self::MENU_SLUG . '-bulk', array( $this, 'render_bulk' ) );
-		add_submenu_page( self::MENU_SLUG, __( 'Settings', 'cqc-ai-seo-optimizer' ), __( 'Settings', 'cqc-ai-seo-optimizer' ), self::CAPABILITY, self::MENU_SLUG . '-settings', array( $this, 'render_settings' ) );
+		add_submenu_page( self::MENU_SLUG, __( 'CQC AI SEO Optimizer — Dashboard', 'cqc-ai-seo-optimizer' ), __( 'Dashboard', 'cqc-ai-seo-optimizer' ), self::CAPABILITY, self::MENU_SLUG, array( $this, 'render_dashboard' ) );
+		add_submenu_page( self::MENU_SLUG, __( 'CQC AI SEO Optimizer — Bulk Update', 'cqc-ai-seo-optimizer' ), __( 'Bulk Update', 'cqc-ai-seo-optimizer' ), self::CAPABILITY, self::MENU_SLUG . '-bulk', array( $this, 'render_bulk' ) );
+		add_submenu_page( self::MENU_SLUG, __( 'CQC AI SEO Optimizer — Settings', 'cqc-ai-seo-optimizer' ), __( 'Settings', 'cqc-ai-seo-optimizer' ), self::CAPABILITY, self::MENU_SLUG . '-settings', array( $this, 'render_settings' ) );
 	}
 
 	/**
@@ -166,7 +166,7 @@ class CQC_YO_Admin {
 		);
 		?>
 		<div class="wrap cqc-yo">
-			<h1><?php esc_html_e( 'Yoast Optimizer — Dashboard', 'cqc-ai-seo-optimizer' ); ?></h1>
+			<h1><?php esc_html_e( 'CQC AI SEO Optimizer — Dashboard', 'cqc-ai-seo-optimizer' ); ?></h1>
 
 			<div class="cqc-yo-cards">
 				<?php
@@ -403,7 +403,7 @@ class CQC_YO_Admin {
 		);
 		?>
 		<div class="wrap cqc-yo">
-			<h1><?php esc_html_e( 'Bulk Update', 'cqc-ai-seo-optimizer' ); ?></h1>
+			<h1><?php esc_html_e( 'CQC AI SEO Optimizer — Bulk Update', 'cqc-ai-seo-optimizer' ); ?></h1>
 			<p>
 				<?php
 				echo wp_kses(
@@ -597,7 +597,7 @@ class CQC_YO_Admin {
 		);
 		?>
 		<div class="wrap cqc-yo">
-			<h1><?php esc_html_e( 'Yoast Optimizer — Settings', 'cqc-ai-seo-optimizer' ); ?></h1>
+			<h1><?php esc_html_e( 'CQC AI SEO Optimizer — Settings', 'cqc-ai-seo-optimizer' ); ?></h1>
 			<?php if ( $saved_notice ) : ?>
 				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Settings saved.', 'cqc-ai-seo-optimizer' ); ?></p></div>
 			<?php endif; ?>
