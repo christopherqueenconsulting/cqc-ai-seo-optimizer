@@ -1,0 +1,89 @@
+name: CodeQL
+
+# CodeQL has no PHP support. This scans the plugin's JavaScript (assets/admin.js)
+# and the GitHub Actions workflows. PHP is covered by semgrep.yml.
+# No path filters: a security gate must never sit behind one.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 9 * * 1" # Monday 09:00 UTC: picks up new CodeQL queries without a code change.
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: CodeQL (JavaScript + Actions)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Skip Dependabot PRs: no first-party code changes. Uses the PR author, not
+    # github.actor, because a later push to a fork PR branch can make github.actor
+    # read dependabot[bot] while the PR itself was opened by someone else.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+
+    permissions:
+      security-events: write
+      contents: read
+      actions: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # CodeQL runs only while the repository is public: the CodeQL CLI licence
+      # covers open-source code, and a private repo without GitHub Code Security
+      # cannot receive results anyway. The schedule event payload carries no
+      # repository object, so visibility is read from the API for every trigger.
+      # Fork PRs are analysed but never upload (their token is read-only); their
+      # results stay in the artifact below.
+      - name: Check visibility and upload mode
+        id: upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          private="$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)"
+          if [ "$private" = "false" ]; then
+            echo "public=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "public=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Repository is private: CodeQL analysis skipped."
+          fi
+          if [ "$private" = "false" ] && [ "$IS_FORK_PR" != "true" ]; then
+            echo "mode=always" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=never" >> "$GITHUB_OUTPUT"
+          fi
+          echo "private=$private fork_pr=$IS_FORK_PR"
+
+      - name: Initialize CodeQL
+        if: steps.upload.outputs.public == 'true'
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: javascript-typescript,actions
+          build-mode: none
+
+      - name: Perform CodeQL analysis
+        if: steps.upload.outputs.public == 'true'
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          upload: ${{ steps.upload.outputs.mode }}
+          output: codeql-results
+
+      # Keeps results readable when they are not uploaded (fork PRs).
+      - name: Upload SARIF artifact
+        if: ${{ !cancelled() && steps.upload.outputs.public == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codeql-sarif
+          path: codeql-results
+          retention-days: 7
+          if-no-files-found: ignore

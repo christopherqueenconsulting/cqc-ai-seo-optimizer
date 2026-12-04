@@ -233,7 +233,7 @@ class CQC_YO_Admin {
 						<tr>
 							<td>
 								<?php if ( $edit ) : ?>
-									<a href="<?php echo esc_url( $edit ); ?>"><?php echo esc_html( $title ? $title : '(no title) #' . $pid ); ?></a>
+									<a href="<?php echo esc_url( $edit ); // nosemgrep: php.lang.security.injection.echoed-request.echoed-request -- escaped with esc_url/esc_html; rule does not recognise WP escapers. ?>"><?php echo esc_html( $title ? $title : '(no title) #' . $pid ); ?></a>
 								<?php else : ?>
 									<?php echo esc_html( $title ? $title : '#' . $pid ); ?>
 								<?php endif; ?>
@@ -273,7 +273,7 @@ class CQC_YO_Admin {
 						),
 						admin_url( 'admin.php' )
 					);
-					echo wp_kses_post(
+					echo wp_kses_post( // nosemgrep: php.lang.security.injection.echoed-request.echoed-request -- paged is int-cast, status is sanitize_key, output is wp_kses_post.
 						paginate_links(
 							array(
 								'base'    => $base,
