@@ -39,7 +39,7 @@ A repository ruleset stops `v*` tags from being moved or deleted. Repository adm
 1. The run summary shows `Mode deploy`, the tag you expect and its commit.
 2. The site front page and `wp-admin` load without a critical error.
 3. Yoast Optimizer > Settings shows the **AI-style phrase guard** checkbox (it confirms the new files are live).
-4. After the next cron sweep, the Dashboard shows tracking messages at a plausible rate. Look for "Retried once for AI-style phrases." on some posts and for changes held for review ("AI-style phrases found ... held for review"). None at all, or the same message on every post, is worth a look.
+4. After the next cron sweep (up to 24 hours with the default daily schedule; run **Preview** on one post for an immediate check), the Dashboard shows tracking messages at a plausible rate. Look for "Retried once for AI-style phrases." on some posts and for changes held for review ("AI-style phrases found ... held for review"). None at all, or the same message on every post, is worth a look.
 5. Provider usage (the provider's usage page) is at most about twice the usual. A flagged post can need 2 calls, so a rise is expected, but not much more than double.
 6. If something fails, PHP fatal errors land in the host's PHP error log, or in `wp-content/debug.log` when `WP_DEBUG_LOG` is on.
 
@@ -47,9 +47,19 @@ A repository ruleset stops `v*` tags from being moved or deleted. Repository adm
 
 ## Rolling back to 1.5.0
 
-1. Cancel any background run first (Yoast Optimizer > Bulk Update > **Cancel**). A run left *Running* resumes on the next cron sweep.
-2. In Actions, run *Release & Deploy* on `main` with tag `v1.5.0` and mode `dry-run`. Read the rsync output.
-3. Run it again with mode `deploy`.
+1. Cancel any background run first (Yoast Optimizer > Bulk Update > **Cancel**). A run left *Running* resumes on the next cron sweep, and it keeps the apply mode it was started with.
+2. Set **Apply mode** to **Draft** (Yoast Optimizer > Settings), because 1.5.0 has the long-post bug described below.
+3. In Actions, run *Release & Deploy* on `main` with tag `v1.5.0` and mode `dry-run`. Read the rsync output.
+4. Run it again with mode `deploy`.
+
+**If wp-admin does not load** (for example after a fatal error), do steps 1 and 2 with WP-CLI on the server, from the WordPress root, before step 3:
+
+```
+wp option patch update cqc_yo_run state canceled
+wp option patch update cqc_yo_settings apply_mode draft
+```
+
+A batch stops as soon as the run's state is not `running`. If neither wp-admin nor WP-CLI is available, do not roll back to 1.5.0; ship a fix release instead (see *Release tags* above).
 
 Release 1.5.0 is here: <https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases/tag/v1.5.0>. What changes for the site:
 
@@ -60,7 +70,7 @@ Release 1.5.0 is here: <https://github.com/christopherqueenconsulting/cqc-yoast-
 
 ## If a deploy fails
 
-A push to `main` does not retry it. Deploys use `rsync --delete --delete-delay --delay-updates`. Updated files are staged in a `.~tmp~` folder inside each target folder and renamed into place in rapid succession at the end, and files dropped from the release are deleted after that. An interrupted run usually leaves the previous version. A run that dies during the final renames can leave a mix. This is not atomic, so after a failure check the site and treat it as possibly part-updated until a deploy succeeds. Interrupted runs can leave `.~tmp~` folders in the plugin folder. A later successful deploy normally removes them, but a leftover for a file the next release does not change stays, so delete any `.~tmp~` folder by hand once the site is healthy.
+A push to `main` does not retry it. Deploys use `rsync --delete --delete-delay --delay-updates`. Updated files are staged in a `.~tmp~` folder inside each target folder and renamed into place in rapid succession at the end, and files dropped from the release are deleted after that. An interrupted run usually leaves the previous version. A run that dies during the final renames can leave a mix. This is not atomic, so after a failure check the site and treat it as possibly part-updated until a deploy succeeds. Interrupted runs can leave `.~tmp~` folders in the plugin folder. A later successful deploy normally removes them, but a leftover for a file the next release does not change stays, so delete any `.~tmp~` folder by hand once the site is healthy. That needs SSH or SFTP access to the plugin folder on the host, which the site owner has; the workflow cannot do it.
 
 Dispatch the workflow with the new tag in `deploy` mode. Use **Re-run failed jobs** only if no newer release has deployed since, because re-running an older run deploys its older tag. A deploy that shows as *cancelled* was cancelled by hand or replaced by a newer queued run, so check that a later deploy succeeded. Logs are in that run.
 

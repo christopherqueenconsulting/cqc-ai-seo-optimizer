@@ -32,7 +32,7 @@ Yoast's per-check advice ("meta description too short", "keyphrase not in introd
 - Runs approximations of some of Yoast's own checks on the server to produce a concrete list of issues (see *How it reads Yoast*).
 - Sends the post and issue list to your chosen LLM and asks for targeted fixes.
 - Saves the result **as a draft / revision by default**. The live post is not changed until you approve. (You can switch to auto-apply in settings.)
-- Tracks every post it has assessed in a custom database table. From 1.6.0, a post is reassessed only when its content, title or SEO fields (focus keyphrase, SEO title, meta description) change, including after the plugin's own live write, so a post written live is not sent to the model again by the next sweep unless one of those changes.
+- Tracks every post it has assessed in a custom database table. From 1.6.0, a handled post is reassessed when its content, title or SEO fields (focus keyphrase, SEO title, meta description) change, including after the plugin's own live write, so a post written live is not sent to the model again by the next sweep unless one of those changes. Rows that ended in an error, and forced runs, are processed again regardless; an error row is retried on every sweep, at the cost of one or two LLM calls each time.
 
 ## Features
 
@@ -149,9 +149,9 @@ This makes copy read less machine-written to people. It is not designed to defea
 - **Posts that may have lost their end.** A post that was over 18,000 bytes and was optimized in **Auto** mode, or whose pending change was applied with **Apply to live post** or **Apply all**, may now be about 18,000 bytes or shorter, so do not search by current size. In 1.5.0 the Dashboard history does not say that the body changed. An Auto run recorded status "optimized" with the detail "Changes applied live to the post and Yoast fields.". **Apply to live post** and **Apply all** recorded status "applied" with the detail "Pending changes applied live by admin.". The body change shows in the row's **View** or **Review** block as "Body content". Open that block for rows with either status, find the ones that list "Body content", and compare each post with its previous revision. When WordPress revisions were enabled, a revision was saved before each live write, so restore the full text from the post's **Revisions** screen.
 - **Draft revisions.** Do not restore a revision made by a **Draft** run for a post over 18,000 bytes without checking that it is complete.
 
-**One more pass for posts written by earlier versions.** From 1.6.0, after the plugin writes a post live (Auto mode, **Apply to live post** or **Apply all**), it records the post as written, so the next sweep skips it until its content changes. Rows written by earlier versions still hold the older record. So after upgrading, each post that an earlier version wrote live, and that is still in the ok window or has no focus keyphrase, is processed once more. In Auto mode that is one more LLM call and one more live write for each such post, then it settles. To review that pass instead, set **Apply mode** to **Draft** before upgrading.
+**One more pass for posts written by earlier versions.** From 1.6.0, after the plugin writes a post live (Auto mode, **Apply to live post** or **Apply all**), it records the post as written, so the next sweep skips it until its content changes. Rows written by earlier versions still hold the older record. So after upgrading, each post that an earlier version wrote live, and that is still in the ok window or has no focus keyphrase, is processed once more. That is one or two LLM calls for each such post (two when the guard retries), plus one more live write in Auto mode, then it settles. To review that pass instead, set **Apply mode** to **Draft** before upgrading.
 
-Separately, 1.6.0 fixes a settings bug: saving Settings while Polylang or the translation plugin was inactive switched **Default language only** or the translation refresh off. Settings already switched off that way stay off, so open Settings with those plugins active and check them.
+Separately, 1.6.0 fixes a settings bug: saving Settings while Polylang or the translation plugin was inactive switched **Language (Polylang)** or **Re-translate on apply** off. Settings already switched off that way stay off, so open Settings with those plugins active and check them.
 
 ## Data sent to your LLM provider
 
@@ -264,7 +264,7 @@ Cancel any background run (Yoast Optimizer > Bulk Update > **Cancel**) before yo
 - There is no handling for HTTP 429 or other rate-limit responses. The client makes one request per call with a 60 second timeout. Any non-2xx reply is returned as an error for that post, with no retry or backoff.
 - With the Anthropic provider, the request sets `max_tokens` to 2000. A reply longer than that (for example a full rewrite of a long body) may be cut off, and then the JSON cannot be parsed. The OpenAI and OpenRouter requests set no cap.
 - The loopback request that keeps the background queue moving (when Action Scheduler is not available) sets `sslverify` to false by default, so it works with self-signed certificates on the site's own address. Change it with the `cqc_yo_loopback_sslverify` filter.
-- Every **Apply to live post** (or Auto write) that writes live, on a site with the translation plugin active and the toggle on, triggers re-translation calls and their cost.
+- A live write (**Apply to live post**, **Apply all** or Auto mode) to a post in the default language triggers re-translation calls and their cost, when the translation plugin is active and **Re-translate on apply** is on.
 
 ## File layout
 
