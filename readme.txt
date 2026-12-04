@@ -1,5 +1,5 @@
-=== CQC Optimizer for Yoast SEO ===
-Contributors: TODO-wporg-username
+=== CQC AI SEO Optimizer ===
+Contributors: frostbyte07
 Tags: seo, yoast, ai, meta description, alt text
 Requires at least: 5.8
 Tested up to: 7.1
@@ -12,7 +12,7 @@ Drafts SEO fixes for posts Yoast SEO rates "ok", using an LLM you choose (OpenAI
 
 == Description ==
 
-CQC Optimizer for Yoast SEO finds published posts that Yoast SEO rates "ok" (orange) and uses a large language model (OpenAI, OpenRouter or Anthropic) to draft fixes that should move them toward "good" (green): the meta description, SEO title, focus keyphrase, image alt text and body content.
+CQC AI SEO Optimizer finds published posts that Yoast SEO rates "ok" (orange) and uses a large language model (OpenAI, OpenRouter or Anthropic) to draft fixes that should move them toward "good" (green): the meta description, SEO title, focus keyphrase, image alt text and body content.
 
 You bring your own API key for the provider you choose. The plugin does not include a model or an account, and it does not set a spending limit. Set a budget limit at your provider before you run it on many posts.
 
@@ -78,7 +78,7 @@ Besides the provider you choose, the plugin sends one kind of request on its own
 == Installation ==
 
 1. Upload the plugin folder to `/wp-content/plugins/`, or install it from the Plugins screen in WordPress.
-2. Activate **CQC Optimizer for Yoast SEO** under Plugins. Activation creates the tracking table and schedules the cron sweep.
+2. Activate **CQC AI SEO Optimizer** under Plugins. Activation creates the tracking table and schedules the cron sweep.
 3. Read the **External services** section above. Once a key is saved, on-save processing (on by default) and the cron sweep (daily by default) start sending posts on their own. The sweep cannot be switched off in Settings, only by deactivating the plugin.
 4. Go to **Yoast Optimizer > Settings**, paste an API key for your provider, set the model, and click **Test**. Models named in the plugin are examples, so choose a current model from your provider.
 5. Choose what to fix and the apply mode. Draft is recommended.

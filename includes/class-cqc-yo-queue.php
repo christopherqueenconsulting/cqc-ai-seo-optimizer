@@ -79,7 +79,7 @@ class CQC_YO_Queue {
 		if ( ! in_array( $type, array( self::TYPE_OPTIMIZE, self::TYPE_APPLY, self::TYPE_DISCARD ), true ) ) {
 			return array(
 				'ok'      => false,
-				'message' => __( 'Unknown run type.', 'cqc-optimizer-for-yoast-seo' ),
+				'message' => __( 'Unknown run type.', 'cqc-ai-seo-optimizer' ),
 			);
 		}
 
@@ -87,7 +87,7 @@ class CQC_YO_Queue {
 		if ( $current && self::STATE_RUNNING === $current['state'] ) {
 			return array(
 				'ok'      => false,
-				'message' => __( 'A run is already in progress. Pause or cancel it first.', 'cqc-optimizer-for-yoast-seo' ),
+				'message' => __( 'A run is already in progress. Pause or cancel it first.', 'cqc-ai-seo-optimizer' ),
 			);
 		}
 
@@ -124,7 +124,7 @@ class CQC_YO_Queue {
 
 		if ( empty( $ids ) ) {
 			$run['state']   = self::STATE_DONE;
-			$run['message'] = __( 'Nothing to process — the queue is empty.', 'cqc-optimizer-for-yoast-seo' );
+			$run['message'] = __( 'Nothing to process — the queue is empty.', 'cqc-ai-seo-optimizer' );
 			$this->save_run( $run );
 			return array(
 				'ok'      => true,
@@ -139,7 +139,7 @@ class CQC_YO_Queue {
 		return array(
 			'ok'      => true,
 			/* translators: %d: number of queued items. */
-			'message' => sprintf( __( 'Started — %d item(s) queued.', 'cqc-optimizer-for-yoast-seo' ), count( $ids ) ),
+			'message' => sprintf( __( 'Started — %d item(s) queued.', 'cqc-ai-seo-optimizer' ), count( $ids ) ),
 			'run'     => $this->public_run( $run ),
 		);
 	}
@@ -155,7 +155,7 @@ class CQC_YO_Queue {
 		if ( ! $run ) {
 			return array(
 				'ok'      => false,
-				'message' => __( 'No run to control.', 'cqc-optimizer-for-yoast-seo' ),
+				'message' => __( 'No run to control.', 'cqc-ai-seo-optimizer' ),
 			);
 		}
 
@@ -163,20 +163,20 @@ class CQC_YO_Queue {
 			case 'pause':
 				if ( self::STATE_RUNNING === $run['state'] ) {
 					$run['state']   = self::STATE_PAUSED;
-					$run['message'] = __( 'Paused.', 'cqc-optimizer-for-yoast-seo' );
+					$run['message'] = __( 'Paused.', 'cqc-ai-seo-optimizer' );
 				}
 				break;
 
 			case 'resume':
 				if ( self::STATE_PAUSED === $run['state'] ) {
 					$run['state']      = self::STATE_RUNNING;
-					$run['message']    = __( 'Resumed.', 'cqc-optimizer-for-yoast-seo' );
+					$run['message']    = __( 'Resumed.', 'cqc-ai-seo-optimizer' );
 					$run['updated_at'] = current_time( 'mysql' );
 					$this->save_run( $run );
 					$this->dispatch_next( $run );
 					return array(
 						'ok'      => true,
-						'message' => __( 'Resumed.', 'cqc-optimizer-for-yoast-seo' ),
+						'message' => __( 'Resumed.', 'cqc-ai-seo-optimizer' ),
 						'run'     => $this->public_run( $run ),
 					);
 				}
@@ -184,13 +184,13 @@ class CQC_YO_Queue {
 
 			case 'cancel':
 				$run['state']   = self::STATE_CANCELED;
-				$run['message'] = __( 'Canceled.', 'cqc-optimizer-for-yoast-seo' );
+				$run['message'] = __( 'Canceled.', 'cqc-ai-seo-optimizer' );
 				break;
 
 			default:
 				return array(
 					'ok'      => false,
-					'message' => __( 'Unknown control action.', 'cqc-optimizer-for-yoast-seo' ),
+					'message' => __( 'Unknown control action.', 'cqc-ai-seo-optimizer' ),
 				);
 		}
 
@@ -275,10 +275,10 @@ class CQC_YO_Queue {
 			if ( $run['cursor'] >= $total && self::STATE_RUNNING === $run['state'] ) {
 				$run['state'] = self::STATE_DONE;
 				/* translators: %d: number of processed items. */
-				$run['message'] = sprintf( __( 'Completed — %d processed.', 'cqc-optimizer-for-yoast-seo' ), (int) $run['counts']['processed'] );
+				$run['message'] = sprintf( __( 'Completed — %d processed.', 'cqc-ai-seo-optimizer' ), (int) $run['counts']['processed'] );
 				if ( self::TYPE_APPLY === $run['type'] && ! empty( $run['counts']['skipped'] ) ) {
 					/* translators: %d: number of skipped items. */
-					$run['message'] .= sprintf( __( ' %d skipped (AI-style phrases, or the post is no longer public); review those one by one.', 'cqc-optimizer-for-yoast-seo' ), (int) $run['counts']['skipped'] );
+					$run['message'] .= sprintf( __( ' %d skipped (AI-style phrases, or the post is no longer public); review those one by one.', 'cqc-ai-seo-optimizer' ), (int) $run['counts']['skipped'] );
 				}
 			}
 

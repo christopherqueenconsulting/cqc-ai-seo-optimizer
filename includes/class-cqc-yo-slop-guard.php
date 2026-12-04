@@ -311,9 +311,9 @@ class CQC_YO_Slop_Guard {
 		if ( empty( $flags ) ) {
 			return '';
 		}
-		return '<div class="notice notice-warning inline"><p><strong>' . esc_html__( 'AI-style phrases found:', 'cqc-optimizer-for-yoast-seo' ) . '</strong> '
+		return '<div class="notice notice-warning inline"><p><strong>' . esc_html__( 'AI-style phrases found:', 'cqc-ai-seo-optimizer' ) . '</strong> '
 			. esc_html( self::describe_flags( $flags ) )
-			. esc_html__( '. Check the wording before you apply.', 'cqc-optimizer-for-yoast-seo' ) . '</p></div>';
+			. esc_html__( '. Check the wording before you apply.', 'cqc-ai-seo-optimizer' ) . '</p></div>';
 	}
 
 	/**

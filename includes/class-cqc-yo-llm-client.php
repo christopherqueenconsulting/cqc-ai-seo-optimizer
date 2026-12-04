@@ -100,7 +100,7 @@ class CQC_YO_LLM_Client {
 			return new WP_Error(
 				'cqc_yo_not_ready',
 				/* translators: %s: provider name. */
-				sprintf( __( 'No API key/model configured for provider "%s".', 'cqc-optimizer-for-yoast-seo' ), $this->provider )
+				sprintf( __( 'No API key/model configured for provider "%s".', 'cqc-ai-seo-optimizer' ), $this->provider )
 			);
 		}
 
@@ -178,7 +178,7 @@ class CQC_YO_LLM_Client {
 			return new WP_Error(
 				'cqc_yo_http',
 				/* translators: 1: provider name, 2: HTTP status code, 3: start of the response body. */
-				sprintf( __( '%1$s API error (HTTP %2$d): %3$s', 'cqc-optimizer-for-yoast-seo' ), $this->provider, $code, self::truncate( $raw ) )
+				sprintf( __( '%1$s API error (HTTP %2$d): %3$s', 'cqc-ai-seo-optimizer' ), $this->provider, $code, self::truncate( $raw ) )
 			);
 		}
 
@@ -187,7 +187,7 @@ class CQC_YO_LLM_Client {
 			return new WP_Error(
 				'cqc_yo_parse',
 				/* translators: %s: start of the response body. */
-				sprintf( __( 'Unexpected API response shape: %s', 'cqc-optimizer-for-yoast-seo' ), self::truncate( $raw ) )
+				sprintf( __( 'Unexpected API response shape: %s', 'cqc-ai-seo-optimizer' ), self::truncate( $raw ) )
 			);
 		}
 		return (string) $data['choices'][0]['message']['content'];
@@ -237,7 +237,7 @@ class CQC_YO_LLM_Client {
 			return new WP_Error(
 				'cqc_yo_http',
 				/* translators: 1: HTTP status code, 2: start of the response body. */
-				sprintf( __( 'Anthropic API error (HTTP %1$d): %2$s', 'cqc-optimizer-for-yoast-seo' ), $code, self::truncate( $raw ) )
+				sprintf( __( 'Anthropic API error (HTTP %1$d): %2$s', 'cqc-ai-seo-optimizer' ), $code, self::truncate( $raw ) )
 			);
 		}
 
@@ -246,7 +246,7 @@ class CQC_YO_LLM_Client {
 			return new WP_Error(
 				'cqc_yo_parse',
 				/* translators: %s: start of the response body. */
-				sprintf( __( 'Unexpected Anthropic response shape: %s', 'cqc-optimizer-for-yoast-seo' ), self::truncate( $raw ) )
+				sprintf( __( 'Unexpected Anthropic response shape: %s', 'cqc-ai-seo-optimizer' ), self::truncate( $raw ) )
 			);
 		}
 		return (string) $data['content'][0]['text'];
@@ -282,7 +282,7 @@ class CQC_YO_LLM_Client {
 		return new WP_Error(
 			'cqc_yo_json',
 			/* translators: %s: start of the model output. */
-			sprintf( __( 'Could not parse JSON from model output: %s', 'cqc-optimizer-for-yoast-seo' ), self::truncate( $text ) )
+			sprintf( __( 'Could not parse JSON from model output: %s', 'cqc-ai-seo-optimizer' ), self::truncate( $text ) )
 		);
 	}
 
@@ -308,7 +308,7 @@ class CQC_YO_LLM_Client {
 			return array(
 				'ok'      => false,
 				/* translators: %s: provider name. */
-				'message' => sprintf( __( 'Provider "%s" has no API key or model set.', 'cqc-optimizer-for-yoast-seo' ), $this->provider ),
+				'message' => sprintf( __( 'Provider "%s" has no API key or model set.', 'cqc-ai-seo-optimizer' ), $this->provider ),
 			);
 		}
 		$res = $this->complete_json(
@@ -324,7 +324,7 @@ class CQC_YO_LLM_Client {
 		return array(
 			'ok'      => true,
 			/* translators: 1: provider name, 2: model name. */
-			'message' => sprintf( __( 'Connected to %1$s using model %2$s.', 'cqc-optimizer-for-yoast-seo' ), $this->provider, $this->model ),
+			'message' => sprintf( __( 'Connected to %1$s using model %2$s.', 'cqc-ai-seo-optimizer' ), $this->provider, $this->model ),
 		);
 	}
 }

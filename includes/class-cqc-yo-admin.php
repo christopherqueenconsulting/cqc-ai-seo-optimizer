@@ -79,17 +79,17 @@ class CQC_YO_Admin {
 	 */
 	public function menu() {
 		add_menu_page(
-			__( 'Yoast Optimizer', 'cqc-optimizer-for-yoast-seo' ),
-			__( 'Yoast Optimizer', 'cqc-optimizer-for-yoast-seo' ),
+			__( 'Yoast Optimizer', 'cqc-ai-seo-optimizer' ),
+			__( 'Yoast Optimizer', 'cqc-ai-seo-optimizer' ),
 			self::CAPABILITY,
 			self::MENU_SLUG,
 			array( $this, 'render_dashboard' ),
 			'dashicons-search',
 			81
 		);
-		add_submenu_page( self::MENU_SLUG, __( 'Dashboard & Status', 'cqc-optimizer-for-yoast-seo' ), __( 'Dashboard', 'cqc-optimizer-for-yoast-seo' ), self::CAPABILITY, self::MENU_SLUG, array( $this, 'render_dashboard' ) );
-		add_submenu_page( self::MENU_SLUG, __( 'Bulk Update', 'cqc-optimizer-for-yoast-seo' ), __( 'Bulk Update', 'cqc-optimizer-for-yoast-seo' ), self::CAPABILITY, self::MENU_SLUG . '-bulk', array( $this, 'render_bulk' ) );
-		add_submenu_page( self::MENU_SLUG, __( 'Settings', 'cqc-optimizer-for-yoast-seo' ), __( 'Settings', 'cqc-optimizer-for-yoast-seo' ), self::CAPABILITY, self::MENU_SLUG . '-settings', array( $this, 'render_settings' ) );
+		add_submenu_page( self::MENU_SLUG, __( 'Dashboard & Status', 'cqc-ai-seo-optimizer' ), __( 'Dashboard', 'cqc-ai-seo-optimizer' ), self::CAPABILITY, self::MENU_SLUG, array( $this, 'render_dashboard' ) );
+		add_submenu_page( self::MENU_SLUG, __( 'Bulk Update', 'cqc-ai-seo-optimizer' ), __( 'Bulk Update', 'cqc-ai-seo-optimizer' ), self::CAPABILITY, self::MENU_SLUG . '-bulk', array( $this, 'render_bulk' ) );
+		add_submenu_page( self::MENU_SLUG, __( 'Settings', 'cqc-ai-seo-optimizer' ), __( 'Settings', 'cqc-ai-seo-optimizer' ), self::CAPABILITY, self::MENU_SLUG . '-settings', array( $this, 'render_settings' ) );
 	}
 
 	/**
@@ -104,7 +104,7 @@ class CQC_YO_Admin {
 		}
 		wp_enqueue_style( 'cqc-yo-admin', CQC_YO_URL . 'assets/admin.css', array(), CQC_YO_VERSION );
 		wp_enqueue_script( 'cqc-yo-admin', CQC_YO_URL . 'assets/admin.js', array( 'jquery', 'wp-i18n' ), CQC_YO_VERSION, true );
-		wp_set_script_translations( 'cqc-yo-admin', 'cqc-optimizer-for-yoast-seo' );
+		wp_set_script_translations( 'cqc-yo-admin', 'cqc-ai-seo-optimizer' );
 		wp_localize_script(
 			'cqc-yo-admin',
 			'CQC_YO',
@@ -130,8 +130,8 @@ class CQC_YO_Admin {
 		}
 		printf(
 			'<div class="notice notice-warning"><p><strong>%1$s</strong> %2$s</p></div>',
-			esc_html__( 'CQC Optimizer for Yoast SEO:', 'cqc-optimizer-for-yoast-seo' ),
-			esc_html__( 'Yoast SEO does not appear to be active. The plugin reads Yoast scores and meta — install/activate Yoast SEO for full functionality.', 'cqc-optimizer-for-yoast-seo' )
+			esc_html__( 'CQC AI SEO Optimizer:', 'cqc-ai-seo-optimizer' ),
+			esc_html__( 'Yoast SEO does not appear to be active. The plugin reads Yoast scores and meta — install/activate Yoast SEO for full functionality.', 'cqc-ai-seo-optimizer' )
 		);
 	}
 
@@ -166,16 +166,16 @@ class CQC_YO_Admin {
 		);
 		?>
 		<div class="wrap cqc-yo">
-			<h1><?php esc_html_e( 'Yoast Optimizer — Dashboard', 'cqc-optimizer-for-yoast-seo' ); ?></h1>
+			<h1><?php esc_html_e( 'Yoast Optimizer — Dashboard', 'cqc-ai-seo-optimizer' ); ?></h1>
 
 			<div class="cqc-yo-cards">
 				<?php
 				$labels = array(
-					CQC_YO_DB::STATUS_OPTIMIZED => __( 'Optimized (pending review)', 'cqc-optimizer-for-yoast-seo' ),
-					CQC_YO_DB::STATUS_APPLIED   => __( 'Applied live', 'cqc-optimizer-for-yoast-seo' ),
-					CQC_YO_DB::STATUS_NOCHANGE  => __( 'No change needed', 'cqc-optimizer-for-yoast-seo' ),
-					CQC_YO_DB::STATUS_SKIPPED   => __( 'Skipped', 'cqc-optimizer-for-yoast-seo' ),
-					CQC_YO_DB::STATUS_ERROR     => __( 'Errors', 'cqc-optimizer-for-yoast-seo' ),
+					CQC_YO_DB::STATUS_OPTIMIZED => __( 'Optimized (pending review)', 'cqc-ai-seo-optimizer' ),
+					CQC_YO_DB::STATUS_APPLIED   => __( 'Applied live', 'cqc-ai-seo-optimizer' ),
+					CQC_YO_DB::STATUS_NOCHANGE  => __( 'No change needed', 'cqc-ai-seo-optimizer' ),
+					CQC_YO_DB::STATUS_SKIPPED   => __( 'Skipped', 'cqc-ai-seo-optimizer' ),
+					CQC_YO_DB::STATUS_ERROR     => __( 'Errors', 'cqc-ai-seo-optimizer' ),
 				);
 				foreach ( $labels as $key => $label ) :
 					?>
@@ -191,7 +191,7 @@ class CQC_YO_Admin {
 					<?php
 					printf(
 						/* translators: 1: date and time of the last cron sweep, 2: number of posts processed, 3: number of posts found. */
-						esc_html__( 'Last cron sweep: %1$s — processed %2$d of %3$d found.', 'cqc-optimizer-for-yoast-seo' ),
+						esc_html__( 'Last cron sweep: %1$s — processed %2$d of %3$d found.', 'cqc-ai-seo-optimizer' ),
 						esc_html( $last_cron['time'] ),
 						(int) $last_cron['processed'],
 						(int) $last_cron['found']
@@ -204,32 +204,32 @@ class CQC_YO_Admin {
 			$pending = CQC_YO_DB::count_pending();
 			?>
 			<div class="cqc-yo-pending-bar" id="cqc-yo-pending-bar" style="<?php echo $pending ? '' : 'display:none;'; ?>margin:16px 0;padding:12px 16px;background:#fff;border:1px solid #dcdcde;border-left:4px solid #2271b1;border-radius:4px;">
-				<strong><?php esc_html_e( 'Review queue:', 'cqc-optimizer-for-yoast-seo' ); ?></strong>
+				<strong><?php esc_html_e( 'Review queue:', 'cqc-ai-seo-optimizer' ); ?></strong>
 				<?php
 				echo wp_kses(
 					sprintf(
 						/* translators: %s: number of pending posts, in a span element. */
-						__( '%s post(s) have optimized changes awaiting approval. While the AI-style phrase guard is on, <em>Apply all</em> skips any with AI-style phrases flagged; apply those one at a time after you check the wording.', 'cqc-optimizer-for-yoast-seo' ),
+						__( '%s post(s) have optimized changes awaiting approval. While the AI-style phrase guard is on, <em>Apply all</em> skips any with AI-style phrases flagged; apply those one at a time after you check the wording.', 'cqc-ai-seo-optimizer' ),
 						'<span id="cqc-yo-pending-count">' . (int) $pending . '</span>'
 					),
 					$allowed
 				);
 				?>
 				<span style="margin-left:8px;">
-					<button class="button button-primary cqc-yo-run-apply-all" data-type="apply_pending"><?php esc_html_e( 'Apply all', 'cqc-optimizer-for-yoast-seo' ); ?></button>
-					<button class="button cqc-yo-run-apply-all" data-type="discard_pending"><?php esc_html_e( 'Discard all', 'cqc-optimizer-for-yoast-seo' ); ?></button>
+					<button class="button button-primary cqc-yo-run-apply-all" data-type="apply_pending"><?php esc_html_e( 'Apply all', 'cqc-ai-seo-optimizer' ); ?></button>
+					<button class="button cqc-yo-run-apply-all" data-type="discard_pending"><?php esc_html_e( 'Discard all', 'cqc-ai-seo-optimizer' ); ?></button>
 				</span>
-				<p class="description" style="margin:6px 0 0;"><?php esc_html_e( 'Applies (or discards) every pending change in the background — you can close this tab.', 'cqc-optimizer-for-yoast-seo' ); ?></p>
+				<p class="description" style="margin:6px 0 0;"><?php esc_html_e( 'Applies (or discards) every pending change in the background — you can close this tab.', 'cqc-ai-seo-optimizer' ); ?></p>
 			</div>
 
 			<?php $this->render_run_panel(); ?>
 
-			<h2 style="margin-top:20px;"><?php esc_html_e( 'History', 'cqc-optimizer-for-yoast-seo' ); ?></h2>
+			<h2 style="margin-top:20px;"><?php esc_html_e( 'History', 'cqc-ai-seo-optimizer' ); ?></h2>
 			<form method="get">
 				<input type="hidden" name="page" value="<?php echo esc_attr( self::MENU_SLUG ); ?>">
-				<label><?php esc_html_e( 'Filter:', 'cqc-optimizer-for-yoast-seo' ); ?>
+				<label><?php esc_html_e( 'Filter:', 'cqc-ai-seo-optimizer' ); ?>
 					<select name="fstatus" onchange="this.form.submit()">
-						<option value=""><?php esc_html_e( 'All', 'cqc-optimizer-for-yoast-seo' ); ?></option>
+						<option value=""><?php esc_html_e( 'All', 'cqc-ai-seo-optimizer' ); ?></option>
 						<?php foreach ( $labels as $key => $label ) : ?>
 							<option value="<?php echo esc_attr( $key ); ?>" <?php selected( $status, $key ); ?>><?php echo esc_html( $label ); ?></option>
 						<?php endforeach; ?>
@@ -240,19 +240,19 @@ class CQC_YO_Admin {
 			<table class="widefat striped cqc-yo-table">
 				<thead>
 					<tr>
-						<th><?php esc_html_e( 'Post', 'cqc-optimizer-for-yoast-seo' ); ?></th>
-						<th><?php esc_html_e( 'Status', 'cqc-optimizer-for-yoast-seo' ); ?></th>
-						<th><?php esc_html_e( 'SEO score', 'cqc-optimizer-for-yoast-seo' ); ?></th>
-						<th><?php esc_html_e( 'Keyphrase', 'cqc-optimizer-for-yoast-seo' ); ?></th>
-						<th><?php esc_html_e( 'Provider', 'cqc-optimizer-for-yoast-seo' ); ?></th>
-						<th><?php esc_html_e( 'Detail', 'cqc-optimizer-for-yoast-seo' ); ?></th>
-						<th><?php esc_html_e( 'Updated', 'cqc-optimizer-for-yoast-seo' ); ?></th>
-						<th><?php esc_html_e( 'Actions', 'cqc-optimizer-for-yoast-seo' ); ?></th>
+						<th><?php esc_html_e( 'Post', 'cqc-ai-seo-optimizer' ); ?></th>
+						<th><?php esc_html_e( 'Status', 'cqc-ai-seo-optimizer' ); ?></th>
+						<th><?php esc_html_e( 'SEO score', 'cqc-ai-seo-optimizer' ); ?></th>
+						<th><?php esc_html_e( 'Keyphrase', 'cqc-ai-seo-optimizer' ); ?></th>
+						<th><?php esc_html_e( 'Provider', 'cqc-ai-seo-optimizer' ); ?></th>
+						<th><?php esc_html_e( 'Detail', 'cqc-ai-seo-optimizer' ); ?></th>
+						<th><?php esc_html_e( 'Updated', 'cqc-ai-seo-optimizer' ); ?></th>
+						<th><?php esc_html_e( 'Actions', 'cqc-ai-seo-optimizer' ); ?></th>
 					</tr>
 				</thead>
 				<tbody>
 				<?php if ( empty( $rows ) ) : ?>
-					<tr><td colspan="8"><?php esc_html_e( 'No records yet. Run a bulk update or save a post to get started.', 'cqc-optimizer-for-yoast-seo' ); ?></td></tr>
+					<tr><td colspan="8"><?php esc_html_e( 'No records yet. Run a bulk update or save a post to get started.', 'cqc-ai-seo-optimizer' ); ?></td></tr>
 				<?php else : ?>
 					<?php foreach ( $rows as $row ) : ?>
 						<?php
@@ -265,7 +265,7 @@ class CQC_YO_Admin {
 						<tr>
 							<td>
 								<?php if ( $edit ) : ?>
-									<a href="<?php echo esc_url( $edit ); // nosemgrep: php.lang.security.injection.echoed-request.echoed-request -- escaped with esc_url/esc_html; rule does not recognise WP escapers. ?>"><?php echo esc_html( $title ? $title : sprintf( /* translators: %d: post ID. */ __( '(no title) #%d', 'cqc-optimizer-for-yoast-seo' ), $pid ) ); ?></a>
+									<a href="<?php echo esc_url( $edit ); // nosemgrep: php.lang.security.injection.echoed-request.echoed-request -- escaped with esc_url/esc_html; rule does not recognise WP escapers. ?>"><?php echo esc_html( $title ? $title : sprintf( /* translators: %d: post ID. */ __( '(no title) #%d', 'cqc-ai-seo-optimizer' ), $pid ) ); ?></a>
 								<?php else : ?>
 									<?php echo esc_html( $title ? $title : '#' . $pid ); ?>
 								<?php endif; ?>
@@ -278,9 +278,9 @@ class CQC_YO_Admin {
 							<td><?php echo esc_html( (string) $row['updated_at'] ); ?></td>
 							<td>
 								<?php if ( ! empty( $pending ) && is_array( $pending ) ) : ?>
-									<button class="button button-small cqc-yo-review" data-post="<?php echo esc_attr( $pid ); ?>"><?php esc_html_e( 'Review', 'cqc-optimizer-for-yoast-seo' ); ?></button>
+									<button class="button button-small cqc-yo-review" data-post="<?php echo esc_attr( $pid ); ?>"><?php esc_html_e( 'Review', 'cqc-ai-seo-optimizer' ); ?></button>
 								<?php elseif ( ! empty( $changes ) ) : ?>
-									<button class="button button-small cqc-yo-review" data-post="<?php echo esc_attr( $pid ); ?>"><?php esc_html_e( 'View', 'cqc-optimizer-for-yoast-seo' ); ?></button>
+									<button class="button button-small cqc-yo-review" data-post="<?php echo esc_attr( $pid ); ?>"><?php esc_html_e( 'View', 'cqc-ai-seo-optimizer' ); ?></button>
 								<?php endif; ?>
 							</td>
 						</tr>
@@ -336,26 +336,26 @@ class CQC_YO_Admin {
 		echo '<div class="cqc-yo-changes">';
 
 		if ( empty( $changes ) ) {
-			echo '<p>' . esc_html__( 'No stored change detail.', 'cqc-optimizer-for-yoast-seo' ) . '</p></div>';
+			echo '<p>' . esc_html__( 'No stored change detail.', 'cqc-ai-seo-optimizer' ) . '</p></div>';
 			return;
 		}
 
 		$rows = array(
-			'seo_title'        => array( __( 'SEO title', 'cqc-optimizer-for-yoast-seo' ), $meta['seo_title'] ),
-			'meta_description' => array( __( 'Meta description', 'cqc-optimizer-for-yoast-seo' ), $meta['meta_description'] ),
-			'focus_keyphrase'  => array( __( 'Focus keyphrase', 'cqc-optimizer-for-yoast-seo' ), $meta['focus_keyphrase'] ),
+			'seo_title'        => array( __( 'SEO title', 'cqc-ai-seo-optimizer' ), $meta['seo_title'] ),
+			'meta_description' => array( __( 'Meta description', 'cqc-ai-seo-optimizer' ), $meta['meta_description'] ),
+			'focus_keyphrase'  => array( __( 'Focus keyphrase', 'cqc-ai-seo-optimizer' ), $meta['focus_keyphrase'] ),
 		);
 		foreach ( $rows as $key => $info ) {
 			if ( ! isset( $changes[ $key ] ) ) {
 				continue;
 			}
 			echo '<div class="cqc-yo-diff"><strong>' . esc_html( $info[0] ) . '</strong>';
-			echo '<div class="cqc-yo-before"><em>' . esc_html__( 'Before:', 'cqc-optimizer-for-yoast-seo' ) . '</em> ' . esc_html( '' !== $info[1] ? $info[1] : __( '(empty)', 'cqc-optimizer-for-yoast-seo' ) ) . '</div>';
-			echo '<div class="cqc-yo-after"><em>' . esc_html__( 'After:', 'cqc-optimizer-for-yoast-seo' ) . '</em> ' . esc_html( $changes[ $key ] ) . '</div></div>';
+			echo '<div class="cqc-yo-before"><em>' . esc_html__( 'Before:', 'cqc-ai-seo-optimizer' ) . '</em> ' . esc_html( '' !== $info[1] ? $info[1] : __( '(empty)', 'cqc-ai-seo-optimizer' ) ) . '</div>';
+			echo '<div class="cqc-yo-after"><em>' . esc_html__( 'After:', 'cqc-ai-seo-optimizer' ) . '</em> ' . esc_html( $changes[ $key ] ) . '</div></div>';
 		}
 
 		if ( isset( $changes['image_alts'] ) && is_array( $changes['image_alts'] ) ) {
-			echo '<div class="cqc-yo-diff"><strong>' . esc_html__( 'Image alt text', 'cqc-optimizer-for-yoast-seo' ) . '</strong>';
+			echo '<div class="cqc-yo-diff"><strong>' . esc_html__( 'Image alt text', 'cqc-ai-seo-optimizer' ) . '</strong>';
 			foreach ( $changes['image_alts'] as $src => $alt ) {
 				echo '<div class="cqc-yo-after"><code>' . esc_html( basename( (string) $src ) ) . '</code> → ' . esc_html( $alt ) . '</div>';
 			}
@@ -363,11 +363,11 @@ class CQC_YO_Admin {
 		}
 
 		if ( isset( $changes['body_html'] ) ) {
-			echo '<div class="cqc-yo-diff"><strong>' . esc_html__( 'Body content', 'cqc-optimizer-for-yoast-seo' ) . '</strong> <span class="description">' . esc_html__( '(revised — restore from the post\'s Revisions screen, or apply below)', 'cqc-optimizer-for-yoast-seo' ) . '</span></div>';
+			echo '<div class="cqc-yo-diff"><strong>' . esc_html__( 'Body content', 'cqc-ai-seo-optimizer' ) . '</strong> <span class="description">' . esc_html__( '(revised — restore from the post\'s Revisions screen, or apply below)', 'cqc-ai-seo-optimizer' ) . '</span></div>';
 		}
 
 		if ( ! empty( $changes['notes'] ) ) {
-			echo '<p class="description">' . esc_html__( 'Model notes:', 'cqc-optimizer-for-yoast-seo' ) . ' ' . esc_html( $changes['notes'] ) . '</p>';
+			echo '<p class="description">' . esc_html__( 'Model notes:', 'cqc-ai-seo-optimizer' ) . ' ' . esc_html( $changes['notes'] ) . '</p>';
 		}
 
 		if ( ! empty( $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] ) ) {
@@ -376,8 +376,8 @@ class CQC_YO_Admin {
 
 		if ( $is_pending ) {
 			echo '<p class="cqc-yo-actions">';
-			echo '<button class="button button-primary cqc-yo-apply" data-post="' . esc_attr( $pid ) . '">' . esc_html__( 'Apply to live post', 'cqc-optimizer-for-yoast-seo' ) . '</button> ';
-			echo '<button class="button cqc-yo-discard" data-post="' . esc_attr( $pid ) . '">' . esc_html__( 'Discard', 'cqc-optimizer-for-yoast-seo' ) . '</button>';
+			echo '<button class="button button-primary cqc-yo-apply" data-post="' . esc_attr( $pid ) . '">' . esc_html__( 'Apply to live post', 'cqc-ai-seo-optimizer' ) . '</button> ';
+			echo '<button class="button cqc-yo-discard" data-post="' . esc_attr( $pid ) . '">' . esc_html__( 'Discard', 'cqc-ai-seo-optimizer' ) . '</button>';
 			echo ' <span class="cqc-yo-action-result"></span>';
 			echo '</p>';
 		}
@@ -403,17 +403,17 @@ class CQC_YO_Admin {
 		);
 		?>
 		<div class="wrap cqc-yo">
-			<h1><?php esc_html_e( 'Bulk Update', 'cqc-optimizer-for-yoast-seo' ); ?></h1>
+			<h1><?php esc_html_e( 'Bulk Update', 'cqc-ai-seo-optimizer' ); ?></h1>
 			<p>
 				<?php
 				echo wp_kses(
 					sprintf(
 						/* translators: 1: lowest score of the "ok" window, 2: highest score of the "ok" window, 3: provider name, 4: apply mode. */
-						__( 'This scans published posts whose Yoast SEO score is in the "ok" range (%1$d–%2$d), then uses %3$s to generate improvements. Apply mode is %4$s.', 'cqc-optimizer-for-yoast-seo' ),
+						__( 'This scans published posts whose Yoast SEO score is in the "ok" range (%1$d–%2$d), then uses %3$s to generate improvements. Apply mode is %4$s.', 'cqc-ai-seo-optimizer' ),
 						(int) $settings['min_score'],
 						(int) $settings['max_score'],
 						'<strong>' . esc_html( $settings['default_provider'] ) . '</strong>',
-						'<strong>' . ( 'auto' === $settings['apply_mode'] ? esc_html__( 'Auto (writes live)', 'cqc-optimizer-for-yoast-seo' ) : esc_html__( 'Draft (pending review)', 'cqc-optimizer-for-yoast-seo' ) ) . '</strong>'
+						'<strong>' . ( 'auto' === $settings['apply_mode'] ? esc_html__( 'Auto (writes live)', 'cqc-ai-seo-optimizer' ) : esc_html__( 'Draft (pending review)', 'cqc-ai-seo-optimizer' ) ) . '</strong>'
 					),
 					$allowed
 				);
@@ -426,8 +426,8 @@ class CQC_YO_Admin {
 					echo wp_kses(
 						sprintf(
 							/* translators: %s: link to the Settings page. */
-							__( 'The default provider has no API key set. Add one under %s first.', 'cqc-optimizer-for-yoast-seo' ),
-							'<a href="' . esc_url( admin_url( 'admin.php?page=' . self::MENU_SLUG . '-settings' ) ) . '">' . esc_html__( 'Settings', 'cqc-optimizer-for-yoast-seo' ) . '</a>'
+							__( 'The default provider has no API key set. Add one under %s first.', 'cqc-ai-seo-optimizer' ),
+							'<a href="' . esc_url( admin_url( 'admin.php?page=' . self::MENU_SLUG . '-settings' ) ) . '">' . esc_html__( 'Settings', 'cqc-ai-seo-optimizer' ) . '</a>'
 						),
 						array( 'a' => array( 'href' => array() ) )
 					);
@@ -444,44 +444,44 @@ class CQC_YO_Admin {
 			$preview_candidates = array_slice( $this->optimizer->find_candidates( $settings, 200, false ), 0, 50 );
 			?>
 			<div class="cqc-yo-preview-box card" style="max-width:none;padding:12px 16px;margin-bottom:16px;">
-				<h2 style="margin-top:0;"><?php esc_html_e( 'Preview a single post', 'cqc-optimizer-for-yoast-seo' ); ?></h2>
-				<p class="description"><?php echo wp_kses( __( 'Dry run one post — see exactly what would change. <strong>Nothing is written</strong> to the post or database, but the post\'s text and SEO fields are sent to your LLM provider, as in a real run (a flagged post can cost a second call). Use this to test before running bulk or enabling Auto mode.', 'cqc-optimizer-for-yoast-seo' ), $allowed ); ?></p>
+				<h2 style="margin-top:0;"><?php esc_html_e( 'Preview a single post', 'cqc-ai-seo-optimizer' ); ?></h2>
+				<p class="description"><?php echo wp_kses( __( 'Dry run one post — see exactly what would change. <strong>Nothing is written</strong> to the post or database, but the post\'s text and SEO fields are sent to your LLM provider, as in a real run (a flagged post can cost a second call). Use this to test before running bulk or enabling Auto mode.', 'cqc-ai-seo-optimizer' ), $allowed ); ?></p>
 				<p class="description">
 						<?php
 						echo wp_kses(
 							sprintf(
 								/* translators: 1: lowest score of the "ok" window, 2: highest score of the "ok" window. */
-								__( 'The list below holds the same <strong>candidates</strong> bulk would process: posts scoring %1$d–%2$d ("ok")', 'cqc-optimizer-for-yoast-seo' ),
+								__( 'The list below holds the same <strong>candidates</strong> bulk would process: posts scoring %1$d–%2$d ("ok")', 'cqc-ai-seo-optimizer' ),
 								(int) $settings['min_score'],
 								(int) $settings['max_score']
 							),
 							$allowed
 						);
 						if ( ! empty( $settings['fix_focus_kw'] ) && ! empty( $settings['include_no_keyphrase'] ) ) {
-							echo esc_html__( ', plus posts with no focus keyphrase', 'cqc-optimizer-for-yoast-seo' );
+							echo esc_html__( ', plus posts with no focus keyphrase', 'cqc-ai-seo-optimizer' );
 						}
 						if ( ! empty( $settings['polylang_default_only'] ) && function_exists( 'pll_default_language' ) ) {
 							echo esc_html(
 								sprintf(
 									/* translators: %s: language code of the site's default language. */
-									__( ' — default language (%s) only', 'cqc-optimizer-for-yoast-seo' ),
+									__( ' — default language (%s) only', 'cqc-ai-seo-optimizer' ),
 									(string) pll_default_language( 'slug' )
 								)
 							);
 						}
-						echo esc_html__( '. To preview any other published, public post without a password, type its ID. Drafts, scheduled, private and password-protected posts are never sent.', 'cqc-optimizer-for-yoast-seo' );
+						echo esc_html__( '. To preview any other published, public post without a password, type its ID. Drafts, scheduled, private and password-protected posts are never sent.', 'cqc-ai-seo-optimizer' );
 						?>
 					</p>
 				<p>
 					<select id="cqc-yo-preview-select" style="min-width:320px;max-width:100%;">
-						<option value=""><?php esc_html_e( '— choose a candidate post —', 'cqc-optimizer-for-yoast-seo' ); ?></option>
+						<option value=""><?php esc_html_e( '— choose a candidate post —', 'cqc-ai-seo-optimizer' ); ?></option>
 						<?php foreach ( $preview_candidates as $cid ) : ?>
-							<option value="<?php echo esc_attr( $cid ); ?>"><?php echo esc_html( ( get_the_title( $cid ) ? get_the_title( $cid ) : __( '(no title)', 'cqc-optimizer-for-yoast-seo' ) ) . ' (#' . $cid . ')' ); ?></option>
+							<option value="<?php echo esc_attr( $cid ); ?>"><?php echo esc_html( ( get_the_title( $cid ) ? get_the_title( $cid ) : __( '(no title)', 'cqc-ai-seo-optimizer' ) ) . ' (#' . $cid . ')' ); ?></option>
 						<?php endforeach; ?>
 					</select>
-					<span style="margin:0 6px;"><?php esc_html_e( 'or post ID', 'cqc-optimizer-for-yoast-seo' ); ?></span>
-					<input type="number" id="cqc-yo-preview-id" min="1" style="width:110px;" placeholder="<?php echo esc_attr_x( 'e.g. 123', 'example post ID', 'cqc-optimizer-for-yoast-seo' ); ?>">
-					<button class="button button-secondary" id="cqc-yo-preview-btn" <?php disabled( ! $ready ); ?>><?php esc_html_e( 'Preview', 'cqc-optimizer-for-yoast-seo' ); ?></button>
+					<span style="margin:0 6px;"><?php esc_html_e( 'or post ID', 'cqc-ai-seo-optimizer' ); ?></span>
+					<input type="number" id="cqc-yo-preview-id" min="1" style="width:110px;" placeholder="<?php echo esc_attr_x( 'e.g. 123', 'example post ID', 'cqc-ai-seo-optimizer' ); ?>">
+					<button class="button button-secondary" id="cqc-yo-preview-btn" <?php disabled( ! $ready ); ?>><?php esc_html_e( 'Preview', 'cqc-ai-seo-optimizer' ); ?></button>
 					<span class="spinner" id="cqc-yo-preview-spinner" style="float:none;"></span>
 				</p>
 				<div id="cqc-yo-preview-result"></div>
@@ -489,39 +489,39 @@ class CQC_YO_Admin {
 
 			<table class="form-table" role="presentation">
 				<tr>
-					<th scope="row"><?php esc_html_e( 'Apply mode for this run', 'cqc-optimizer-for-yoast-seo' ); ?></th>
+					<th scope="row"><?php esc_html_e( 'Apply mode for this run', 'cqc-ai-seo-optimizer' ); ?></th>
 					<td>
 						<label><input type="radio" name="cqc-yo-apply-mode" value="inherit" checked>
 								<?php
 								echo wp_kses(
 									sprintf(
 										/* translators: %s: the apply mode set in Settings (Auto or Draft), in bold. */
-										__( 'Use my Settings default (%s)', 'cqc-optimizer-for-yoast-seo' ),
-										'<strong>' . ( 'auto' === $settings['apply_mode'] ? esc_html__( 'Auto — writes live', 'cqc-optimizer-for-yoast-seo' ) : esc_html__( 'Draft — pending review', 'cqc-optimizer-for-yoast-seo' ) ) . '</strong>'
+										__( 'Use my Settings default (%s)', 'cqc-ai-seo-optimizer' ),
+										'<strong>' . ( 'auto' === $settings['apply_mode'] ? esc_html__( 'Auto — writes live', 'cqc-ai-seo-optimizer' ) : esc_html__( 'Draft — pending review', 'cqc-ai-seo-optimizer' ) ) . '</strong>'
 									),
 									$allowed
 								);
 								?>
 							</label><br>
-							<label><input type="radio" name="cqc-yo-apply-mode" value="draft"> <?php esc_html_e( 'Draft / review — never touch the live post', 'cqc-optimizer-for-yoast-seo' ); ?></label><br>
-							<label><input type="radio" name="cqc-yo-apply-mode" value="auto"> <?php esc_html_e( 'Auto — write changes to live posts immediately', 'cqc-optimizer-for-yoast-seo' ); ?></label>
+							<label><input type="radio" name="cqc-yo-apply-mode" value="draft"> <?php esc_html_e( 'Draft / review — never touch the live post', 'cqc-ai-seo-optimizer' ); ?></label><br>
+							<label><input type="radio" name="cqc-yo-apply-mode" value="auto"> <?php esc_html_e( 'Auto — write changes to live posts immediately', 'cqc-ai-seo-optimizer' ); ?></label>
 					</td>
 				</tr>
 				<tr>
-					<th scope="row"><?php esc_html_e( 'Options', 'cqc-optimizer-for-yoast-seo' ); ?></th>
-					<td><label><input type="checkbox" id="cqc-yo-force"> <?php esc_html_e( 'Re-process posts even if already handled', 'cqc-optimizer-for-yoast-seo' ); ?></label></td>
+					<th scope="row"><?php esc_html_e( 'Options', 'cqc-ai-seo-optimizer' ); ?></th>
+					<td><label><input type="checkbox" id="cqc-yo-force"> <?php esc_html_e( 'Re-process posts even if already handled', 'cqc-ai-seo-optimizer' ); ?></label></td>
 				</tr>
 			</table>
 
 			<p>
-				<button class="button button-primary button-hero" id="cqc-yo-run-optimize" <?php disabled( ! $ready ); ?>><?php esc_html_e( 'Queue full optimization (background)', 'cqc-optimizer-for-yoast-seo' ); ?></button>
+				<button class="button button-primary button-hero" id="cqc-yo-run-optimize" <?php disabled( ! $ready ); ?>><?php esc_html_e( 'Queue full optimization (background)', 'cqc-ai-seo-optimizer' ); ?></button>
 			</p>
 			<p class="description" style="max-width:760px;">
-				<?php echo wp_kses( __( 'Finds <strong>every</strong> "ok" candidate and processes them on the server in small batches — you can close this tab and it keeps going.', 'cqc-optimizer-for-yoast-seo' ), $allowed ); ?>
+				<?php echo wp_kses( __( 'Finds <strong>every</strong> "ok" candidate and processes them on the server in small batches — you can close this tab and it keeps going.', 'cqc-ai-seo-optimizer' ), $allowed ); ?>
 				<?php if ( function_exists( 'as_enqueue_async_action' ) ) : ?>
-					<?php echo wp_kses( __( 'Using <strong>Action Scheduler</strong> to drain the queue.', 'cqc-optimizer-for-yoast-seo' ), $allowed ); ?>
+					<?php echo wp_kses( __( 'Using <strong>Action Scheduler</strong> to drain the queue.', 'cqc-ai-seo-optimizer' ), $allowed ); ?>
 				<?php else : ?>
-					<?php echo wp_kses( __( 'Using <strong>WP-Cron + loopback</strong> to drain the queue.', 'cqc-optimizer-for-yoast-seo' ), $allowed ); ?>
+					<?php echo wp_kses( __( 'Using <strong>WP-Cron + loopback</strong> to drain the queue.', 'cqc-ai-seo-optimizer' ), $allowed ); ?>
 				<?php endif; ?>
 			</p>
 
@@ -529,11 +529,11 @@ class CQC_YO_Admin {
 
 			<hr style="margin:24px 0;">
 
-			<h2><?php esc_html_e( 'Run now (live progress)', 'cqc-optimizer-for-yoast-seo' ); ?></h2>
-			<p class="description"><?php esc_html_e( 'Process candidates one by one in this tab with a live log. Good for a quick batch or testing — keep the tab open until it finishes.', 'cqc-optimizer-for-yoast-seo' ); ?></p>
+			<h2><?php esc_html_e( 'Run now (live progress)', 'cqc-ai-seo-optimizer' ); ?></h2>
+			<p class="description"><?php esc_html_e( 'Process candidates one by one in this tab with a live log. Good for a quick batch or testing — keep the tab open until it finishes.', 'cqc-ai-seo-optimizer' ); ?></p>
 			<p>
-				<button class="button button-secondary" id="cqc-yo-start" <?php disabled( ! $ready ); ?>><?php esc_html_e( 'Find candidates & start', 'cqc-optimizer-for-yoast-seo' ); ?></button>
-				<button class="button" id="cqc-yo-stop" style="display:none;"><?php esc_html_e( 'Stop', 'cqc-optimizer-for-yoast-seo' ); ?></button>
+				<button class="button button-secondary" id="cqc-yo-start" <?php disabled( ! $ready ); ?>><?php esc_html_e( 'Find candidates & start', 'cqc-ai-seo-optimizer' ); ?></button>
+				<button class="button" id="cqc-yo-stop" style="display:none;"><?php esc_html_e( 'Stop', 'cqc-ai-seo-optimizer' ); ?></button>
 			</p>
 
 			<div id="cqc-yo-progress" style="display:none;">
@@ -542,7 +542,7 @@ class CQC_YO_Admin {
 			</div>
 
 			<table class="widefat striped cqc-yo-table" id="cqc-yo-log" style="display:none;">
-				<thead><tr><th><?php esc_html_e( 'Post', 'cqc-optimizer-for-yoast-seo' ); ?></th><th><?php esc_html_e( 'Result', 'cqc-optimizer-for-yoast-seo' ); ?></th><th><?php esc_html_e( 'Detail', 'cqc-optimizer-for-yoast-seo' ); ?></th></tr></thead>
+				<thead><tr><th><?php esc_html_e( 'Post', 'cqc-ai-seo-optimizer' ); ?></th><th><?php esc_html_e( 'Result', 'cqc-ai-seo-optimizer' ); ?></th><th><?php esc_html_e( 'Detail', 'cqc-ai-seo-optimizer' ); ?></th></tr></thead>
 				<tbody></tbody>
 			</table>
 		</div>
@@ -560,14 +560,14 @@ class CQC_YO_Admin {
 	private function render_run_panel() {
 		?>
 		<div id="cqc-yo-run-panel" class="cqc-yo-run-panel" style="display:none;margin:16px 0;padding:14px 18px;background:#fff;border:1px solid #dcdcde;border-radius:4px;">
-			<p style="margin:0 0 8px;"><strong id="cqc-yo-run-title"><?php esc_html_e( 'Background run', 'cqc-optimizer-for-yoast-seo' ); ?></strong> — <span id="cqc-yo-run-state"></span></p>
+			<p style="margin:0 0 8px;"><strong id="cqc-yo-run-title"><?php esc_html_e( 'Background run', 'cqc-ai-seo-optimizer' ); ?></strong> — <span id="cqc-yo-run-state"></span></p>
 			<div class="cqc-yo-bar"><div class="cqc-yo-bar-fill" id="cqc-yo-run-fill"></div></div>
 			<p id="cqc-yo-run-text" style="margin:8px 0;"></p>
 			<p id="cqc-yo-run-counts" class="description" style="margin:0 0 8px;"></p>
 			<p style="margin:0;">
-				<button class="button cqc-yo-run-ctl" data-control="pause"><?php esc_html_e( 'Pause', 'cqc-optimizer-for-yoast-seo' ); ?></button>
-				<button class="button cqc-yo-run-ctl" data-control="resume"><?php esc_html_e( 'Resume', 'cqc-optimizer-for-yoast-seo' ); ?></button>
-				<button class="button cqc-yo-run-ctl" data-control="cancel"><?php esc_html_e( 'Cancel', 'cqc-optimizer-for-yoast-seo' ); ?></button>
+				<button class="button cqc-yo-run-ctl" data-control="pause"><?php esc_html_e( 'Pause', 'cqc-ai-seo-optimizer' ); ?></button>
+				<button class="button cqc-yo-run-ctl" data-control="resume"><?php esc_html_e( 'Resume', 'cqc-ai-seo-optimizer' ); ?></button>
+				<button class="button cqc-yo-run-ctl" data-control="cancel"><?php esc_html_e( 'Cancel', 'cqc-ai-seo-optimizer' ); ?></button>
 			</p>
 		</div>
 		<?php
@@ -597,24 +597,24 @@ class CQC_YO_Admin {
 		);
 		?>
 		<div class="wrap cqc-yo">
-			<h1><?php esc_html_e( 'Yoast Optimizer — Settings', 'cqc-optimizer-for-yoast-seo' ); ?></h1>
+			<h1><?php esc_html_e( 'Yoast Optimizer — Settings', 'cqc-ai-seo-optimizer' ); ?></h1>
 			<?php if ( $saved_notice ) : ?>
-				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Settings saved.', 'cqc-optimizer-for-yoast-seo' ); ?></p></div>
+				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Settings saved.', 'cqc-ai-seo-optimizer' ); ?></p></div>
 			<?php endif; ?>
 
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="cqc_yo_save_settings">
 				<?php wp_nonce_field( 'cqc_yo_settings_save', 'cqc_yo_settings_nonce' ); ?>
 
-				<h2 class="title"><?php esc_html_e( 'LLM providers', 'cqc-optimizer-for-yoast-seo' ); ?></h2>
+				<h2 class="title"><?php esc_html_e( 'LLM providers', 'cqc-ai-seo-optimizer' ); ?></h2>
 				<table class="form-table" role="presentation">
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Default provider', 'cqc-optimizer-for-yoast-seo' ); ?></th>
+						<th scope="row"><?php esc_html_e( 'Default provider', 'cqc-ai-seo-optimizer' ); ?></th>
 						<td>
 							<select name="default_provider">
-								<option value="openai" <?php selected( $s['default_provider'], 'openai' ); ?>><?php esc_html_e( 'OpenAI (ChatGPT)', 'cqc-optimizer-for-yoast-seo' ); ?></option>
+								<option value="openai" <?php selected( $s['default_provider'], 'openai' ); ?>><?php esc_html_e( 'OpenAI (ChatGPT)', 'cqc-ai-seo-optimizer' ); ?></option>
 								<option value="openrouter" <?php selected( $s['default_provider'], 'openrouter' ); ?>>OpenRouter</option>
-								<option value="anthropic" <?php selected( $s['default_provider'], 'anthropic' ); ?>><?php esc_html_e( 'Anthropic (Claude)', 'cqc-optimizer-for-yoast-seo' ); ?></option>
+								<option value="anthropic" <?php selected( $s['default_provider'], 'anthropic' ); ?>><?php esc_html_e( 'Anthropic (Claude)', 'cqc-ai-seo-optimizer' ); ?></option>
 							</select>
 						</td>
 					</tr>
@@ -623,14 +623,14 @@ class CQC_YO_Admin {
 						<th scope="row">
 								<?php
 								/* translators: %s: provider name (OpenAI, OpenRouter or Anthropic). */
-								echo esc_html( sprintf( __( '%s API key', 'cqc-optimizer-for-yoast-seo' ), 'OpenAI' ) );
+								echo esc_html( sprintf( __( '%s API key', 'cqc-ai-seo-optimizer' ), 'OpenAI' ) );
 								?>
 							</th>
 						<td>
-							<input type="password" name="openai_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo esc_attr( $has_key['openai'] ? __( '******** (saved — leave blank to keep)', 'cqc-optimizer-for-yoast-seo' ) : 'sk-...' ); ?>">
+							<input type="password" name="openai_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo esc_attr( $has_key['openai'] ? __( '******** (saved — leave blank to keep)', 'cqc-ai-seo-optimizer' ) : 'sk-...' ); ?>">
 							<br><input type="text" name="openai_model" class="regular-text" value="<?php echo esc_attr( $s['openai_model'] ); ?>">
-							<p class="description"><?php echo wp_kses( __( 'Model, e.g. <code>gpt-4o-mini</code>, <code>gpt-4o</code>.', 'cqc-optimizer-for-yoast-seo' ), $allowed ); ?></p>
-							<button type="button" class="button cqc-yo-test" data-provider="openai"><?php esc_html_e( 'Test', 'cqc-optimizer-for-yoast-seo' ); ?></button> <span class="cqc-yo-test-result" data-provider="openai"></span>
+							<p class="description"><?php echo wp_kses( __( 'Model, e.g. <code>gpt-4o-mini</code>, <code>gpt-4o</code>.', 'cqc-ai-seo-optimizer' ), $allowed ); ?></p>
+							<button type="button" class="button cqc-yo-test" data-provider="openai"><?php esc_html_e( 'Test', 'cqc-ai-seo-optimizer' ); ?></button> <span class="cqc-yo-test-result" data-provider="openai"></span>
 						</td>
 					</tr>
 
@@ -638,14 +638,14 @@ class CQC_YO_Admin {
 						<th scope="row">
 								<?php
 								/* translators: %s: provider name (OpenAI, OpenRouter or Anthropic). */
-								echo esc_html( sprintf( __( '%s API key', 'cqc-optimizer-for-yoast-seo' ), 'OpenRouter' ) );
+								echo esc_html( sprintf( __( '%s API key', 'cqc-ai-seo-optimizer' ), 'OpenRouter' ) );
 								?>
 							</th>
 						<td>
-							<input type="password" name="openrouter_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo esc_attr( $has_key['openrouter'] ? __( '******** (saved — leave blank to keep)', 'cqc-optimizer-for-yoast-seo' ) : 'sk-or-...' ); ?>">
+							<input type="password" name="openrouter_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo esc_attr( $has_key['openrouter'] ? __( '******** (saved — leave blank to keep)', 'cqc-ai-seo-optimizer' ) : 'sk-or-...' ); ?>">
 							<br><input type="text" name="openrouter_model" class="regular-text" value="<?php echo esc_attr( $s['openrouter_model'] ); ?>">
-							<p class="description"><?php echo wp_kses( __( 'Model, e.g. <code>openai/gpt-4o-mini</code>, <code>anthropic/claude-3.5-sonnet</code>.', 'cqc-optimizer-for-yoast-seo' ), $allowed ); ?></p>
-							<button type="button" class="button cqc-yo-test" data-provider="openrouter"><?php esc_html_e( 'Test', 'cqc-optimizer-for-yoast-seo' ); ?></button> <span class="cqc-yo-test-result" data-provider="openrouter"></span>
+							<p class="description"><?php echo wp_kses( __( 'Model, e.g. <code>openai/gpt-4o-mini</code>, <code>anthropic/claude-3.5-sonnet</code>.', 'cqc-ai-seo-optimizer' ), $allowed ); ?></p>
+							<button type="button" class="button cqc-yo-test" data-provider="openrouter"><?php esc_html_e( 'Test', 'cqc-ai-seo-optimizer' ); ?></button> <span class="cqc-yo-test-result" data-provider="openrouter"></span>
 						</td>
 					</tr>
 
@@ -653,36 +653,36 @@ class CQC_YO_Admin {
 						<th scope="row">
 								<?php
 								/* translators: %s: provider name (OpenAI, OpenRouter or Anthropic). */
-								echo esc_html( sprintf( __( '%s API key', 'cqc-optimizer-for-yoast-seo' ), 'Anthropic' ) );
+								echo esc_html( sprintf( __( '%s API key', 'cqc-ai-seo-optimizer' ), 'Anthropic' ) );
 								?>
 							</th>
 						<td>
-							<input type="password" name="anthropic_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo esc_attr( $has_key['anthropic'] ? __( '******** (saved — leave blank to keep)', 'cqc-optimizer-for-yoast-seo' ) : 'sk-ant-...' ); ?>">
+							<input type="password" name="anthropic_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo esc_attr( $has_key['anthropic'] ? __( '******** (saved — leave blank to keep)', 'cqc-ai-seo-optimizer' ) : 'sk-ant-...' ); ?>">
 							<br><input type="text" name="anthropic_model" class="regular-text" value="<?php echo esc_attr( $s['anthropic_model'] ); ?>">
-							<p class="description"><?php echo wp_kses( __( 'Model, e.g. <code>claude-3-5-sonnet-latest</code>, <code>claude-3-5-haiku-latest</code>.', 'cqc-optimizer-for-yoast-seo' ), $allowed ); ?></p>
-							<button type="button" class="button cqc-yo-test" data-provider="anthropic"><?php esc_html_e( 'Test', 'cqc-optimizer-for-yoast-seo' ); ?></button> <span class="cqc-yo-test-result" data-provider="anthropic"></span>
+							<p class="description"><?php echo wp_kses( __( 'Model, e.g. <code>claude-3-5-sonnet-latest</code>, <code>claude-3-5-haiku-latest</code>.', 'cqc-ai-seo-optimizer' ), $allowed ); ?></p>
+							<button type="button" class="button cqc-yo-test" data-provider="anthropic"><?php esc_html_e( 'Test', 'cqc-ai-seo-optimizer' ); ?></button> <span class="cqc-yo-test-result" data-provider="anthropic"></span>
 						</td>
 					</tr>
 				</table>
 
-				<h2 class="title"><?php esc_html_e( 'What to fix', 'cqc-optimizer-for-yoast-seo' ); ?></h2>
+				<h2 class="title"><?php esc_html_e( 'What to fix', 'cqc-ai-seo-optimizer' ); ?></h2>
 				<table class="form-table" role="presentation">
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Allowed changes', 'cqc-optimizer-for-yoast-seo' ); ?></th>
+						<th scope="row"><?php esc_html_e( 'Allowed changes', 'cqc-ai-seo-optimizer' ); ?></th>
 						<td>
-							<label><input type="checkbox" name="fix_meta_desc" value="1" <?php checked( $s['fix_meta_desc'] ); ?>> <?php esc_html_e( 'Meta description', 'cqc-optimizer-for-yoast-seo' ); ?></label><br>
-							<label><input type="checkbox" name="fix_seo_title" value="1" <?php checked( $s['fix_seo_title'] ); ?>> <?php esc_html_e( 'SEO title', 'cqc-optimizer-for-yoast-seo' ); ?></label><br>
-							<label><input type="checkbox" name="fix_focus_kw" value="1" <?php checked( $s['fix_focus_kw'] ); ?>> <?php esc_html_e( 'Focus keyphrase (suggest when missing)', 'cqc-optimizer-for-yoast-seo' ); ?></label><br>
-							<label><input type="checkbox" name="fix_alt_text" value="1" <?php checked( $s['fix_alt_text'] ); ?>> <?php esc_html_e( 'Image alt text', 'cqc-optimizer-for-yoast-seo' ); ?></label><br>
-							<label><input type="checkbox" name="fix_body" value="1" <?php checked( $s['fix_body'] ); ?>> <?php esc_html_e( 'Body content tweaks', 'cqc-optimizer-for-yoast-seo' ); ?></label>
+							<label><input type="checkbox" name="fix_meta_desc" value="1" <?php checked( $s['fix_meta_desc'] ); ?>> <?php esc_html_e( 'Meta description', 'cqc-ai-seo-optimizer' ); ?></label><br>
+							<label><input type="checkbox" name="fix_seo_title" value="1" <?php checked( $s['fix_seo_title'] ); ?>> <?php esc_html_e( 'SEO title', 'cqc-ai-seo-optimizer' ); ?></label><br>
+							<label><input type="checkbox" name="fix_focus_kw" value="1" <?php checked( $s['fix_focus_kw'] ); ?>> <?php esc_html_e( 'Focus keyphrase (suggest when missing)', 'cqc-ai-seo-optimizer' ); ?></label><br>
+							<label><input type="checkbox" name="fix_alt_text" value="1" <?php checked( $s['fix_alt_text'] ); ?>> <?php esc_html_e( 'Image alt text', 'cqc-ai-seo-optimizer' ); ?></label><br>
+							<label><input type="checkbox" name="fix_body" value="1" <?php checked( $s['fix_body'] ); ?>> <?php esc_html_e( 'Body content tweaks', 'cqc-ai-seo-optimizer' ); ?></label>
 						</td>
 					</tr>
 				</table>
 
-				<h2 class="title"><?php esc_html_e( 'Scope & behaviour', 'cqc-optimizer-for-yoast-seo' ); ?></h2>
+				<h2 class="title"><?php esc_html_e( 'Scope & behaviour', 'cqc-ai-seo-optimizer' ); ?></h2>
 				<table class="form-table" role="presentation">
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Post types', 'cqc-optimizer-for-yoast-seo' ); ?></th>
+						<th scope="row"><?php esc_html_e( 'Post types', 'cqc-ai-seo-optimizer' ); ?></th>
 						<td>
 							<?php foreach ( $post_types as $pt ) : ?>
 								<label style="margin-right:12px;"><input type="checkbox" name="post_types[]" value="<?php echo esc_attr( $pt->name ); ?>" <?php checked( in_array( $pt->name, (array) $s['post_types'], true ) ); ?>> <?php echo esc_html( $pt->labels->singular_name ); ?></label>
@@ -690,23 +690,23 @@ class CQC_YO_Admin {
 						</td>
 					</tr>
 					<tr>
-						<th scope="row"><?php esc_html_e( '"OK" score window', 'cqc-optimizer-for-yoast-seo' ); ?></th>
+						<th scope="row"><?php esc_html_e( '"OK" score window', 'cqc-ai-seo-optimizer' ); ?></th>
 						<td>
-							<input type="number" name="min_score" min="1" max="100" value="<?php echo esc_attr( $s['min_score'] ); ?>" style="width:80px;"> <?php esc_html_e( 'to', 'cqc-optimizer-for-yoast-seo' ); ?>
+							<input type="number" name="min_score" min="1" max="100" value="<?php echo esc_attr( $s['min_score'] ); ?>" style="width:80px;"> <?php esc_html_e( 'to', 'cqc-ai-seo-optimizer' ); ?>
 							<input type="number" name="max_score" min="1" max="100" value="<?php echo esc_attr( $s['max_score'] ); ?>" style="width:80px;">
-							<p class="description"><?php esc_html_e( 'Yoast rates 41–70 as "ok". Posts with an SEO score in this range are targeted.', 'cqc-optimizer-for-yoast-seo' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Yoast rates 41–70 as "ok". Posts with an SEO score in this range are targeted.', 'cqc-ai-seo-optimizer' ); ?></p>
 						</td>
 					</tr>
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Missing keyphrases', 'cqc-optimizer-for-yoast-seo' ); ?></th>
+						<th scope="row"><?php esc_html_e( 'Missing keyphrases', 'cqc-ai-seo-optimizer' ); ?></th>
 						<td>
-							<label><input type="checkbox" name="include_no_keyphrase" value="1" <?php checked( $s['include_no_keyphrase'] ); ?>> <?php echo wp_kses( __( 'Also target posts with <strong>no focus keyphrase</strong> set', 'cqc-optimizer-for-yoast-seo' ), $allowed ); ?></label>
-							<p class="description"><?php echo wp_kses( __( 'Such posts usually score 0 and fall outside the "ok" window. With this on, the LLM suggests a keyphrase so a later pass can optimise the rest. Requires "Focus keyphrase" under <em>What to fix</em>.', 'cqc-optimizer-for-yoast-seo' ), $allowed ); ?></p>
+							<label><input type="checkbox" name="include_no_keyphrase" value="1" <?php checked( $s['include_no_keyphrase'] ); ?>> <?php echo wp_kses( __( 'Also target posts with <strong>no focus keyphrase</strong> set', 'cqc-ai-seo-optimizer' ), $allowed ); ?></label>
+							<p class="description"><?php echo wp_kses( __( 'Such posts usually score 0 and fall outside the "ok" window. With this on, the LLM suggests a keyphrase so a later pass can optimise the rest. Requires "Focus keyphrase" under <em>What to fix</em>.', 'cqc-ai-seo-optimizer' ), $allowed ); ?></p>
 						</td>
 					</tr>
 					<?php if ( function_exists( 'pll_default_language' ) ) : ?>
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Language (Polylang)', 'cqc-optimizer-for-yoast-seo' ); ?></th>
+						<th scope="row"><?php esc_html_e( 'Language (Polylang)', 'cqc-ai-seo-optimizer' ); ?></th>
 						<td>
 							<input type="hidden" name="rendered_rows[]" value="polylang_default_only">
 							<label><input type="checkbox" name="polylang_default_only" value="1" <?php checked( $s['polylang_default_only'] ); ?>> 
@@ -714,76 +714,76 @@ class CQC_YO_Admin {
 								echo wp_kses(
 									sprintf(
 										/* translators: %s: language code of the site's default language, in a code element. */
-										__( 'Only target posts in the <strong>default language</strong> (%s)', 'cqc-optimizer-for-yoast-seo' ),
+										__( 'Only target posts in the <strong>default language</strong> (%s)', 'cqc-ai-seo-optimizer' ),
 										'<code>' . esc_html( (string) pll_default_language( 'slug' ) ) . '</code>'
 									),
 									$allowed
 								);
 							?>
 								</label>
-							<p class="description"><?php esc_html_e( 'Polylang is active. With this on, posts in other languages are skipped by the preview list, bulk update, cron sweep, and on-save processing.', 'cqc-optimizer-for-yoast-seo' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Polylang is active. With this on, posts in other languages are skipped by the preview list, bulk update, cron sweep, and on-save processing.', 'cqc-ai-seo-optimizer' ); ?></p>
 						</td>
 					</tr>
 					<?php endif; ?>
 					<?php if ( class_exists( 'CQ_Auto_Featured_Image_AI_Translate' ) ) : ?>
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Re-translate on apply', 'cqc-optimizer-for-yoast-seo' ); ?></th>
+						<th scope="row"><?php esc_html_e( 'Re-translate on apply', 'cqc-ai-seo-optimizer' ); ?></th>
 						<td>
 							<input type="hidden" name="rendered_rows[]" value="retranslate_on_apply">
-							<label><input type="checkbox" name="retranslate_on_apply" value="1" <?php checked( $s['retranslate_on_apply'] ); ?>> <?php echo wp_kses( __( 'When a change is written to the <strong>live</strong> post, refresh the other-language versions', 'cqc-optimizer-for-yoast-seo' ), $allowed ); ?></label>
-							<p class="description"><?php echo wp_kses( __( 'Detected <strong>CQ Auto Featured Image + AI Translate</strong>. After the optimizer applies changes live (Auto mode, or the Dashboard "Apply to live" button), it asks that plugin to re-translate the existing translations of this post. Runs in the background; no effect in Draft mode (nothing is live yet).', 'cqc-optimizer-for-yoast-seo' ), $allowed ); ?></p>
+							<label><input type="checkbox" name="retranslate_on_apply" value="1" <?php checked( $s['retranslate_on_apply'] ); ?>> <?php echo wp_kses( __( 'When a change is written to the <strong>live</strong> post, refresh the other-language versions', 'cqc-ai-seo-optimizer' ), $allowed ); ?></label>
+							<p class="description"><?php echo wp_kses( __( 'Detected <strong>CQ Auto Featured Image + AI Translate</strong>. After the optimizer applies changes live (Auto mode, or the Dashboard "Apply to live" button), it asks that plugin to re-translate the existing translations of this post. Runs in the background; no effect in Draft mode (nothing is live yet).', 'cqc-ai-seo-optimizer' ), $allowed ); ?></p>
 						</td>
 					</tr>
 					<?php endif; ?>
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Apply mode', 'cqc-optimizer-for-yoast-seo' ); ?></th>
+						<th scope="row"><?php esc_html_e( 'Apply mode', 'cqc-ai-seo-optimizer' ); ?></th>
 						<td>
-							<label><input type="radio" name="apply_mode" value="draft" <?php checked( $s['apply_mode'], 'draft' ); ?>> <?php esc_html_e( 'Draft / revision — never touch the live post; changes wait for review', 'cqc-optimizer-for-yoast-seo' ); ?></label><br>
-							<label><input type="radio" name="apply_mode" value="auto" <?php checked( $s['apply_mode'], 'auto' ); ?>> <?php esc_html_e( 'Auto — write changes to the live post immediately', 'cqc-optimizer-for-yoast-seo' ); ?></label>
+							<label><input type="radio" name="apply_mode" value="draft" <?php checked( $s['apply_mode'], 'draft' ); ?>> <?php esc_html_e( 'Draft / revision — never touch the live post; changes wait for review', 'cqc-ai-seo-optimizer' ); ?></label><br>
+							<label><input type="radio" name="apply_mode" value="auto" <?php checked( $s['apply_mode'], 'auto' ); ?>> <?php esc_html_e( 'Auto — write changes to the live post immediately', 'cqc-ai-seo-optimizer' ); ?></label>
 						</td>
 					</tr>
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Yoast dashboard score', 'cqc-optimizer-for-yoast-seo' ); ?></th>
+						<th scope="row"><?php esc_html_e( 'Yoast dashboard score', 'cqc-ai-seo-optimizer' ); ?></th>
 						<td>
-							<label><input type="checkbox" name="update_yoast_score" value="1" <?php checked( $s['update_yoast_score'] ); ?>> <?php echo wp_kses( __( 'After writing changes <strong>live</strong>, update Yoast\'s stored SEO score so the dashboard / Posts Overview reflect the improvement', 'cqc-optimizer-for-yoast-seo' ), $allowed ); ?></label>
-							<p class="description"><?php echo wp_kses( __( 'Yoast only recomputes its score in the editor, so programmatic edits never move the dashboard on their own. With this on, the plugin writes an <strong>estimated</strong> score from the enabled checks (only "good" when no major issues remain; it can also be ok, bad or 0) to Yoast\'s postmeta and indexable. Yoast reconciles the exact score the next time the post is opened in the editor. No effect in Draft mode (nothing is written live).', 'cqc-optimizer-for-yoast-seo' ), $allowed ); ?></p>
+							<label><input type="checkbox" name="update_yoast_score" value="1" <?php checked( $s['update_yoast_score'] ); ?>> <?php echo wp_kses( __( 'After writing changes <strong>live</strong>, update Yoast\'s stored SEO score so the dashboard / Posts Overview reflect the improvement', 'cqc-ai-seo-optimizer' ), $allowed ); ?></label>
+							<p class="description"><?php echo wp_kses( __( 'Yoast only recomputes its score in the editor, so programmatic edits never move the dashboard on their own. With this on, the plugin writes an <strong>estimated</strong> score from the enabled checks (only "good" when no major issues remain; it can also be ok, bad or 0) to Yoast\'s postmeta and indexable. Yoast reconciles the exact score the next time the post is opened in the editor. No effect in Draft mode (nothing is written live).', 'cqc-ai-seo-optimizer' ), $allowed ); ?></p>
 						</td>
 					</tr>
 					<tr>
-						<th scope="row"><?php esc_html_e( 'AI-style phrase guard', 'cqc-optimizer-for-yoast-seo' ); ?></th>
+						<th scope="row"><?php esc_html_e( 'AI-style phrase guard', 'cqc-ai-seo-optimizer' ); ?></th>
 						<td>
-							<label><input type="checkbox" name="slop_guard" value="1" <?php checked( $s['slop_guard'] ); ?>> <?php esc_html_e( 'Ask the model to avoid AI-sounding wording, check the text it adds, and never apply flagged changes automatically', 'cqc-optimizer-for-yoast-seo' ); ?></label>
-							<p class="description"><?php echo wp_kses( __( 'Only text the model added is checked, never the author\'s own wording. If something is flagged the model gets one retry; anything still flagged is saved as a draft for review, even in Auto mode, and is skipped by <em>Apply all</em>. Flags are stored with each pending change. If you switch the guard off, <em>Apply all</em> applies flagged changes too, as it does for any others. Posts changed before this guard existed were never scanned.', 'cqc-optimizer-for-yoast-seo' ), $allowed ); ?></p>
-							<p><label for="cqc-yo-slop-extra"><?php esc_html_e( 'Extra phrases to flag (one per line)', 'cqc-optimizer-for-yoast-seo' ); ?></label><br>
+							<label><input type="checkbox" name="slop_guard" value="1" <?php checked( $s['slop_guard'] ); ?>> <?php esc_html_e( 'Ask the model to avoid AI-sounding wording, check the text it adds, and never apply flagged changes automatically', 'cqc-ai-seo-optimizer' ); ?></label>
+							<p class="description"><?php echo wp_kses( __( 'Only text the model added is checked, never the author\'s own wording. If something is flagged the model gets one retry; anything still flagged is saved as a draft for review, even in Auto mode, and is skipped by <em>Apply all</em>. Flags are stored with each pending change. If you switch the guard off, <em>Apply all</em> applies flagged changes too, as it does for any others. Posts changed before this guard existed were never scanned.', 'cqc-ai-seo-optimizer' ), $allowed ); ?></p>
+							<p><label for="cqc-yo-slop-extra"><?php esc_html_e( 'Extra phrases to flag (one per line)', 'cqc-ai-seo-optimizer' ); ?></label><br>
 							<textarea id="cqc-yo-slop-extra" name="slop_extra_phrases" rows="4" class="large-text code"><?php echo esc_textarea( $s['slop_extra_phrases'] ); ?></textarea></p>
-							<p><label for="cqc-yo-slop-allow"><?php esc_html_e( 'Phrases to allow (one per line)', 'cqc-optimizer-for-yoast-seo' ); ?></label><br>
+							<p><label for="cqc-yo-slop-allow"><?php esc_html_e( 'Phrases to allow (one per line)', 'cqc-ai-seo-optimizer' ); ?></label><br>
 							<textarea id="cqc-yo-slop-allow" name="slop_allow_phrases" rows="3" class="large-text code"><?php echo esc_textarea( $s['slop_allow_phrases'] ); ?></textarea></p>
-							<p class="description"><?php esc_html_e( 'Allowed phrases are removed from the built-in and extra lists, so they are neither flagged nor named in the prompt. Matching ignores case.', 'cqc-optimizer-for-yoast-seo' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Allowed phrases are removed from the built-in and extra lists, so they are neither flagged nor named in the prompt. Matching ignores case.', 'cqc-ai-seo-optimizer' ); ?></p>
 						</td>
 					</tr>
 					<tr>
-						<th scope="row"><?php esc_html_e( 'On save', 'cqc-optimizer-for-yoast-seo' ); ?></th>
-						<td><label><input type="checkbox" name="run_on_save" value="1" <?php checked( $s['run_on_save'] ); ?>> <?php esc_html_e( 'Assess a post shortly after it is saved', 'cqc-optimizer-for-yoast-seo' ); ?></label></td>
+						<th scope="row"><?php esc_html_e( 'On save', 'cqc-ai-seo-optimizer' ); ?></th>
+						<td><label><input type="checkbox" name="run_on_save" value="1" <?php checked( $s['run_on_save'] ); ?>> <?php esc_html_e( 'Assess a post shortly after it is saved', 'cqc-ai-seo-optimizer' ); ?></label></td>
 					</tr>
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Cron sweep', 'cqc-optimizer-for-yoast-seo' ); ?></th>
+						<th scope="row"><?php esc_html_e( 'Cron sweep', 'cqc-ai-seo-optimizer' ); ?></th>
 						<td>
 							<select name="cron_recurrence">
-								<option value="hourly" <?php selected( $s['cron_recurrence'], 'hourly' ); ?>><?php esc_html_e( 'Hourly', 'cqc-optimizer-for-yoast-seo' ); ?></option>
-								<option value="twicedaily" <?php selected( $s['cron_recurrence'], 'twicedaily' ); ?>><?php esc_html_e( 'Twice daily', 'cqc-optimizer-for-yoast-seo' ); ?></option>
-								<option value="daily" <?php selected( $s['cron_recurrence'], 'daily' ); ?>><?php esc_html_e( 'Daily', 'cqc-optimizer-for-yoast-seo' ); ?></option>
+								<option value="hourly" <?php selected( $s['cron_recurrence'], 'hourly' ); ?>><?php esc_html_e( 'Hourly', 'cqc-ai-seo-optimizer' ); ?></option>
+								<option value="twicedaily" <?php selected( $s['cron_recurrence'], 'twicedaily' ); ?>><?php esc_html_e( 'Twice daily', 'cqc-ai-seo-optimizer' ); ?></option>
+								<option value="daily" <?php selected( $s['cron_recurrence'], 'daily' ); ?>><?php esc_html_e( 'Daily', 'cqc-ai-seo-optimizer' ); ?></option>
 							</select>
-							<?php esc_html_e( 'batch of', 'cqc-optimizer-for-yoast-seo' ); ?> <input type="number" name="cron_batch_size" min="1" max="100" value="<?php echo esc_attr( $s['cron_batch_size'] ); ?>" style="width:70px;"> <?php esc_html_e( 'posts per run', 'cqc-optimizer-for-yoast-seo' ); ?>
-							<p class="description"><?php esc_html_e( 'Catches posts that changed or were missed since the last run.', 'cqc-optimizer-for-yoast-seo' ); ?></p>
+							<?php esc_html_e( 'batch of', 'cqc-ai-seo-optimizer' ); ?> <input type="number" name="cron_batch_size" min="1" max="100" value="<?php echo esc_attr( $s['cron_batch_size'] ); ?>" style="width:70px;"> <?php esc_html_e( 'posts per run', 'cqc-ai-seo-optimizer' ); ?>
+							<p class="description"><?php esc_html_e( 'Catches posts that changed or were missed since the last run.', 'cqc-ai-seo-optimizer' ); ?></p>
 						</td>
 					</tr>
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Logging', 'cqc-optimizer-for-yoast-seo' ); ?></th>
-						<td><label><input type="checkbox" name="enable_logging" value="1" <?php checked( $s['enable_logging'] ); ?>> <?php esc_html_e( 'Record cron run summaries', 'cqc-optimizer-for-yoast-seo' ); ?></label></td>
+						<th scope="row"><?php esc_html_e( 'Logging', 'cqc-ai-seo-optimizer' ); ?></th>
+						<td><label><input type="checkbox" name="enable_logging" value="1" <?php checked( $s['enable_logging'] ); ?>> <?php esc_html_e( 'Record cron run summaries', 'cqc-ai-seo-optimizer' ); ?></label></td>
 					</tr>
 				</table>
 
-				<?php submit_button( __( 'Save settings', 'cqc-optimizer-for-yoast-seo' ) ); ?>
+				<?php submit_button( __( 'Save settings', 'cqc-ai-seo-optimizer' ) ); ?>
 			</form>
 		</div>
 		<?php
@@ -809,7 +809,7 @@ class CQC_YO_Admin {
 	 */
 	private function verify_ajax() {
 		if ( ! current_user_can( self::CAPABILITY ) ) {
-			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'cqc-optimizer-for-yoast-seo' ) ), 403 );
+			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'cqc-ai-seo-optimizer' ) ), 403 );
 		}
 		check_ajax_referer( self::NONCE, 'nonce' );
 	}
@@ -865,7 +865,7 @@ class CQC_YO_Admin {
 		$apply_mode = isset( $_POST['apply_mode'] ) ? sanitize_key( wp_unslash( $_POST['apply_mode'] ) ) : '';
 		$apply_mode = in_array( $apply_mode, array( 'draft', 'auto' ), true ) ? $apply_mode : null;
 		if ( ! $post_id ) {
-			wp_send_json_error( array( 'message' => __( 'Missing post_id.', 'cqc-optimizer-for-yoast-seo' ) ) );
+			wp_send_json_error( array( 'message' => __( 'Missing post_id.', 'cqc-ai-seo-optimizer' ) ) );
 		}
 		$res   = $this->optimizer->process_post( $post_id, $force, $apply_mode );
 		$title = get_the_title( $post_id );
@@ -890,7 +890,7 @@ class CQC_YO_Admin {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in verify_ajax() before this point.
 		$post_id = isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : 0;
 		if ( ! $post_id ) {
-			wp_send_json_error( array( 'message' => __( 'Choose a post (or enter a post ID) to preview.', 'cqc-optimizer-for-yoast-seo' ) ) );
+			wp_send_json_error( array( 'message' => __( 'Choose a post (or enter a post ID) to preview.', 'cqc-ai-seo-optimizer' ) ) );
 		}
 		$res = $this->optimizer->preview_post( $post_id );
 		if ( empty( $res['ok'] ) ) {
@@ -922,22 +922,22 @@ class CQC_YO_Admin {
 		echo '<p class="description">' . wp_kses(
 			sprintf(
 				/* translators: 1: Yoast rank label, in bold; 2: SEO score. */
-				__( 'Rank: %1$s (SEO score %2$d).', 'cqc-optimizer-for-yoast-seo' ),
+				__( 'Rank: %1$s (SEO score %2$d).', 'cqc-ai-seo-optimizer' ),
 				'<strong>' . esc_html( $res['rank'] ?? '' ) . '</strong>',
 				(int) ( $res['score'] ?? 0 )
 			),
 			array( 'strong' => array() )
 		);
 		if ( isset( $res['in_scope'] ) && ! $res['in_scope'] ) {
-			echo ' <em>' . esc_html__( 'Note: this post type is outside your configured scope, so bulk/cron will not pick it up.', 'cqc-optimizer-for-yoast-seo' ) . '</em>';
+			echo ' <em>' . esc_html__( 'Note: this post type is outside your configured scope, so bulk/cron will not pick it up.', 'cqc-ai-seo-optimizer' ) . '</em>';
 		}
 		if ( isset( $res['default_lang'] ) && ! $res['default_lang'] ) {
-			echo ' <em>' . esc_html__( 'Note: this post is not in the default language (Polylang), so bulk/cron will skip it.', 'cqc-optimizer-for-yoast-seo' ) . '</em>';
+			echo ' <em>' . esc_html__( 'Note: this post is not in the default language (Polylang), so bulk/cron will skip it.', 'cqc-ai-seo-optimizer' ) . '</em>';
 		}
 		echo '</p>';
 
 		if ( ! empty( $issues ) ) {
-			echo '<div class="cqc-yo-diff"><strong>' . esc_html__( 'Detected issues', 'cqc-optimizer-for-yoast-seo' ) . '</strong><ul style="margin:6px 0 0 18px;list-style:disc;">';
+			echo '<div class="cqc-yo-diff"><strong>' . esc_html__( 'Detected issues', 'cqc-ai-seo-optimizer' ) . '</strong><ul style="margin:6px 0 0 18px;list-style:disc;">';
 			foreach ( $issues as $i ) {
 				echo '<li>' . esc_html( $i['message'] ) . '</li>';
 			}
@@ -945,26 +945,26 @@ class CQC_YO_Admin {
 		}
 
 		if ( empty( $changes ) ) {
-			echo '<p>' . esc_html__( 'No proposed changes.', 'cqc-optimizer-for-yoast-seo' ) . '</p></div>';
+			echo '<p>' . esc_html__( 'No proposed changes.', 'cqc-ai-seo-optimizer' ) . '</p></div>';
 			return ob_get_clean();
 		}
 
 		$rows = array(
-			'seo_title'        => array( __( 'SEO title', 'cqc-optimizer-for-yoast-seo' ), $meta['seo_title'] ),
-			'meta_description' => array( __( 'Meta description', 'cqc-optimizer-for-yoast-seo' ), $meta['meta_description'] ),
-			'focus_keyphrase'  => array( __( 'Focus keyphrase', 'cqc-optimizer-for-yoast-seo' ), $meta['focus_keyphrase'] ),
+			'seo_title'        => array( __( 'SEO title', 'cqc-ai-seo-optimizer' ), $meta['seo_title'] ),
+			'meta_description' => array( __( 'Meta description', 'cqc-ai-seo-optimizer' ), $meta['meta_description'] ),
+			'focus_keyphrase'  => array( __( 'Focus keyphrase', 'cqc-ai-seo-optimizer' ), $meta['focus_keyphrase'] ),
 		);
 		foreach ( $rows as $key => $info ) {
 			if ( ! isset( $changes[ $key ] ) ) {
 				continue;
 			}
 			echo '<div class="cqc-yo-diff"><strong>' . esc_html( $info[0] ) . '</strong>';
-			echo '<div class="cqc-yo-before"><em>' . esc_html__( 'Before:', 'cqc-optimizer-for-yoast-seo' ) . '</em> ' . esc_html( '' !== $info[1] ? $info[1] : __( '(empty)', 'cqc-optimizer-for-yoast-seo' ) ) . '</div>';
-			echo '<div class="cqc-yo-after"><em>' . esc_html__( 'After:', 'cqc-optimizer-for-yoast-seo' ) . '</em> ' . esc_html( $changes[ $key ] ) . '</div></div>';
+			echo '<div class="cqc-yo-before"><em>' . esc_html__( 'Before:', 'cqc-ai-seo-optimizer' ) . '</em> ' . esc_html( '' !== $info[1] ? $info[1] : __( '(empty)', 'cqc-ai-seo-optimizer' ) ) . '</div>';
+			echo '<div class="cqc-yo-after"><em>' . esc_html__( 'After:', 'cqc-ai-seo-optimizer' ) . '</em> ' . esc_html( $changes[ $key ] ) . '</div></div>';
 		}
 
 		if ( isset( $changes['image_alts'] ) && is_array( $changes['image_alts'] ) ) {
-			echo '<div class="cqc-yo-diff"><strong>' . esc_html__( 'Image alt text', 'cqc-optimizer-for-yoast-seo' ) . '</strong>';
+			echo '<div class="cqc-yo-diff"><strong>' . esc_html__( 'Image alt text', 'cqc-ai-seo-optimizer' ) . '</strong>';
 			foreach ( $changes['image_alts'] as $src => $alt ) {
 				echo '<div class="cqc-yo-after"><code>' . esc_html( basename( (string) $src ) ) . '</code> → ' . esc_html( $alt ) . '</div>';
 			}
@@ -974,19 +974,19 @@ class CQC_YO_Admin {
 		if ( isset( $changes['body_html'] ) ) {
 			$excerpt = wp_strip_all_tags( $changes['body_html'] );
 			$excerpt = function_exists( 'mb_substr' ) ? mb_substr( $excerpt, 0, 400 ) : substr( $excerpt, 0, 400 );
-			echo '<div class="cqc-yo-diff"><strong>' . esc_html__( 'Body content', 'cqc-optimizer-for-yoast-seo' ) . '</strong> <span class="description">' . esc_html__( '(would be saved as a revision in draft mode)', 'cqc-optimizer-for-yoast-seo' ) . '</span>';
-			echo '<div class="cqc-yo-after"><em>' . esc_html__( 'Preview:', 'cqc-optimizer-for-yoast-seo' ) . '</em> ' . esc_html( $excerpt ) . '…</div></div>';
+			echo '<div class="cqc-yo-diff"><strong>' . esc_html__( 'Body content', 'cqc-ai-seo-optimizer' ) . '</strong> <span class="description">' . esc_html__( '(would be saved as a revision in draft mode)', 'cqc-ai-seo-optimizer' ) . '</span>';
+			echo '<div class="cqc-yo-after"><em>' . esc_html__( 'Preview:', 'cqc-ai-seo-optimizer' ) . '</em> ' . esc_html( $excerpt ) . '…</div></div>';
 		}
 
 		if ( ! empty( $changes['notes'] ) ) {
-			echo '<p class="description">' . esc_html__( 'Model notes:', 'cqc-optimizer-for-yoast-seo' ) . ' ' . esc_html( $changes['notes'] ) . '</p>';
+			echo '<p class="description">' . esc_html__( 'Model notes:', 'cqc-ai-seo-optimizer' ) . ' ' . esc_html( $changes['notes'] ) . '</p>';
 		}
 
 		if ( ! empty( $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] ) ) {
 			echo CQC_YO_Slop_Guard::notice_html( $changes[ CQC_YO_Slop_Guard::FLAGS_KEY ] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped inside notice_html().
 		}
 
-		echo '<p class="description"><strong>' . esc_html__( 'This was a preview — nothing was written to the post or database.', 'cqc-optimizer-for-yoast-seo' ) . '</strong></p>';
+		echo '<p class="description"><strong>' . esc_html__( 'This was a preview — nothing was written to the post or database.', 'cqc-ai-seo-optimizer' ) . '</strong></p>';
 		echo '</div>';
 		return ob_get_clean();
 	}
@@ -1076,7 +1076,7 @@ class CQC_YO_Admin {
 	 */
 	private function guard() {
 		if ( ! current_user_can( self::CAPABILITY ) ) {
-			wp_die( esc_html__( 'You do not have permission to access this page.', 'cqc-optimizer-for-yoast-seo' ) );
+			wp_die( esc_html__( 'You do not have permission to access this page.', 'cqc-ai-seo-optimizer' ) );
 		}
 	}
 }
