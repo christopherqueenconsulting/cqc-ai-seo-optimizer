@@ -1,0 +1,135 @@
+name: Release & Deploy
+
+# Production deploys happen only from a published release.
+#
+# 1. Every push to main runs release-please. It keeps one open release PR that
+#    bumps the version (plugin header, CQC_YO_VERSION, version.txt) and writes
+#    CHANGELOG.md from the Conventional Commit messages.
+# 2. Merging that release PR creates the tag and the GitHub Release. In the same
+#    run, the plugin zip is built from .distignore and attached to the release,
+#    then the same files are synced to the host over SSH.
+#
+# A release created with GITHUB_TOKEN does not trigger other workflows, which is
+# why packaging and deploy live in this run instead of an `on: release` workflow.
+#
+# workflow_dispatch re-packages and (optionally) re-deploys an existing tag,
+# with a dry-run switch that reports what rsync would change without writing.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to package and deploy (e.g. v1.5.0)'
+        required: true
+        type: string
+      deploy:
+        description: 'Deploy this tag to the host after packaging'
+        type: boolean
+        default: false
+      dry_run:
+        description: 'Dry run (rsync --dry-run): report what would change without touching the host'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Never let two release/deploy runs overlap or cancel each other.
+concurrency:
+  group: release-deploy
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release PR / tag
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  package:
+    name: Build plugin zip
+    needs: [release-please]
+    # Runs after a release was just created, or for a manual re-package.
+    if: >-
+      always() &&
+      ((github.event_name == 'push' && needs.release-please.outputs.release_created == 'true') ||
+       github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        env:
+          RP_TAG: ${{ needs.release-please.outputs.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag="${RP_TAG:-$INPUT_TAG}"
+          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Not a release tag: '$tag'"; exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+
+      - name: Build zip from .distignore
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          mkdir -p dist/cqc-yoast-optimizer
+          rsync -a --exclude-from=.distignore ./ dist/cqc-yoast-optimizer/
+          (cd dist && zip -qr cqc-yoast-optimizer.zip cqc-yoast-optimizer)
+          header="$(grep -m1 -E '^ \* Version:' dist/cqc-yoast-optimizer/cqc-yoast-optimizer.php | awk '{print $NF}')"
+          if [ "v$header" != "$TAG" ]; then
+            echo "::error::Plugin header version $header does not match tag $TAG"; exit 1
+          fi
+          unzip -l dist/cqc-yoast-optimizer.zip | tail -1
+
+      - name: Attach zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: gh release upload "$TAG" dist/cqc-yoast-optimizer.zip --clobber --repo "$GITHUB_REPOSITORY"
+
+  deploy:
+    name: Deploy to host (SFTP)
+    needs: [package]
+    if: >-
+      always() && needs.package.result == 'success' &&
+      (github.event_name == 'push' || inputs.deploy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.package.outputs.tag }}
+
+      # rsync over SSH. Incremental; prunes files removed from the release.
+      # Excludes come from .distignore, the same list the zip uses.
+      - name: Deploy via rsync over SSH
+        uses: easingthemes/ssh-deploy@35647dbb6c84e9f4c4ff546acffbfe40e5650576 # v6.0.3
+        with:
+          SSH_PRIVATE_KEY: ${{ secrets.SFTP_SSH_KEY }}
+          REMOTE_HOST: ${{ secrets.SFTP_HOST }}
+          REMOTE_PORT: ${{ secrets.SFTP_PORT }}
+          REMOTE_USER: ${{ secrets.SFTP_USER }}
+          TARGET: ${{ secrets.SFTP_REMOTE_PATH }}
+          SOURCE: ./
+          ARGS: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '-rltgoDzvO --delete --exclude-from=.distignore --dry-run' || '-rltgoDzvO --delete --exclude-from=.distignore' }}
