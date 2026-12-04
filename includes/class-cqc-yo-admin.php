@@ -867,12 +867,13 @@ class CQC_YO_Admin {
 		if ( ! $post_id ) {
 			wp_send_json_error( array( 'message' => __( 'Missing post_id.', 'cqc-ai-seo-optimizer' ) ) );
 		}
-		$res   = $this->optimizer->process_post( $post_id, $force, $apply_mode );
-		$title = get_the_title( $post_id );
+		$res = $this->optimizer->process_post( $post_id, $force, $apply_mode );
+		// Plain text for the bulk log: tags stripped, entities decoded, so the browser shows it with .text().
+		$title = html_entity_decode( wp_strip_all_tags( get_the_title( $post_id ) ), ENT_QUOTES, 'UTF-8' );
 		wp_send_json_success(
 			array(
 				'post_id' => $post_id,
-				'title'   => $title ? $title : '#' . $post_id,
+				'title'   => '' !== $title ? $title : '#' . $post_id,
 				'edit'    => get_edit_post_link( $post_id, '' ),
 				'status'  => $res['status'],
 				'message' => $res['message'],
