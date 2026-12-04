@@ -75,11 +75,17 @@
 	}
 
 	function logRow( r ) {
-		var titleCell = r.edit ? '<a href="' + r.edit + '" target="_blank">' + r.title + '</a>' : r.title;
+		var $title = $( '<td/>' );
+		if ( r.edit ) {
+			$title.append( $( '<a/>' ).attr( { href: r.edit, target: '_blank' } ).text( r.title ) );
+		} else {
+			$title.text( r.title );
+		}
+		var $status = $( '<td/>' ).append(
+			$( '<span/>' ).addClass( 'cqc-yo-badge cqc-yo-' + r.status ).text( r.status )
+		);
 		var $tr = $( '<tr/>' );
-		$tr.append( '<td>' + titleCell + '</td>' );
-		$tr.append( '<td><span class="cqc-yo-badge cqc-yo-' + r.status + '">' + r.status + '</span></td>' );
-		$tr.append( $( '<td/>' ).text( r.message ) );
+		$tr.append( $title, $status, $( '<td/>' ).text( r.message ) );
 		$( '#cqc-yo-log tbody' ).prepend( $tr );
 	}
 
@@ -145,7 +151,8 @@
 		var $result = $( '#cqc-yo-preview-result' );
 		var $spinner = $( '#cqc-yo-preview-spinner' );
 		if ( ! pid ) {
-			$result.html( '<div class="notice notice-warning inline"><p>' + $( '<span/>' ).text( __( 'Choose a post or enter a post ID first.', 'cqc-ai-seo-optimizer' ) ).html() + '</p></div>' );
+			$result.empty().append( $( '<div class="notice notice-warning inline"><p></p></div>' ) );
+			$result.find( 'p' ).text( __( 'Choose a post or enter a post ID first.', 'cqc-ai-seo-optimizer' ) );
 			return;
 		}
 		var $btn = $( this );

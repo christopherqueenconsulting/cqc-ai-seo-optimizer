@@ -21,11 +21,12 @@ A submission to the WordPress.org plugin directory is being prepared. The direct
 
 The GitHub copy installs in the folder `cqc-yoast-optimizer`; the WordPress.org copy installs in `cqc-ai-seo-optimizer`. WordPress treats them as two different plugins. To move a site from one to the other:
 
-1. Cancel any background run (CQC AI SEO > Bulk Update > **Cancel**).
-2. Deactivate the old copy on the Plugins screen.
-3. Remove the old `cqc-yoast-optimizer` folder over SFTP or SSH. **Do not** use **Delete** on the Plugins screen: Delete runs `uninstall.php`, which removes `cqc_yo_settings` (your API keys and settings) and drops the tracking table. See *Uninstall* below.
-4. Install and activate the directory copy (`cqc-ai-seo-optimizer`). It reads the same options and tracking table, so your settings and history carry over.
-5. If this repository's release workflow deploys to that site, stop it: remove the `SFTP_REMOTE_PATH` secret from the `production` environment (*Settings > Environments > production*), or point it at another site. Otherwise the next release merge writes a fresh `cqc-yoast-optimizer` folder back into the plugins folder, as a second, inactive copy. If a stray `cqc-yoast-optimizer` folder appears anyway, remove it over SFTP or SSH, never with **Delete** on the Plugins screen: Delete runs `uninstall.php` and erases the settings and tracking table that the active copy shares.
+1. If this repository's release workflow deploys to that site, stop it first: remove the `SFTP_REMOTE_PATH` secret from the `production` environment (*Settings > Environments > production*), or point it at another site. Otherwise the next release merge writes a fresh `cqc-yoast-optimizer` folder back into the plugins folder, as a second, inactive copy. Once the secret is removed, every later release run ends with a red deploy job ("SFTP_REMOTE_PATH is missing or is not the plugin folder"). This is expected: the package job still attaches the zip, and *If a deploy fails* in `docs/RELEASING.md` does not apply.
+2. Cancel any background run (CQC AI SEO > Bulk Update > **Cancel**).
+3. Deactivate the old copy on the Plugins screen.
+4. Remove the old `cqc-yoast-optimizer` folder over SFTP or SSH. **Do not** use **Delete** on the Plugins screen: Delete runs `uninstall.php`, which removes `cqc_yo_settings` (your API keys and settings) and drops the tracking table. See *Uninstall* below.
+5. Install and activate the directory copy (`cqc-ai-seo-optimizer`). It reads the same options and tracking table, so your settings and history carry over.
+6. Check that the Plugins screen lists CQC AI SEO Optimizer only once. If a stray `cqc-yoast-optimizer` folder appears anyway, remove it over SFTP or SSH, never with **Delete** on the Plugins screen: Delete runs `uninstall.php` and erases the settings and tracking table that the active copy shares.
 
 Never activate both copies at once: they declare the same PHP functions and classes, so activating the second one fails with a fatal error, and both use the same options, table and cron events. The CI deploy only writes to a folder that ends in `/wp-content/plugins/cqc-yoast-optimizer`, so its deploy-target check stops any deploy to the new `cqc-ai-seo-optimizer` folder. A site on the directory copy gets updates from WordPress.org, not from this repository's deploy.
 
