@@ -81,13 +81,32 @@ A repository ruleset stops `v*` tags from being moved or deleted. Repository adm
 4. For an immediate check, run **Preview** on one post that shows detected issues (CQC AI SEO > Bulk Update); a post with none makes no LLM call. The result appears on that screen, with an "AI-style phrases found:" notice if the guard flagged anything. Preview writes nothing to the Dashboard, and it can cost 2 LLM calls.
 5. After the next cron sweep (up to 24 hours with the default daily schedule), or a **Run now** pass (Bulk Update > **Find candidates & start**, then **Stop** after the first post), the Dashboard shows tracking messages at a plausible rate. Look for "Retried once for AI-style phrases." on some posts and for changes held for review ("AI-style phrases found ... held for review"). None at all, or the same message on every post, is worth a look.
 6. Provider usage (the provider's usage page) is at most about twice the usual. A flagged post can need 2 calls. For 1.6.0, the first sweeps also re-process posts an earlier version wrote live (see *Before you merge a release PR*), so usage can run higher until that pass is done.
-7. Do the upgrade actions in the README section [Upgrading from 1.5.x to 1.6.0](../README.md#upgrading-from-15x-to-160):
+7. For 1.6.0 only (upgrades from 1.5.x): do the upgrade actions in the README section [Upgrading from 1.5.x to 1.6.0](../README.md#upgrading-from-15x-to-160):
    - for each post on the list you made before merging (*Before you merge a release PR*, step 4), compare it with the last revision from before the 1.5.x write and restore the full text from **Revisions**. Do not search by current size: a cut post may now be about 18,000 bytes or shorter;
    - with Polylang and the translation plugin active, check **Language (Polylang)** and **Re-translate on apply** in Settings (an earlier bug could switch them off);
    - discard pending changes for posts that are no longer published and public, or that now have a password.
-8. If something fails, PHP fatal errors land in the host's PHP error log, or in `wp-content/debug.log` when `WP_DEBUG_LOG` is on.
+8. For 1.7.0: `README.md` is no longer shipped, but a copy deployed by an earlier release stays in the plugin folder on the host, because the deploy does not delete excluded files. Remove it over SFTP or SSH if you want.
+9. If something fails, PHP fatal errors land in the host's PHP error log, or in `wp-content/debug.log` when `WP_DEBUG_LOG` is on.
 
 **Roll back** if there is a fatal error, or if the guard holds every post.
+
+## Rolling back to 1.6.0
+
+Use this to undo a 1.7.0 deploy.
+
+1. Cancel any background run first (CQC AI SEO > Bulk Update > **Cancel**).
+2. In Actions, run *Release & Deploy* on `main` with tag `v1.6.0` and mode `dry-run`. Read the rsync output.
+3. Run it again with mode `deploy`.
+
+If wp-admin does not load, cancel the run with WP-CLI as in *Rolling back to 1.5.0* below (the first command only; 1.6.0 has no long-post bug, so the Apply mode can stay as it is).
+
+Release 1.6.0 is here: <https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases/tag/v1.6.0>. No database step is needed (`CQC_YO_DB::DB_VERSION` is unchanged). What changes back for the site:
+
+- The plugin is named CQC Yoast SEO Optimizer again, and the admin menu reads **Yoast Optimizer**, so the menu paths in this runbook no longer match the screen.
+- The progress log on the Bulk Update page inserts post titles as HTML again.
+- Posts of a post type that is not publicly viewable are picked for processing again (they are still never sent).
+- **Apply to live post** stays disabled after a refused apply until the page is reloaded.
+- Uninstall again leaves the background-run state, its lock, two scheduled events and queued Action Scheduler actions behind.
 
 ## Rolling back to 1.5.0
 
