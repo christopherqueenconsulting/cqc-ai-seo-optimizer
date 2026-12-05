@@ -28,17 +28,31 @@ class CQC_YO_LLM_Client {
 	 */
 	const PROVIDER_WORDPRESS = 'wordpress';
 
-	// phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- direct API kept as an opt-in fallback for sites without the WordPress AI Client (WP < 7.0) and for OpenRouter, which has no core connector.
+	// phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- direct API kept as an opt-in fallback for sites without the WordPress AI Client (WP < 7.0).
 	const OPENAI_URL = 'https://api.openai.com/v1/chat/completions';
-	// phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- direct API kept as an opt-in fallback for sites without the WordPress AI Client (WP < 7.0) and for OpenRouter, which has no core connector.
+	// phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- direct API kept as an opt-in fallback for sites without the WordPress AI Client (WP < 7.0), and because OpenRouter has no core connector.
 	const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-	// phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- direct API kept as an opt-in fallback for sites without the WordPress AI Client (WP < 7.0) and for OpenRouter, which has no core connector.
+	// phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- direct API kept as an opt-in fallback for sites without the WordPress AI Client (WP < 7.0).
 	const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 
 	/**
 	 * Instruction appended to the system prompt when the API has no strict JSON mode.
 	 */
 	const JSON_ONLY = "\n\nRespond with a single valid JSON object and nothing else.";
+
+	/**
+	 * Longest model ID kept, the width of the tracking table's model column.
+	 */
+	const MODEL_MAX_LENGTH = 100;
+
+	/**
+	 * Text-generation support answers from the WordPress AI Client, cached for
+	 * the rest of the request so a batch or a page render does not ask once per
+	 * post. Keyed by model preference and whether JSON output is requested.
+	 *
+	 * @var array<string, bool>
+	 */
+	private static $text_support = array();
 
 	/**
 	 * Selected provider slug.
@@ -167,13 +181,38 @@ class CQC_YO_LLM_Client {
 			$this->wordpress_problem = __( 'The WordPress AI Client is not available on this site. It needs WordPress 7.0 or later with AI features enabled.', 'cqc-ai-seo-optimizer' );
 		} elseif ( ! CQC_YO_Settings::has_saved() ) {
 			$this->wordpress_problem = __( 'Save the CQC AI SEO settings once to confirm WordPress AI as the provider. Nothing is sent before then.', 'cqc-ai-seo-optimizer' );
-		} elseif ( true !== wp_ai_client_prompt( 'ping' )->is_supported_for_text_generation() ) {
+		} elseif ( ! self::cached_support( 'ping', wp_ai_client_prompt( 'ping' ) ) ) {
 			$this->wordpress_problem = self::no_text_connector_message();
 		} else {
 			$this->wordpress_problem = '';
 		}
 
 		return $this->wordpress_problem;
+	}
+
+	/**
+	 * Whether a WordPress AI Client prompt is supported for text generation,
+	 * asked once per key and request.
+	 *
+	 * @param string $key     Cache key.
+	 * @param object $builder WP_AI_Client_Prompt_Builder to ask on a cache miss.
+	 * @return bool
+	 */
+	private static function cached_support( $key, $builder ) {
+		if ( ! array_key_exists( $key, self::$text_support ) ) {
+			self::$text_support[ $key ] = true === $builder->is_supported_for_text_generation();
+		}
+		return self::$text_support[ $key ];
+	}
+
+	/**
+	 * Forget the cached text-generation support answers. For tests and for a
+	 * long-running process that changes connectors.
+	 *
+	 * @return void
+	 */
+	public static function reset_support_cache() {
+		self::$text_support = array();
 	}
 
 	/**
@@ -244,9 +283,9 @@ class CQC_YO_LLM_Client {
 		$system .= self::JSON_ONLY;
 
 		$builder = $this->wordpress_builder( $system, $user, true );
-		if ( true !== $builder->is_supported_for_text_generation() ) {
+		if ( ! self::cached_support( 'json|' . $this->model, $builder ) ) {
 			$builder = $this->wordpress_builder( $system, $user, false );
-			if ( true !== $builder->is_supported_for_text_generation() ) {
+			if ( ! self::cached_support( 'plain|' . $this->model, $builder ) ) {
 				return new WP_Error( 'cqc_yo_not_ready', self::no_text_connector_message() );
 			}
 		}
@@ -263,7 +302,7 @@ class CQC_YO_LLM_Client {
 		try {
 			$text  = (string) $result->toText();
 			$model = (string) $result->getModelMetadata()->getId();
-		} catch ( Exception $e ) {
+		} catch ( Throwable $e ) {
 			return new WP_Error(
 				'cqc_yo_parse',
 				/* translators: %s: start of the error message. */
@@ -271,9 +310,10 @@ class CQC_YO_LLM_Client {
 			);
 		}
 
-		// Record the model WordPress actually used, which can differ from the preference.
+		// Record the model WordPress actually used, which can differ from the
+		// preference. Cut to the width of the tracking table's model column.
 		if ( '' !== $model ) {
-			$this->model = $model;
+			$this->model = substr( $model, 0, self::MODEL_MAX_LENGTH );
 		}
 		return $text;
 	}
