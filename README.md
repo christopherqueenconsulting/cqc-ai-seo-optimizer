@@ -30,12 +30,13 @@ This plugin reruns simple versions of those checks on the server. It asks the mo
 - Saves changes as drafts by default. The live post does not change until you apply them.
 - Previews one post as a dry run. Nothing is written to the site, but the post is sent to your provider.
 - Runs in the browser tab with a live log, or in a background queue you can pause, resume or cancel.
-- An **AI-style phrase guard** holds a change for review when the model adds stock phrases such as "delve" and one retry does not remove them.
+- Holds a change for review when the model adds stock phrases such as "delve" and one retry does not remove them (the **AI-style phrase guard**).
+- Updates Yoast's stored score after a live write, by default. It saves its own estimated score, so the Yoast dashboard can show a post as green before Yoast has checked it. Turn off **Yoast dashboard score** in Settings to keep only Yoast's own scores. See [docs/CONFIGURATION.md](docs/CONFIGURATION.md#yoast-dashboard-score).
 
 ## What it does not promise
 
 - It works on Yoast's on-page checks only. It makes no promise about search rankings or traffic.
-- Its checks approximate Yoast's. A post it treats as fixed can still be rated "ok" by Yoast.
+- Its checks approximate Yoast's. A post it treats as fixed can still be rated "ok" when Yoast next checks it in the editor.
 - No measured before and after results are published.
 - A model can write wrong or weak text. Review every change, body edits most of all.
 

@@ -31,19 +31,26 @@ Use these steps when your copy is in the `cqc-ai-seo-optimizer` folder. If it is
    - **CQC AI SEO > Settings** still shows your provider and **Apply mode**.
    - The **Dashboard** still lists earlier rows.
 
+**The way back.** To return to the version you had:
+
+1. Download that version's zip that installs in `cqc-ai-seo-optimizer`: `cqc-ai-seo-optimizer.zip` from its release, or `cqc-ai-seo-optimizer-1.7.0.zip` or `cqc-ai-seo-optimizer-1.8.0.zip` for those two versions. Never use `cqc-yoast-optimizer.zip` for this: it installs a second copy in the old folder.
+2. Upload it the same way as step 4 and choose **Replace current with uploaded**.
+3. If wp-admin does not load after an update, rename the `cqc-ai-seo-optimizer` folder over SFTP (for example to `cqc-ai-seo-optimizer-off`) so WordPress stops loading it, then put the previous version's files back in a folder named `cqc-ai-seo-optimizer`. The error is in the PHP error log, or in `wp-content/debug.log` when `WP_DEBUG_LOG` is on.
+4. Going back does not undo a change to the tracking table's structure. No release so far has changed it: the table version (`CQC_YO_DB::DB_VERSION`) has been `1.0.0` from 1.5.0 to 1.8.0.
+
 Keep **Enable auto-updates** off while you install from GitHub. See [Moving from the GitHub copy to the WordPress.org copy](#moving-from-the-github-copy-to-the-wordpressorg-copy).
 
 ## Moving a site from the old cqc-yoast-optimizer folder
 
 Use these steps if you installed the plugin by hand from a `cqc-yoast-optimizer.zip` and only need wp-admin and SFTP (or your host's file manager). The two folders are two plugins to WordPress, but they share the same settings, tracking table and scheduled events, so nothing has to be copied.
 
-1. Read the notes below for every version between yours and the new one. In **CQC AI SEO > Settings**, note the **Default provider** and the **Apply mode**.
+1. Read the notes below for every version between yours and the new one. On 1.5.x, make the list in [Long posts cut by earlier versions](#long-posts-cut-by-earlier-versions) first. In **CQC AI SEO > Settings**, note the **Default provider** and the **Apply mode**.
 2. Cancel any background run: **CQC AI SEO > Bulk Update**, then **Cancel**.
 3. Go to **Plugins > Add New > Upload Plugin** (on multisite, in **Network Admin**) and upload `cqc-ai-seo-optimizer.zip` from the [latest release](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases/latest). **Do not click Activate** on the screen that follows. Both copies declare the same PHP functions, so activating the new one while the old one is active fails with a fatal error.
-4. On **Plugins**, deactivate the old copy, the active entry whose folder is `cqc-yoast-optimizer`. To see an entry's folder, hover its **Deactivate** link and read the `plugin=` value. On multisite, use **Network Deactivate** if it was network-active.
-5. Activate the new copy, the entry whose folder is `cqc-ai-seo-optimizer`. Activate it network-wide if the old one was network-active.
+4. On **Plugins**, deactivate the old copy, the active entry whose folder is `cqc-yoast-optimizer`. To see an entry's folder, hover its **Deactivate** link and read the `plugin=` value. On multisite, use **Network Deactivate** if it was network-active. If it is active on single sites instead, deactivate it on the Plugins page of each of those sites. To find them: `wp site list --field=url`, then `wp plugin list --status=active --url=<site URL>` for each.
+5. Activate the new copy, the entry whose folder is `cqc-ai-seo-optimizer`: network-wide if the old one was network-active, otherwise on each site where the old one was active.
 6. Check the result before you remove anything:
-   - **Plugins** shows the new copy active and the old copy inactive.
+   - **Plugins** shows the new copy active and the old copy inactive, on every site where the old copy was active. Step 7 deactivates the plugin on any site you missed.
    - **CQC AI SEO > Settings** shows the provider and **Apply mode** you noted.
    - The **Dashboard** still lists earlier rows.
 7. Remove the old `cqc-yoast-optimizer` folder from `wp-content/plugins` over SFTP or with your host's file manager. **Never** use **Delete** on the Plugins screen. Delete runs `uninstall.php`, which erases the settings, API keys and tracking table that the new copy uses.
