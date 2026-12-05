@@ -43,7 +43,7 @@ cqc-ai-seo-optimizer/              repository root
 ├── readme.txt                     WordPress.org directory readme
 ├── includes/
 │   ├── class-cqc-yo-db.php            Tracking table data layer
-│   ├── class-cqc-yo-settings.php      Settings defaults, sanitising, key encryption
+│   ├── class-cqc-yo-settings.php      Settings defaults, sanitizing, key encryption
 │   ├── class-cqc-yo-slop-guard.php    AI-style phrase list, prompt rules, scan
 │   ├── class-cqc-yo-yoast-reader.php  Reads Yoast meta, approximate on-page checks
 │   ├── class-cqc-yo-yoast-writer.php  Estimated score, Yoast postmeta and indexable sync

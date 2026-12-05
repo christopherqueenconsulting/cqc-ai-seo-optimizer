@@ -1,6 +1,6 @@
 # Screenshots
 
-These were taken on a throwaway demo site with made-up posts about coffee, the free Yoast SEO plugin, and a stubbed model reply instead of a real provider. Nothing in them comes from a live site. They show older model names. Enter a current model from your provider instead.
+These were taken on a throwaway demo site running the free Yoast SEO plugin, with made-up posts about coffee and a stubbed model reply instead of a real provider. Nothing in them comes from a live site. They show older model names. Enter a current model from your provider instead.
 
 The same six images are the WordPress.org listing screenshots in [`.wordpress-org/`](../.wordpress-org/).
 

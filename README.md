@@ -1,6 +1,8 @@
 # CQC AI SEO Optimizer
 
-Finds posts Yoast SEO rates "ok" and drafts SEO fixes with an LLM. Changes wait as drafts for your review.
+Finds posts Yoast SEO rates "ok" and drafts SEO fixes with an AI model (LLM). By default, changes wait as drafts for your review.
+
+Built and maintained by Christopher Queen, [Christopher Queen Consulting](https://christopherqueenconsulting.com/).
 
 [![CI](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/actions/workflows/ci.yml/badge.svg)](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/christopherqueenconsulting/cqc-ai-seo-optimizer)](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases)
@@ -11,7 +13,7 @@ Finds posts Yoast SEO rates "ok" and drafts SEO fixes with an LLM. Changes wait 
 
 *Demo site with made-up posts and a stubbed model reply. No real site data. More in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).*
 
-**WordPress.org:** submitted on 2026-12-05 and awaiting review ([#33](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/issues/33)). Until it is listed, install it from GitHub Releases.
+**WordPress.org:** submitted on 2026-12-05 and awaiting review. Until it is listed, install it from GitHub Releases.
 
 ## The problem
 
@@ -19,7 +21,7 @@ Yoast SEO shows advice per check in the post editor, such as "meta description t
 
 So fixing many "ok" posts means opening each one, reading the advice and editing by hand.
 
-This plugin rebuilds a list of those checks on the server. It asks the model you pick for fixes. You see the before and after, then apply or discard.
+This plugin reruns simple versions of those checks on the server. It asks the model you pick for fixes. You see the before and after, then apply or discard.
 
 ## What it does
 
@@ -28,7 +30,7 @@ This plugin rebuilds a list of those checks on the server. It asks the model you
 - Saves changes as drafts by default. The live post does not change until you apply them.
 - Previews one post as a dry run. Nothing is written to the site, but the post is sent to your provider.
 - Runs in the browser tab with a live log, or in a background queue you can pause, resume or cancel.
-- Holds a change for review when the model adds stock phrases such as "delve" and one retry does not remove them.
+- An **AI-style phrase guard** holds a change for review when the model adds stock phrases such as "delve" and one retry does not remove them.
 
 ## What it does not promise
 
@@ -50,7 +52,7 @@ Which checks it runs, and where they differ from Yoast: [docs/HOW-IT-WORKS.md](d
 - WordPress 5.8 or later. Tested up to 7.1.
 - PHP 7.4 or later.
 - Yoast SEO, active.
-- One model provider:
+- One AI provider:
   - **WordPress AI (Connectors)** on WordPress 7.0 or later with AI features on. The key lives in WordPress under Settings > Connectors, not in this plugin.
   - Or your own API key for **OpenAI**, **OpenRouter** or **Anthropic**.
 
@@ -60,13 +62,19 @@ Which checks it runs, and where they differ from Yoast: [docs/HOW-IT-WORKS.md](d
 
 1. Download `cqc-ai-seo-optimizer.zip` from the [latest release](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases/latest).
 2. In WordPress, go to **Plugins > Add New > Upload Plugin** and upload the zip. Or unzip it into `wp-content/plugins/`. It installs in the folder `cqc-ai-seo-optimizer`.
-3. Activate **CQC AI SEO Optimizer**. This creates the tracking table and schedules the daily sweep.
+3. If a copy in the old `cqc-yoast-optimizer` folder is active, do not activate yet. Follow [Moving a site from the old folder](docs/UPGRADING.md#moving-a-site-from-the-old-cqc-yoast-optimizer-folder) instead.
+4. Otherwise, activate **CQC AI SEO Optimizer**. This creates the tracking table and schedules the daily sweep.
+
+> [!IMPORTANT]
+> Until <https://wordpress.org/plugins/cqc-ai-seo-optimizer/> is a live listing that names `frostbyte07` (the author's WordPress.org account), keep **Enable auto-updates** off for this plugin. On multisite, that is in **Network Admin > Plugins**. Do not install any update WordPress offers for it. The folder name matches a WordPress.org slug that is not listed yet, and the plugin has no Update URI, so that slug decides what an update installs. See [Moving from the GitHub copy to the WordPress.org copy](docs/UPGRADING.md#moving-from-the-github-copy-to-the-wordpressorg-copy).
+
+To update a GitHub install, follow [Updating a GitHub install](docs/UPGRADING.md#updating-a-github-install).
 
 **From WordPress.org (once listed):** search for the plugin under **Plugins > Add New**. Install it only from a listing that names `frostbyte07` under Contributors.
 
 A git clone is a development build. Use the release zip on a live site.
 
-Older release assets, and moving a site from the GitHub copy to the WordPress.org copy, are covered in [docs/UPGRADING.md](docs/UPGRADING.md).
+Older release assets are listed in [docs/UPGRADING.md](docs/UPGRADING.md#install-folder-and-release-zips).
 
 ## Quick setup
 
@@ -77,7 +85,7 @@ Older release assets, and moving a site from the GitHub copy to the WordPress.or
 2. Pick a provider.
    - WordPress AI: set up a provider under **Settings > Connectors** first. No key goes into this plugin.
    - OpenAI, OpenRouter or Anthropic: paste your API key.
-3. Set the model. The built-in model names are older defaults, so enter a current model from your provider.
+3. Set the model. For WordPress AI this is optional: leave it empty and WordPress picks one. For the others, the built-in model names are older defaults, so enter a current model from your provider.
 4. Choose what to fix. Leave **Apply mode** on **Draft**.
 5. Save, then click **Test**. The test request holds no post content.
 6. On **CQC AI SEO > Bulk Update**, use **Preview a single post**. Check the result before you run a bulk update.
@@ -95,18 +103,22 @@ Live writes keep the post's published date and last modified date. A change the 
 
 ## Data and external services
 
-The plugin sends post data to one LLM provider: the one you pick. With WordPress AI, that is the provider set up under Settings > Connectors.
+The plugin sends post data to one AI provider: the one you pick. With WordPress AI, that is the provider set up under Settings > Connectors.
 
-- **What is sent:** the post title, focus keyphrase, SEO title, meta description, word count and issue list. Also the body, cut at 18,000 bytes. Image URLs and alt text are sent only when alt-text fixes are on.
+- **What is sent:** the post title, focus keyphrase, SEO title, meta description, word count and issue list. The body is always sent, cut at 18,000 bytes, so image URLs and alt text inside it go too. A separate image list is added only when alt-text fixes are on.
 - **Which posts:** only published posts without a password, of a publicly viewable post type. Text a paywall plugin hides on such a post is still sent.
 - **When:** about a minute after a post is saved, on the scheduled sweep, on **Run now**, from the background queue and on **Preview**.
 - **Personal data** in a post goes to the provider with it. Check your provider's data terms first.
 
-**There is no spending cap in the plugin.** The background queue can hold up to 10,000 posts. A post costs one call, or two when the phrase guard asks for a retry. Set a monthly budget limit at your provider before a large run. How to estimate tokens per post: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md#what-it-costs-to-run).
+**There is no spending cap in the plugin.** The background queue can hold up to 10,000 posts. A post costs one call, or two when the phrase guard asks for a retry. Raising the sweep to hourly, up to 100 posts each time, multiplies the cost: up to 2,400 posts a day. Set a monthly budget limit at your provider before a large run. How to estimate tokens per post: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md#what-it-costs-to-run).
 
 The full disclosure, with each provider's terms and privacy links, is in the External services section of [readme.txt](readme.txt).
 
 API keys for OpenAI, OpenRouter and Anthropic are stored in the WordPress options table, obfuscated but not in a secrets vault. Details: [docs/CONFIGURATION.md](docs/CONFIGURATION.md#api-key-storage).
+
+## Uninstall
+
+**Delete** on the Plugins screen erases the plugin's settings, API keys and Dashboard history (on multisite, only the main site's), as listed in [docs/CONFIGURATION.md](docs/CONFIGURATION.md#uninstall).
 
 ## Multisite
 
@@ -118,7 +130,7 @@ Deleting the plugin in Network Admin removes the main site's data only. Other si
 
 - [docs/CONFIGURATION.md](docs/CONFIGURATION.md): every setting, apply modes, background queue, phrase guard, Yoast dashboard score, uninstall.
 - [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md): how it reads Yoast, the checks, tracking, cost per post, trade-offs and limits.
-- [docs/UPGRADING.md](docs/UPGRADING.md): moving to the WordPress.org copy, older release zips, notes for older versions.
+- [docs/UPGRADING.md](docs/UPGRADING.md): updating a GitHub install, moving from the old folder, moving to the WordPress.org copy, older release zips, notes for older versions.
 - [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md): all six admin screens.
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): tests, coding standards and file layout.
 - [docs/RELEASING.md](docs/RELEASING.md): the maintainer runbook for releases and deploys.
@@ -126,7 +138,7 @@ Deleting the plugin in Network Admin removes the main site's data only. Other si
 ## Support
 
 - Bugs and feature requests: [GitHub issues](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/issues).
-- Help setting it up on your site: Christopher Queen Consulting offers setup and tuning. [Book a call](https://christopherqueenconsulting.com/schedule/).
+- Want help running it on your site? [Book a free 30-minute call](https://christopherqueenconsulting.com/schedule/) with Christopher Queen Consulting.
 
 ## Security
 
@@ -134,7 +146,7 @@ Report a vulnerability privately through GitHub's private vulnerability reportin
 
 ## Contributing
 
-Before you open a pull request, read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for setup and checks. Use [Conventional Commit](https://www.conventionalcommits.org/) messages, because releases are built from them.
+Before you open a pull request, read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for setup and checks. Test coverage comes from unit tests that run against WordPress stubs. There are no integration tests against a real WordPress or Yoast SEO install. Use [Conventional Commit](https://www.conventionalcommits.org/) messages, because releases are built from them.
 
 ## Changelog
 

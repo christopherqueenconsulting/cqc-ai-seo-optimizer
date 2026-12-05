@@ -37,7 +37,7 @@ For each post processed, the prompt holds:
 - the post title;
 - the focus keyphrase, the SEO title (or the title the post would show, when none is set) and the meta description;
 - the word count and the list of detected issues;
-- each image's URL and current alt text, only when alt-text fixes are on;
+- a separate list of each image's URL and current alt text, only when alt-text fixes are on;
 - the post body, cut at 18,000 bytes;
 - fixed instructions, plus the phrase guard's writing rules and your extra phrases when the guard is on.
 
@@ -85,7 +85,7 @@ Treat this as an estimate. Real counts depend on language, HTML markup and the m
 
 - Model output is checked before it is saved. HTML goes through `wp_kses_post`, and a body that shrinks by more than 40% is rejected. A meta description over 160 characters is cut to 156. The SEO title is not cut.
 - Posts over 18,000 bytes get no body rewrite. The body is cut before sending and the model's body reply is not used. The other fields still are.
-- The dashboard-score sync uses Yoast's internal `Indexable_Repository`, reached through `YoastSEO()->classes`. A Yoast update can break that part. Errors there are caught and the post meta is still written, so the dashboard would just stop updating.
+- The dashboard-score sync uses Yoast's internal `Indexable_Repository`, reached through `YoastSEO()->classes`. A Yoast update can break that part. Errors there are caught and the post meta is still written, so only the dashboard score would stop updating.
 - There is no handling for HTTP 429 or other rate-limit replies. Each call is one request with a 60 second timeout. Any non-2xx reply is an error for that post, with no retry or backoff.
 - With Anthropic, `max_tokens` is 2000. A longer reply, such as a full rewrite of a long body, can be cut off, and then its JSON cannot be read. The input tokens are still billed. The OpenAI and OpenRouter requests set no cap.
 - The loopback request that keeps the background queue moving (when Action Scheduler is not loaded) sets `sslverify` to `false` by default. Change it with the `cqc_yo_loopback_sslverify` filter.

@@ -8,7 +8,7 @@ The plugin adds a **CQC AI SEO** menu with three screens: **Dashboard**, **Bulk 
 
 All settings are on **CQC AI SEO > Settings**. Defaults are in `CQC_YO_Settings::defaults()` (`includes/class-cqc-yo-settings.php`).
 
-### LLM providers
+### AI providers
 
 | Setting | Default | Notes |
 |---|---|---|
@@ -26,10 +26,10 @@ All settings are on **CQC AI SEO > Settings**. Defaults are in `CQC_YO_Settings:
 | Meta description | On | |
 | SEO title | On | |
 | Focus keyphrase | On | Needed for *Missing keyphrases* below. |
-| Image alt text | On | When on, image URLs and their current alt text are sent to the provider. |
+| Image alt text | On | When on, a separate list of image URLs and their current alt text is also sent. The body, which is always sent, already holds them. |
 | Body content | On | Posts over 18,000 bytes never get a body rewrite. See [HOW-IT-WORKS.md](HOW-IT-WORKS.md#notes-and-limits). |
 
-### Scope and behaviour
+### Scope and behavior
 
 | Setting | Default | Notes |
 |---|---|---|
