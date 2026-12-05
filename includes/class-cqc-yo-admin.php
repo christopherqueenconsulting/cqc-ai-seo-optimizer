@@ -580,6 +580,38 @@ class CQC_YO_Admin {
 	}
 
 	/**
+	 * Notice shown before the first save while WordPress AI is the selected
+	 * provider: saving is what starts automatic sending to the site's connector.
+	 *
+	 * Empty once the settings have been saved, when another provider is
+	 * selected, or when the WordPress AI Client is not available.
+	 *
+	 * @return string HTML built from escaped parts, or ''.
+	 */
+	public static function first_save_notice() {
+		$settings = CQC_YO_Settings::get();
+		if ( CQC_YO_Settings::has_saved()
+			|| CQC_YO_LLM_Client::PROVIDER_WORDPRESS !== $settings['default_provider']
+			|| ! CQC_YO_Settings::wordpress_ai_available() ) {
+			return '';
+		}
+
+		$connectors = '<a href="' . esc_url( admin_url( 'options-connectors.php' ) ) . '">' . esc_html__( 'Settings > Connectors', 'cqc-ai-seo-optimizer' ) . '</a>';
+
+		return '<div class="notice notice-warning inline"><p><strong>'
+			. esc_html__( 'Nothing has been sent yet. Saving these settings with WordPress AI selected starts automatic sending.', 'cqc-ai-seo-optimizer' )
+			. '</strong> '
+			. sprintf(
+				/* translators: %s: link to the Settings > Connectors screen. */
+				esc_html__( 'From then on, published posts are sent to the AI provider set up under %s on their own: about a minute after each post is saved (while "On save" is on), and on each cron sweep, the first about 5 minutes after you save.', 'cqc-ai-seo-optimizer' ),
+				$connectors
+			)
+			. '</p><p>'
+			. esc_html__( 'What is sent for each post: its title, its Yoast SEO fields, the issues found, image URLs and alt text (while the alt text fix is on), and the body (up to 18,000 bytes). Only published, public posts without a password are sent. The External services section of the plugin\'s readme.txt has the full list.', 'cqc-ai-seo-optimizer' )
+			. '</p></div>';
+	}
+
+	/**
 	 * Render the Settings screen form for providers, scope, and behaviour options.
 	 *
 	 * @return void
@@ -633,6 +665,17 @@ class CQC_YO_Admin {
 								<option value="openrouter" <?php selected( $s['default_provider'], 'openrouter' ); ?>>OpenRouter</option>
 								<option value="anthropic" <?php selected( $s['default_provider'], 'anthropic' ); ?>><?php esc_html_e( 'Anthropic (Claude)', 'cqc-ai-seo-optimizer' ); ?></option>
 							</select>
+							<?php
+							echo wp_kses(
+								self::first_save_notice(),
+								array(
+									'div'    => array( 'class' => array() ),
+									'p'      => array(),
+									'strong' => array(),
+									'a'      => array( 'href' => array() ),
+								)
+							);
+							?>
 						</td>
 					</tr>
 
@@ -654,7 +697,7 @@ class CQC_YO_Admin {
 								</p>
 								<input type="text" name="wordpress_model" class="regular-text" value="<?php echo esc_attr( $s['wordpress_model'] ); ?>" placeholder="<?php esc_attr_e( '(let WordPress choose)', 'cqc-ai-seo-optimizer' ); ?>">
 								<p class="description"><?php esc_html_e( 'Optional preferred model ID. WordPress uses it when a connector offers it, and otherwise picks a model that supports the request. Leave blank to let WordPress choose.', 'cqc-ai-seo-optimizer' ); ?></p>
-								<?php if ( CQC_YO_LLM_Client::PROVIDER_WORDPRESS === $s['default_provider'] && ! $wp_client->is_ready() ) : ?>
+								<?php if ( CQC_YO_LLM_Client::PROVIDER_WORDPRESS === $s['default_provider'] && CQC_YO_Settings::has_saved() && ! $wp_client->is_ready() ) : ?>
 									<p class="description"><strong><?php esc_html_e( 'Unavailable:', 'cqc-ai-seo-optimizer' ); ?></strong> <?php echo esc_html( $wp_client->not_ready_message() ); ?></p>
 								<?php endif; ?>
 								<button type="button" class="button cqc-yo-test" data-provider="<?php echo esc_attr( CQC_YO_LLM_Client::PROVIDER_WORDPRESS ); ?>"><?php esc_html_e( 'Test', 'cqc-ai-seo-optimizer' ); ?></button> <span class="cqc-yo-test-result" data-provider="<?php echo esc_attr( CQC_YO_LLM_Client::PROVIDER_WORDPRESS ); ?>"></span>
