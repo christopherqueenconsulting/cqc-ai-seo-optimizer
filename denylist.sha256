@@ -2,4 +2,10 @@
 # Checked by scripts/denylist_guard.py in CI against the tree and the full git
 # history. The report prints per-hash hit counts only, never a term.
 # The maintainer generates the hashes from a private term list, outside CI.
+# How to hash a term, and the rules a term must follow: SECURITY.md,
+# "Maintaining denylist.sha256".
+# WARNING: these hashes are public and unsalted. Anyone can hash a short list
+# of guesses and confirm a match, so never add a guessable term: names of
+# people, clients, prospects or students, or private hostnames. Such terms
+# need a private, keyed (HMAC) check whose key is a secret.
 # distinct terms hashed: 0

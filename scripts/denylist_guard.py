@@ -7,6 +7,9 @@
 #     denylist.sha256 next to this file.
 #   * A denylist with zero hashes is valid: it reports "entries=0" and exits 0,
 #     so a repo can vendor the guard before its maintainer generates hashes.
+#   * The history scan fails closed: if git is missing or any git call exits
+#     non-zero, the guard prints "history scan failed" and exits 2 instead of
+#     scanning an empty history and reporting CLEAN.
 # In this repository it runs from .github/workflows/denylist-guard.yml.
 """Denylist guard: fail if any hashed term appears in the tree or the history.
 
@@ -40,7 +43,8 @@ Candidate extraction, on the normalised text:
 
 An empty denylist (header comments only) is valid and always passes.
 
-Exit status: 0 when every hash has zero hits, 1 otherwise, 2 on usage error.
+Exit status: 0 when every hash has zero hits, 1 otherwise, 2 on usage error
+or when the history scan fails (git missing, or a git call exits non-zero).
 
 Usage::
 
@@ -238,12 +242,19 @@ def read_text(p: Path) -> str:
 GIT_SAFE = ["-c", "safe.bareRepository=explicit", "-c", "core.fsmonitor=false"]
 
 
+class HistoryScanError(RuntimeError):
+    """A git call the history scan needs failed, so the scan is incomplete."""
+
+
 def git(root: Path, *args: str) -> str:
+    """Run git and return stdout; raise HistoryScanError if it cannot run or exits non-zero."""
     try:
         out = subprocess.run(["git", *GIT_SAFE, *args], cwd=root, capture_output=True, check=False,
                              text=False)
-    except FileNotFoundError:
-        return ""
+    except OSError as exc:  # FileNotFoundError when git is not installed
+        raise HistoryScanError(f"git could not run ({type(exc).__name__})") from exc
+    if out.returncode != 0:
+        raise HistoryScanError(f"git {args[0]} exited {out.returncode}")
     return out.stdout.decode("utf-8", errors="ignore")
 
 
@@ -309,10 +320,17 @@ def main(argv: list[str] | None = None) -> int:
     if not hashes:
         if not args.quiet:
             print(f"denylist: {args.denylist.name}  entries: 0  file-sha256: {digest}")
-            print("no hashes to compare; populate it with denylist-generate")
+            print("no hashes to compare; see 'Maintaining denylist.sha256' in SECURITY.md")
         print("denylist-guard: CLEAN  entries=0  tree_hits=0  history_hits=0")
         return 0
-    tree, hist = scan(args.root.resolve(), hashes, include_history=not args.no_history)
+    try:
+        tree, hist = scan(args.root.resolve(), hashes, include_history=not args.no_history)
+    except HistoryScanError as exc:
+        if not args.quiet:
+            print(f"denylist: {args.denylist.name}  entries: {len(hashes)}  file-sha256: {digest}")
+            print(f"history scan failed: {exc}")
+        print(f"denylist-guard: ERROR  entries={len(hashes)}  history scan failed")
+        return 2
 
     total = sum(tree.values()) + sum(hist.values())
     if not args.quiet:
