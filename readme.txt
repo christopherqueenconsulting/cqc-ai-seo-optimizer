@@ -193,7 +193,7 @@ Changes already written to your posts, Yoast fields (including any estimated sco
 
 = 1.8.0 =
 
-Adds WordPress AI (Connectors) as a provider. Sites with saved settings keep their provider. If you never saved the settings, WordPress AI is now preselected: pick another provider before saving if you do not want posts sent to your Connectors provider.
+Adds WordPress AI (Connectors) as a provider. Sites with saved settings keep their provider. If you never saved the settings and WordPress AI is available on your site, it is now preselected: pick another provider before saving if you do not want posts sent to your Connectors provider.
 
 = 1.7.0 =
 
