@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name:       CQC AI SEO Optimizer
- * Plugin URI:        https://github.com/christopherqueenconsulting/cqc-yoast-optimizer
+ * Plugin URI:        https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer
  * Description:       Finds posts Yoast SEO rates "ok" and uses an LLM you choose (WordPress AI via Settings > Connectors, or OpenAI, OpenRouter or Anthropic with your own key) to draft SEO fixes, saved as drafts for your review.
  * x-release-please-start-version
  * Version:           1.8.0
