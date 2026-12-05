@@ -5,7 +5,7 @@ This is the maintainer runbook for CQC AI SEO Optimizer. The workflow is [`.gith
 Releases are cut by [release-please](https://github.com/googleapis/release-please) from [Conventional Commit](https://www.conventionalcommits.org/) messages. The commit type decides, not the scope: `feat:` (including `feat(ci):`) gives a minor version and `fix:` a patch. `ci:`, `test:`, `docs:` and `chore:` do not release.
 
 1. Every merge to `main` updates one open **release PR**. It bumps the version in the plugin header, `CQC_YO_VERSION`, `version.txt` and the `Stable tag` line of `readme.txt`, and writes `CHANGELOG.md`. It can stay open while changes collect. Merge it when you want to ship, after the steps in *Before you merge a release PR* below.
-2. Merging the release PR tags the commit (`vX.Y.Z`) and publishes a GitHub Release. The same workflow run then lints the shipped PHP, attaches `cqc-yoast-optimizer.zip` (built from `.distignore`), and deploys those files to the site.
+2. Merging the release PR tags the commit (`vX.Y.Z`) and publishes a GitHub Release. The same workflow run then lints the shipped PHP, attaches `cqc-ai-seo-optimizer.zip` (built from `.distignore`; its top folder is `cqc-ai-seo-optimizer/`, the WordPress.org slug), and deploys those files to the site's `cqc-ai-seo-optimizer` plugin folder. Releases up to 1.8.0 carry `cqc-yoast-optimizer.zip`, whose top folder is the old `cqc-yoast-optimizer/` (1.7.0 and 1.8.0 also carry a hand-uploaded `cqc-ai-seo-optimizer-X.Y.Z.zip`; see *WordPress.org submission*).
 
 Merging a normal PR to `main` does not deploy anything.
 
@@ -25,7 +25,9 @@ Merging the release PR deploys to the site in the same run, so do these first:
 The WordPress.org plugin directory gets a zip built from a release tag, never from a PR head. A PR head carries the previous version number, so its zip's header `Version` would not match any tag and would clash with the GitHub release zip of that version.
 
 1. Pick the release tag (`vX.Y.Z`) that contains the change you want listed. Check that the tag exists on the [Releases page](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases).
-2. Build the zip from a clean checkout of that tag:
+2. Get the zip. The release workflow builds `cqc-ai-seo-optimizer.zip` from the tag with `.distignore`, with the top folder `cqc-ai-seo-optimizer/`, which is the layout the directory needs. No manual build is needed when the release has that asset: download it from the release.
+
+   Releases cut before the folder change (1.5.0 to 1.8.0) carry `cqc-yoast-optimizer.zip`, whose top folder `cqc-yoast-optimizer/` is wrong for the directory. Releases 1.5.0 and 1.6.0 have only that asset. Releases 1.7.0 and 1.8.0 also carry a hand-uploaded `cqc-ai-seo-optimizer-1.7.0.zip` / `cqc-ai-seo-optimizer-1.8.0.zip`: it was built from the tag, its top folder is `cqc-ai-seo-optimizer/`, and it holds the same files as that release's `cqc-yoast-optimizer.zip`. The workflow did not build it, so if you use it, run the checks in step 3 on it (with its own file name in the commands). For a tag without a suitable asset, either run *Release & Deploy* from `main` with that tag and mode `package-only` (it builds and attaches `cqc-ai-seo-optimizer.zip`; it does not deploy), or build the zip yourself from a clean checkout of the tag:
 
    ```
    git clone --depth 1 --branch vX.Y.Z https://github.com/christopherqueenconsulting/cqc-yoast-optimizer.git cqc-ai-seo-src
@@ -33,12 +35,12 @@ The WordPress.org plugin directory gets a zip built from a release tag, never fr
    mkdir -p dist/cqc-ai-seo-optimizer && rsync -a --exclude-from=.distignore ./ dist/cqc-ai-seo-optimizer/ && (cd dist && zip -qr cqc-ai-seo-optimizer.zip cqc-ai-seo-optimizer)
    ```
 
-3. Check the zip: the top folder is `cqc-ai-seo-optimizer/`, and the header `Version` and the `readme.txt` `Stable tag` both equal the tag without the `v`:
+3. Check the zip: the top folder is `cqc-ai-seo-optimizer/`, and the header `Version` and the `readme.txt` `Stable tag` both equal the tag without the `v`. Run these from the folder that holds the zip (`dist/` after a manual build):
 
    ```
-   unzip -l dist/cqc-ai-seo-optimizer.zip | head
-   unzip -p dist/cqc-ai-seo-optimizer.zip cqc-ai-seo-optimizer/cqc-yoast-optimizer.php | grep 'Version:'
-   unzip -p dist/cqc-ai-seo-optimizer.zip cqc-ai-seo-optimizer/readme.txt | grep '^Stable tag:'
+   unzip -l cqc-ai-seo-optimizer.zip | head
+   unzip -p cqc-ai-seo-optimizer.zip cqc-ai-seo-optimizer/cqc-yoast-optimizer.php | grep 'Version:'
+   unzip -p cqc-ai-seo-optimizer.zip cqc-ai-seo-optimizer/readme.txt | grep '^Stable tag:'
    ```
 
 4. Run Plugin Check on that zip: in a throwaway WordPress with the [Plugin Check](https://wordpress.org/plugins/plugin-check/) plugin active, run `wp plugin install /path/to/cqc-ai-seo-optimizer.zip`, then `wp plugin check cqc-ai-seo-optimizer --format=table`. Expect no errors and no warnings. The three direct provider endpoints (OpenAI, OpenRouter, Anthropic) are each preceded by an annotated `phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration` line in `includes/class-cqc-yo-llm-client.php`, so that check no longer reports them. If it reports them again, the annotations were lost; fix that before submitting. Post the full output as a comment on the GitHub issue or PR that tracks the submission, with the tag, the WordPress and Plugin Check versions and the date. That comment is the record.
@@ -46,7 +48,12 @@ The WordPress.org plugin directory gets a zip built from a release tag, never fr
 
 Listing screenshots are in `.wordpress-org/` (screenshot-1 to screenshot-6). A banner and an icon are not there yet; the owner supplies them. None of these are part of the zip; they go to the directory's SVN `assets/` folder after approval.
 
-**When a deployed site moves to the directory copy.** The release deploy writes to `SFTP_REMOTE_PATH`, which must end in `/wp-content/plugins/cqc-yoast-optimizer`. Do this first, before the old plugin folder is removed: remove the `SFTP_REMOTE_PATH` secret from the `production` environment or point it at another site. Otherwise the next release merge recreates `cqc-yoast-optimizer` there as a second, inactive copy, and pressing **Delete** on it runs `uninstall.php`, which erases the settings and tracking table the active copy uses. Once the secret is removed, every later release run ends with a red deploy job ("SFTP_REMOTE_PATH is missing or is not the plugin folder"). This is expected: the package job still attaches the zip, and *If a deploy fails* below does not apply. After the move, check that the Plugins screen lists CQC AI SEO Optimizer only once, and remove any stray folder over SFTP or SSH. See README *Moving a site from the GitHub copy to the directory copy*.
+**When a deployed site moves to the directory copy.** The release deploy and the directory copy now use the same folder, `cqc-ai-seo-optimizer`, so WordPress sees one plugin, not two. Moving a site that this repository deploys to the directory copy is not a reinstall:
+
+1. The repository owner removes the `SFTP_REMOTE_PATH` secret from the `production` environment (or points it at another site), so release merges stop writing over the folder that WordPress.org updates. Every later release run then ends with a red deploy job ("SFTP_REMOTE_PATH is missing or is not the plugin folder ..."). This is expected: the package job still attaches the zip, and *If a deploy fails* below does not apply.
+2. Accept a WordPress.org update only after <https://wordpress.org/plugins/cqc-ai-seo-optimizer/> is a live plugin page (not a search page) and lists **Contributors** `frostbyte07`, the owner's account. Until then, treat any update WordPress offers for this plugin as hostile and do not install it: the main file has no `Update URI` header, so WordPress asks WordPress.org for updates by folder name, and whoever holds the slug `cqc-ai-seo-optimizer` there controls what an update installs. Keep **Enable auto-updates** off for this plugin (on multisite, in **Network Admin > Plugins**). Once the listing is live and is the owner's, update from the Plugins screen. The update replaces the files in the same folder; there is no second copy to deactivate or remove, and settings, tracking table and history stay.
+
+A site still in the old `cqc-yoast-optimizer` folder moves to `cqc-ai-seo-optimizer` first, as described in *Moving the site to the cqc-ai-seo-optimizer folder (one time)* below. See also README *Moving a site from the GitHub copy to the directory copy*.
 
 ## Prerequisites
 
@@ -55,9 +62,57 @@ Listing screenshots are in `.wordpress-org/` (screenshot-1 to screenshot-6). A b
   - `SFTP_HOST`: the server.
   - `SFTP_PORT`: the SSH port.
   - `SFTP_USER`: the deploy user.
-  - `SFTP_REMOTE_PATH`: the plugin's folder on the server. It must end in `/wp-content/plugins/cqc-yoast-optimizer` (a trailing slash is allowed), or the deploy stops at the check of the deploy target.
+  - `SFTP_REMOTE_PATH`: the plugin's folder on the server. It must end in `/wp-content/plugins/cqc-ai-seo-optimizer` (a trailing slash is allowed) and contain no `..` and no whitespace, or the deploy stops at the check of the deploy target. Releases before this change deployed to `/wp-content/plugins/cqc-yoast-optimizer`; a site still in that folder moves once, as described in the next section.
 - In *Settings > Actions > General*, "Allow GitHub Actions to create and approve pull requests" must be on, so release-please can open its PR. The release PR is opened by the workflow token, so its CI runs wait for **Approve workflows to run** on the PR. Approve them and merge once they are green. Alternatively, add a `RELEASE_DISPATCH_TOKEN` **repository** secret (a fine-grained token limited to this repository with Contents and Pull requests write access, since release-please pushes its branch, opens the PR and creates the tag and release). Then CI runs on the release PR without the approval step, and the setting above is no longer needed.
 - The deploy copies files only. On a site where the plugin was never installed, activate it once by hand in **Plugins**. Activation creates the tracking table and schedules the cron sweep.
+
+## Moving the site to the cqc-ai-seo-optimizer folder (one time)
+
+The plugin now deploys to the folder `cqc-ai-seo-optimizer`, the WordPress.org slug, instead of `cqc-yoast-optimizer`. Plugin Check reads the expected text domain from the install folder: the same 1.8.0 code reports 250 `WordPress.WP.I18n.TextDomainMismatch` errors and 2 warnings (`textdomain_mismatch`, `trademarked_term`) in the old folder, and no errors or warnings in the new one. WordPress.org updates also reach only a site whose folder matches the slug.
+
+WordPress treats the two folders as two plugins. The main file name, the options, the tracking table and the cron hook names do not change, so the new copy uses the data the old copy left. Do these steps once, in this order. Each step names who does it: the **repository owner** (Christopher Queen, who holds the WordPress.org account and the repository secrets), the **site admin** (the network super admin on multisite, an administrator on a single site), and the **deployer** (whoever runs the *Release & Deploy* dispatches).
+
+0. **Wait for the WordPress.org submission (repository owner).** Do not start step 4 until this plugin's zip has been uploaded at <https://wordpress.org/plugins/developers/add/> under the account `frostbyte07` (see *WordPress.org submission* above), and the submission names the slug `cqc-ai-seo-optimizer`: the *Add your plugin* page shows it after the upload ("Current assigned slug"), and WordPress.org's automated confirmation email to that account names it too. Keep the email or a saved copy of that page as the record, and note the submission on the tracking issue. If either names a different slug, stop. If the review team changes the slug after the move, stop deploying to `cqc-ai-seo-optimizer` and ask the repository owner before the next release. In either case: this runbook and the workflow assume `cqc-ai-seo-optimizer`. Why: the new slug carries no restricted term, so anyone can submit a plugin under it until it is taken (the old slug contains "yoast", which Plugin Check reports as a restricted trademark term, `trademarked_term`). The main file has no `Update URI` header, so once the site's copy is in the folder `cqc-ai-seo-optimizer`, WordPress asks WordPress.org for updates under that slug, and whoever is approved for it controls what an update installs.
+
+   What can and cannot be checked before approval: the *Add your plugin* page and the confirmation email show that the submission was received and which slug it was given. Nothing public shows it: until approval, `https://api.wordpress.org/plugins/info/1.2/?action=plugin_information&request[slug]=cqc-ai-seo-optimizer` returns `{"error":"Plugin not found."}` (HTTP 404), and the plugin page redirects to a search page. WordPress.org's [developer FAQ](https://developer.wordpress.org/plugins/wordpress-org/plugin-developer-faq/) says a submission warns when an existing plugin already has the slug, and that a slug can change once after submission or by the review team (by email). It does not say that a pending submission stops someone else from taking the slug. So the submission narrows the risk but does not remove it: until the listing is live and lists `frostbyte07`, keep auto-updates off and install no offered update (step 6 and *Directory updates on a CI-deployed site* below).
+1. **Note the settings and stop any run (site admin).** In CQC AI SEO > Settings, note the **Default provider** and the **Apply mode**. Cancel any background run (CQC AI SEO > Bulk Update > **Cancel**).
+2. **Change the deploy target (repository owner).** In *Settings > Environments > production*, set `SFTP_REMOTE_PATH` to the same path with `cqc-yoast-optimizer` replaced by `cqc-ai-seo-optimizer`. The order of this step and the merge of the workflow change does not matter, because either half alone fails closed at the deploy-target check, before rsync runs:
+   - Secret changed, workflow change not merged: the workflow on `main` still accepts only `.../cqc-yoast-optimizer`, so a deploy ends with a red deploy job ("SFTP_REMOTE_PATH is missing or is not the plugin folder") and writes nothing. Merge the workflow change, then deploy (step 4).
+   - Workflow change merged, secret not changed: the new check accepts only `.../cqc-ai-seo-optimizer`, so the deploy job is red the same way ("... (must end in /wp-content/plugins/cqc-ai-seo-optimizer)") and writes nothing. Change the secret, then deploy (step 4).
+
+   Merging the workflow change does not deploy by itself: none of its commits is `feat:` or `fix:`, so it creates no release.
+3. **Check the plugins folder (site admin, over SSH or SFTP as the deploy user).**
+   - No `cqc-ai-seo-optimizer` folder may exist yet. Check that `wp-content/plugins` has no such folder and that **Plugins** (on multisite, **Network Admin > Plugins**) has no entry in it. The deploy would overwrite such a folder in place. If one exists, for example from a hand-uploaded zip, make sure it is not active on any site, then remove it with the host's file manager or SFTP, never with **Delete** (see step 7).
+   - The deploy user must be able to create the folder. rsync creates the last folder of `SFTP_REMOTE_PATH` when it is missing, so the deploy user needs write access to `wp-content/plugins`. Check over SSH as that user: `test -w <plugins folder> && echo 'plugins writable' || echo 'plugins NOT writable'`. If it is not writable, create the empty folder `cqc-ai-seo-optimizer` in the host's file manager and give the deploy user write access to it.
+4. **Deploy into the new folder (deployer).** Either merge the next release PR (its deploy writes the new folder), or deploy the current release now: in Actions, run *Release & Deploy* from `main` with the current tag (for example `v1.8.0`) and mode `dry-run`, read the rsync output (it should list the whole plugin as new files), then run it again with mode `deploy`. A dispatch always runs the workflow file on `main`, not the one in the tag: the tag decides only which files are packaged and deployed. So once the workflow change is merged, dispatching an older tag uses the new folder, the new deploy-target check and the new zip name. The first dispatch of a tag whose release has no `cqc-ai-seo-optimizer.zip` also attaches one to that release, in `dry-run` mode too; the old `cqc-yoast-optimizer.zip` asset stays.
+
+   The new folder is now on the site as a second, inactive copy. WordPress does not load an inactive plugin, so the site keeps running the old copy until step 5.
+5. **Switch copies on the site (site admin).** On a single site use **Plugins**. On multisite use **Network Admin > Plugins** if the plugin is network-active, or the Plugins page of each site where it is active. To find those sites: `wp site list --field=url`, then `wp plugin list --status=active --url=<site URL>` for each. A site missed here loses the plugin when the old folder is removed in step 7.
+   1. **Deactivate the old copy first** (the entry whose folder is `cqc-yoast-optimizer`; hover the entry or check the activation link's `plugin=` value). Both copies declare the same functions and classes, so activating the new copy while the old one is active fails with "Plugin could not be activated because it triggered a fatal error." Deactivation removes the recurring sweep (`cqc_yo_cron_scan`) and keeps the tracking table (`cqc_yo_deactivate()`).
+   2. **Activate the new copy** (folder `cqc-ai-seo-optimizer`), network-wide if the old one was network-active. Activation runs `cqc_yo_activate()`: `CQC_YO_DB::install()` uses `dbDelta`, which keeps the existing tracking table and its rows, and the sweep is scheduled again about 5 minutes later with the saved recurrence. Settings, pending changes and history carry over, because the option, meta and table names are the same. Single-post events and background-run batches that were already queued keep their hook names and run under the new copy; that is why step 1 cancels any run.
+   3. **If activating the new copy fails** (for example "Plugin could not be activated because it triggered a fatal error"): activate the old `cqc-yoast-optimizer` copy again, the same way it was active before, check that the site front page and `wp-admin` load, and stop. Do not remove anything. Find the cause in the PHP error log, and see *Undo the move* below.
+6. **Check the result, before removing anything (site admin).** The old folder is your fast way back, so it stays until every check passes.
+   - **Plugins** lists the `cqc-ai-seo-optimizer` entry active at the deployed version, and the `cqc-yoast-optimizer` entry inactive.
+   - CQC AI SEO > Settings shows the **Default provider** and **Apply mode** you noted in step 1.
+   - The Dashboard still lists earlier rows.
+   - If Plugin Check is installed on the site, `wp plugin check cqc-ai-seo-optimizer` (or Tools > Plugin Check) reports no text domain errors.
+   - **Enable auto-updates** is off for the `cqc-ai-seo-optimizer` entry (on multisite, in **Network Admin > Plugins**). Leave it off while this repository deploys the site; see *Directory updates on a CI-deployed site* below.
+   - Then do the checks in *After a deploy, check* below.
+
+   If a check fails, deactivate the new copy, activate the old one (as in step 5) and stop. See *Undo the move*.
+7. **Remove the old folder with the host's file manager or over SFTP (site admin).** Delete the `cqc-yoast-optimizer` folder from `wp-content/plugins`. **Do not** use **Delete** on the Plugins screen. Delete runs that folder's `uninstall.php`, which deletes `cqc_yo_settings` (API keys and settings), `cqc_yo_db_version`, `cqc_yo_last_cron` and `cqc_yo_run`, removes all `_cqc_yo_pending` post meta, drops `{prefix}cqc_yo_tracking` and clears the plugin's cron events and Action Scheduler actions. Those are the same names the active new copy uses. `uninstall.php` does not loop over sites: it runs once, in the context of the screen it is deleted from. On a single site that is the site itself. On multisite, Delete is offered only in Network Admin, where the context is the main site, so it erases the main site's settings and table, and those of no other site.
+8. **Confirm the removal (site admin).** **Plugins** (on multisite, **Network Admin > Plugins**) has no `cqc-yoast-optimizer` entry left.
+
+**Undo the move.** The repository owner sets `SFTP_REMOTE_PATH` back to the `cqc-yoast-optimizer` path, and the workflow change in `.github/workflows/release.yml` is reverted on `main` (both halves, or the deploy job stays red). On the site:
+
+- If the old folder still exists (site admin): deactivate the new copy, then activate the old one, the same way as step 5.
+- If the old folder has been removed:
+  1. Site admin: repeat the write check in step 3 for `wp-content/plugins` as the deploy user and, if it is not writable, create an empty `cqc-yoast-optimizer` folder there that the deploy user can write.
+  2. Deployer: after the revert, run *Release & Deploy* from `main` with the current tag in `dry-run` mode and read the rsync output (it should list the whole plugin as new files in `cqc-yoast-optimizer`).
+  3. Deployer: run it again in `deploy` mode, which writes `cqc-yoast-optimizer` again.
+  4. Site admin: deactivate the new copy, then activate the old one, the same way as step 5.
+
+Then remove the unused `cqc-ai-seo-optimizer` folder with the file manager or SFTP, never with **Delete** (see step 7).
 
 ## Manual deploy or rollback
 
@@ -67,7 +122,9 @@ Run the *Release & Deploy* workflow from the Actions tab on `main`. Give it an e
 - `deploy`: deploys that tag. Deploying an older tag is the rollback.
 - `package-only`: rebuilds the zip and replaces the release asset, with no deploy.
 
-In `dry-run` and `deploy` mode the zip is uploaded only if the release has none yet. Only a tag whose commit is on `main` is accepted. The deploy runs in the `production` environment, which accepts runs from `main` (repository admins can bypass that rule). A tag with no GitHub Release cannot be deployed this way.
+In `dry-run` and `deploy` mode the zip (`cqc-ai-seo-optimizer.zip`) is uploaded only if the release has none yet. A dispatch runs the workflow file on `main` against the tag's files, so an older tag deploys into today's `cqc-ai-seo-optimizer` folder. Only a tag whose commit is on `main` is accepted. The deploy runs in the `production` environment, which accepts runs from `main` (repository admins can bypass that rule). A tag with no GitHub Release cannot be deployed this way.
+
+**Directory updates on a CI-deployed site.** The main file has no `Update URI` header, so WordPress asks WordPress.org for updates to the folder `cqc-ai-seo-optimizer`. Once the slug `cqc-ai-seo-optimizer` is listed on WordPress.org, a site this repository deploys to is offered the directory's updates for that same folder. While CI deploys the site, keep **Enable auto-updates** off for this plugin (on multisite, in **Network Admin > Plugins**) and do not click **update now**. A directory update writes the same folder, so it can overwrite a CI deploy or undo a rollback dispatch. Before the listing is live and lists `frostbyte07`, treat any offered update as hostile (see *When a deployed site moves to the directory copy*). To hand a site to directory updates, follow that section.
 
 ## Release tags
 
@@ -116,12 +173,12 @@ Choose one before or right after the deploy:
 **If wp-admin does not load**, do steps 1 and the provider switch with WP-CLI on the server, from the WordPress root, before step 3:
 
 ```
-wp option patch update cqc_yo_run state canceled --skip-plugins=cqc-yoast-optimizer
-wp option patch update cqc_yo_settings default_provider openai --skip-plugins=cqc-yoast-optimizer
-wp option patch update cqc_yo_settings apply_mode draft --skip-plugins=cqc-yoast-optimizer
+wp option patch update cqc_yo_run state canceled --url=<site URL> --skip-plugins=cqc-ai-seo-optimizer
+wp option patch update cqc_yo_settings default_provider openai --url=<site URL> --skip-plugins=cqc-ai-seo-optimizer
+wp option patch update cqc_yo_settings apply_mode draft --url=<site URL> --skip-plugins=cqc-ai-seo-optimizer
 ```
 
-Use `openrouter` or `anthropic` in place of `openai` for the provider whose key is stored. With no key stored for that provider nothing is sent until one is added in Settings, so enter or confirm the key there once wp-admin loads. If the first command fails because the `cqc_yo_run` option does not exist, no background run was ever queued; go on with the next one. Skip the provider command to pause processing instead.
+Use `openrouter` or `anthropic` in place of `openai` for the provider whose key is stored. `--skip-plugins` takes the plugin's folder name: use `cqc-yoast-optimizer` on a site that has not moved to the new folder yet. With no key stored for that provider nothing is sent until one is added in Settings, so enter or confirm the key there once wp-admin loads. If the first command fails because the `cqc_yo_run` option does not exist on the site named in `--url`, no background run was ever queued there; go on with the next one. If a `cqc_yo_settings` command fails, check `--url` first. Then run `wp option get cqc_yo_settings --url=<site URL> --skip-plugins=cqc-ai-seo-optimizer`: the option exists only once Settings has been saved on that site. If it reports that the option does not exist, that site runs on the defaults (Apply mode Draft; default provider `openai`, or `wordpress` where WordPress AI is available, and nothing is sent through WordPress AI before a first save); go on. If the option exists and the patch still fails, stop. Skip the provider command to pause processing instead. `--url` names the site: on multisite, WP-CLI without it reads the main site, not the site where the plugin is active, so run the commands once for each site where the plugin is active (list the sites with `wp site list --field=url`, then `wp plugin list --status=active --url=<site URL>`); on a single site use the site's address.
 
 After you roll forward again, the saved provider is whatever was stored under 1.7.0. Select **WordPress AI (Connectors)** again in Settings if you want it back.
 
@@ -161,11 +218,11 @@ After a rollback, do the checks in *After a deploy, check*, but expect **CQC Yoa
 **If wp-admin does not load** (for example after a fatal error), do steps 1 and 2 with WP-CLI on the server, from the WordPress root, before step 3:
 
 ```
-wp option patch update cqc_yo_run state canceled --skip-plugins=cqc-yoast-optimizer
-wp option patch update cqc_yo_settings apply_mode draft --skip-plugins=cqc-yoast-optimizer
+wp option patch update cqc_yo_run state canceled --url=<site URL> --skip-plugins=cqc-ai-seo-optimizer
+wp option patch update cqc_yo_settings apply_mode draft --url=<site URL> --skip-plugins=cqc-ai-seo-optimizer
 ```
 
-`--skip-plugins` keeps WP-CLI working when the plugin itself causes the fatal error. If the first command fails because the `cqc_yo_run` option does not exist, no background run was ever queued; go on with the second.
+`--skip-plugins` keeps WP-CLI working when the plugin itself causes the fatal error. Its value is the plugin's folder name: use `cqc-yoast-optimizer` on a site that has not moved to the new folder yet. If the first command fails because the `cqc_yo_run` option does not exist on the site named in `--url`, no background run was ever queued there; go on with the second. If the `cqc_yo_settings` command fails, check `--url` first, then run `wp option get cqc_yo_settings --url=<site URL> --skip-plugins=cqc-ai-seo-optimizer`. If the option does not exist, the site has never saved Settings and 1.5.0's default Apply mode is already Draft; go on. If it exists and the patch still fails, stop: do not deploy 1.5.0 until Draft is set on every site where the plugin is active. `--url` names the site: on multisite, WP-CLI without it reads the main site, not the site where the plugin is active, so run the commands once for each site where the plugin is active (list the sites with `wp site list --field=url`, then `wp plugin list --status=active --url=<site URL>`); on a single site use the site's address.
 
 A batch stops as soon as the run's state is not `running`. If neither wp-admin nor WP-CLI is available, do not roll back to 1.5.0; ship a fix release instead (see *Release tags* above).
 
