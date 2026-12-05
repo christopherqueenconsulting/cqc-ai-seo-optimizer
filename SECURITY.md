@@ -4,8 +4,7 @@
 
 Please report security issues privately through GitHub's
 [private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)
-on this repository ("Security and quality" tab, then "Report a vulnerability"; this is turned on when the
-repository goes public). Do not open a
+on this repository ("Security and quality" tab, then "Report a vulnerability"). Do not open a
 public issue for a security problem.
 
 ## Automated checks
