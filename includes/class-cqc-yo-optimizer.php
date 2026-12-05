@@ -212,7 +212,8 @@ class CQC_YO_Optimizer {
 					'content_hash'     => $hash,
 					'focus_keyphrase'  => $meta['focus_keyphrase'],
 					'issues_json'      => wp_json_encode( $issues ),
-					'message'          => __( 'No LLM provider configured. Add an API key in settings.', 'cqc-ai-seo-optimizer' ),
+					/* translators: %s: why the provider cannot be used. */
+					'message'          => sprintf( __( 'No LLM provider configured. %s', 'cqc-ai-seo-optimizer' ), $client->not_ready_message() ),
 				)
 			);
 			return $this->result( CQC_YO_DB::STATUS_ERROR, 'No LLM provider configured.' );
@@ -355,7 +356,8 @@ class CQC_YO_Optimizer {
 		if ( ! $client->is_ready() ) {
 			return array(
 				'ok'      => false,
-				'message' => __( 'No LLM provider configured. Add an API key in Settings first.', 'cqc-ai-seo-optimizer' ),
+				/* translators: %s: why the provider cannot be used. */
+				'message' => sprintf( __( 'No LLM provider configured. %s', 'cqc-ai-seo-optimizer' ), $client->not_ready_message() ),
 			);
 		}
 

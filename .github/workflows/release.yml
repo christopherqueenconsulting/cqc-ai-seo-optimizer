@@ -22,7 +22,13 @@ name: Release & Deploy
 #   deploy        deploys the tag (an older tag is the rollback path)
 #   package-only  rebuilds the zip and replaces the release asset; no deploy
 # Dispatches in dry-run or deploy mode upload the zip only if the release has
-# none yet.
+# no cqc-ai-seo-optimizer.zip yet (releases before this folder change carry
+# cqc-yoast-optimizer.zip, and 1.7.0 and 1.8.0 also a hand-uploaded
+# cqc-ai-seo-optimizer-X.Y.Z.zip, so a dispatch of an older tag adds one).
+#
+# The zip's top folder and the deploy target are both cqc-ai-seo-optimizer, the
+# WordPress.org slug. Plugin Check takes the text domain's expected slug from
+# the install folder, and directory updates reach only a folder of that name.
 on:
   push:
     branches: [main]
@@ -123,28 +129,28 @@ jobs:
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          mkdir -p dist/cqc-yoast-optimizer
-          rsync -a --exclude-from=.distignore ./ dist/cqc-yoast-optimizer/
-          (cd dist && zip -qr cqc-yoast-optimizer.zip cqc-yoast-optimizer)
-          header="$(grep -m1 -E '^ \* Version:' dist/cqc-yoast-optimizer/cqc-yoast-optimizer.php | awk '{print $NF}')"
+          mkdir -p dist/cqc-ai-seo-optimizer
+          rsync -a --exclude-from=.distignore ./ dist/cqc-ai-seo-optimizer/
+          (cd dist && zip -qr cqc-ai-seo-optimizer.zip cqc-ai-seo-optimizer)
+          header="$(grep -m1 -E '^ \* Version:' dist/cqc-ai-seo-optimizer/cqc-yoast-optimizer.php | awk '{print $NF}')"
           if [ "v$header" != "$TAG" ]; then
             echo "::error::Plugin header version $header does not match tag $TAG"; exit 1
           fi
           # CQC_YO_VERSION cache-busts the admin assets, so it must match too.
           # The whole quoted value is compared, so 1.5.0-rc1 cannot pass as 1.5.0.
-          const="$(sed -nE "s/^define\( 'CQC_YO_VERSION', '([^']+)' \);.*/\1/p" dist/cqc-yoast-optimizer/cqc-yoast-optimizer.php | head -n1 || true)"
+          const="$(sed -nE "s/^define\( 'CQC_YO_VERSION', '([^']+)' \);.*/\1/p" dist/cqc-ai-seo-optimizer/cqc-yoast-optimizer.php | head -n1 || true)"
           if [ -z "$const" ]; then
             echo "::error::CQC_YO_VERSION define not found in cqc-yoast-optimizer.php"; exit 1
           fi
           if [ "v$const" != "$TAG" ]; then
             echo "::error::CQC_YO_VERSION $const does not match tag $TAG"; exit 1
           fi
-          unzip -l dist/cqc-yoast-optimizer.zip | tail -1
+          unzip -l dist/cqc-ai-seo-optimizer.zip | tail -1
 
       # Syntax gate on the exact files that ship (the release commit's own CI
       # runs in parallel, not before this job).
       - name: Lint shipped PHP
-        run: find dist/cqc-yoast-optimizer -name '*.php' -print0 | xargs -0 -n1 php -l
+        run: find dist/cqc-ai-seo-optimizer -name '*.php' -print0 | xargs -0 -n1 php -l
 
       - name: Attach zip to the release
         env:
@@ -152,11 +158,11 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
           MODE: ${{ inputs.mode }}
         run: |
-          has_zip="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | index("cqc-yoast-optimizer.zip") != null')"
+          has_zip="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | index("cqc-ai-seo-optimizer.zip") != null')"
           if [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$MODE" = "package-only" ] || [ "$has_zip" != "true" ]; then
-            gh release upload "$TAG" dist/cqc-yoast-optimizer.zip --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload "$TAG" dist/cqc-ai-seo-optimizer.zip --clobber --repo "$GITHUB_REPOSITORY"
           else
-            echo "Release $TAG already has cqc-yoast-optimizer.zip; not replaced (use mode package-only to replace it)."
+            echo "Release $TAG already has cqc-ai-seo-optimizer.zip; not replaced (use mode package-only to replace it)."
           fi
 
   deploy:
@@ -185,14 +191,17 @@ jobs:
       # rsync --delete prunes everything under TARGET that is not in the
       # release. If the secret were empty, the deploy action would fall back to
       # the remote user's home directory. Refuse anything that is not the
-      # plugin's own folder.
+      # plugin's own folder. A '..' segment or whitespace (spaces, tabs,
+      # newlines) is refused too, so the last two path parts always name the
+      # real target.
       - name: Check the deploy target is the plugin folder
         env:
           TARGET: ${{ secrets.SFTP_REMOTE_PATH }}
         run: |
           case "$TARGET" in
-            */wp-content/plugins/cqc-yoast-optimizer|*/wp-content/plugins/cqc-yoast-optimizer/) ;;
-            *) echo "::error::SFTP_REMOTE_PATH is missing or is not the plugin folder"; exit 1 ;;
+            *..*|*[[:space:]]*) echo "::error::SFTP_REMOTE_PATH must not contain '..' or whitespace"; exit 1 ;;
+            */wp-content/plugins/cqc-ai-seo-optimizer|*/wp-content/plugins/cqc-ai-seo-optimizer/) ;;
+            *) echo "::error::SFTP_REMOTE_PATH is missing or is not the plugin folder (must end in /wp-content/plugins/cqc-ai-seo-optimizer)"; exit 1 ;;
           esac
 
       # rsync over SSH. Incremental; prunes files removed from the release.

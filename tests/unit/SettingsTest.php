@@ -205,6 +205,30 @@ class SettingsTest extends CQC_YO_TestCase {
 		$this->assertSame( '', CQC_YO_Settings::api_key( 'unknown' ) );
 	}
 
+	public function test_without_the_wordpress_ai_client_openai_stays_the_default() {
+		$this->assertFalse( CQC_YO_Settings::wordpress_ai_available() );
+		$this->assertSame( 'openai', CQC_YO_Settings::defaults()['default_provider'] );
+		$this->assertSame( array( 'openai', 'openrouter', 'anthropic' ), CQC_YO_Settings::providers() );
+		$this->assertFalse( CQC_YO_Settings::provider_ready( 'wordpress' ) );
+	}
+
+	public function test_save_rejects_wordpress_when_the_ai_client_is_missing() {
+		$out = CQC_YO_Settings::save( array( 'default_provider' => 'wordpress' ) );
+
+		$this->assertSame( 'openai', $out['default_provider'] );
+		$this->assertSame( '', $out['wordpress_model'] );
+	}
+
+	public function test_has_saved() {
+		$this->assertFalse( CQC_YO_Settings::has_saved() );
+
+		$this->options[ CQC_YO_OPTION_KEY ] = 'garbage';
+		$this->assertFalse( CQC_YO_Settings::has_saved() );
+
+		$this->set_settings( array( 'min_score' => 50 ) );
+		$this->assertTrue( CQC_YO_Settings::has_saved() );
+	}
+
 	public function test_save_without_stored_option_keeps_hidden_row_defaults_on() {
 		$this->assertArrayNotHasKey( CQC_YO_OPTION_KEY, $this->options );
 

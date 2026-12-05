@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.8.1](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/compare/v1.8.0...v1.8.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* point links at the renamed repository cqc-ai-seo-optimizer ([#40](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/issues/40)) ([42f56cf](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/commit/42f56cf066053532ac0520d04e0e6ec2d18b89fd))
+
+## [1.8.0](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/compare/v1.7.0...v1.8.0) (2026-12-05)
+
+
+### Features
+
+* add WordPress AI (Connectors) provider via wp_ai_client_prompt() ([#36](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/issues/36)) ([15ffb81](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/commit/15ffb81bb09a549ac934d5ca2954a2310d13cac2))
+
 ## [1.7.0](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/compare/v1.6.0...v1.7.0) (2026-12-04)
 
 

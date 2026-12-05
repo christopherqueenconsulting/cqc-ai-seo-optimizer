@@ -23,7 +23,7 @@ class UninstallTest extends CQC_YO_TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
-			define( 'WP_UNINSTALL_PLUGIN', 'cqc-yoast-optimizer/cqc-yoast-optimizer.php' );
+			define( 'WP_UNINSTALL_PLUGIN', 'cqc-ai-seo-optimizer/cqc-yoast-optimizer.php' );
 		}
 		$this->cleared = array();
 		Functions\when( 'wp_clear_scheduled_hook' )->alias(

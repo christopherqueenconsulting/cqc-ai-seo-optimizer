@@ -154,5 +154,5 @@ workflow change before merging it.
       workflow in `codeql.yml`.
 - [x] The GitGuardian GitHub App is installed for this repository, so fork PRs
       are scanned.
-- [x] Private vulnerability reporting is turned on (Settings → Code security).
+- [x] Private vulnerability reporting is turned on (Settings > Code security).
 - [ ] Decide which checks become required on `main`.

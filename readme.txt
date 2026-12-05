@@ -5,18 +5,23 @@ Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
 Release-please: x-release-please-start-version
-Stable tag: 1.7.0
+Stable tag: 1.8.1
 Release-please: x-release-please-end
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Drafts SEO fixes for posts Yoast SEO rates "ok", using an LLM you choose (OpenAI, OpenRouter or Anthropic). By default, changes wait for your review.
+Drafts SEO fixes for posts Yoast SEO rates "ok", using WordPress AI or your OpenAI, OpenRouter or Anthropic key. By default, changes wait for review.
 
 == Description ==
 
-CQC AI SEO Optimizer finds published posts that Yoast SEO rates "ok" (orange) and uses a large language model (OpenAI, OpenRouter or Anthropic) to draft fixes that should move them toward "good" (green): the meta description, SEO title, focus keyphrase, image alt text and body content.
+CQC AI SEO Optimizer finds published posts that Yoast SEO rates "ok" (orange) and uses a large language model to draft fixes that should move them toward "good" (green): the meta description, SEO title, focus keyphrase, image alt text and body content.
 
-You bring your own API key for the provider you choose. The plugin does not include a model or an account, and it does not set a spending limit. Set a budget limit at your provider before you run it on many posts.
+You choose how the model is reached:
+
+* **WordPress AI (Connectors)**, on WordPress 7.0 or later. The plugin uses the WordPress AI Client, which sends the request to the AI provider set up for the whole site under **Settings > Connectors** (through an AI provider plugin, for example for OpenAI, Anthropic or Google). No API key is entered in this plugin. On a new install this is the default when the site supports it.
+* **OpenAI, OpenRouter or Anthropic directly**, with your own API key saved in this plugin. Use this on WordPress versions before 7.0, or for OpenRouter, which has no WordPress connector.
+
+The plugin does not include a model or an account, and it does not set a spending limit. Set a budget limit at your provider before you run it on many posts.
 
 **Not affiliated with Yoast.** This plugin is an independent project. It is not affiliated with, sponsored by or endorsed by Yoast or the Yoast SEO plugin. It works with Yoast SEO, which must be active.
 
@@ -43,7 +48,10 @@ You bring your own API key for the provider you choose. The plugin does not incl
 
 == External services ==
 
-This plugin sends data to a third-party large language model (LLM) service to generate its suggestions. It connects to **one** provider at a time: the default provider you pick in Settings. It cannot connect to any provider until you save an API key for it. Which provider is used, and the model, is your choice. The API key is your own, and your use of the service is covered by that provider's terms.
+This plugin sends data to a third-party large language model (LLM) service to generate its suggestions. It uses **one** provider at a time: the default provider you pick in Settings. Which provider is used, and the model, is your choice, and your use of the service is covered by that provider's terms.
+
+* **WordPress AI (Connectors).** The plugin hands the request to the WordPress AI Client in WordPress core, which sends it to whichever AI provider the site owner set up under Settings > Connectors, with the key stored there. The plugin does not pick or contact that provider itself. If you name a preferred model, WordPress uses it when a connector offers it and otherwise picks another model that supports the request. Nothing is sent this way until the plugin's settings have been saved at least once.
+* **OpenAI, OpenRouter or Anthropic directly.** The plugin calls that provider's API with the API key you save in Settings. It cannot connect to a direct provider until you save a key for it.
 
 **What is sent.** For each post that is processed:
 
@@ -60,15 +68,16 @@ Only posts that are published, publicly viewable and not password protected are 
 
 * When you run a bulk update from the Bulk Update screen ("Run now").
 * When the background queue ("Queue full optimization") processes posts.
-* When the scheduled sweep (WP-Cron) processes posts that changed or were missed. This starts as soon as an API key is saved. It runs daily by default, and the batch size is at least one post.
+* When the scheduled sweep (WP-Cron) processes posts that changed or were missed. This starts as soon as an API key is saved, or, with WordPress AI, as soon as the settings are saved while a connector that supports text generation is set up. It runs daily by default, and the batch size is at least one post.
 * When a post is saved and "Assess a post shortly after it is saved" is on (it is on by default). The post is assessed about a minute after the save.
 * When you click Preview on a single post. Preview sends the post you pick, whatever the post-type and language scope settings.
 * When you click Test next to a provider in Settings. This sends a short test request that contains no post content.
 
 Each run sends a post once, or twice when the phrase guard asks for a retry.
 
-**Providers.** The plugin connects only to the provider you configure:
+**Providers.** The plugin sends data only to the provider you configure:
 
+* WordPress AI (Settings > Connectors): the provider the site owner connected there, under that provider's own terms and privacy policy. The connector plugins for OpenAI and Anthropic reach the same services listed below.
 * OpenAI (api.openai.com)
     * Services agreement (API terms): https://openai.com/policies/services-agreement/
     * Privacy policy: https://openai.com/policies/privacy-policy/
@@ -89,8 +98,8 @@ Besides the provider you choose, the plugin sends one kind of request on its own
 
 1. Upload the plugin folder to `/wp-content/plugins/`, or install it from the Plugins screen in WordPress.
 2. Activate **CQC AI SEO Optimizer** under Plugins. Activation creates the tracking table and schedules the cron sweep.
-3. Read the **External services** section above. Once a key is saved, on-save processing (on by default) and the cron sweep (daily by default) start sending posts on their own. The sweep cannot be switched off in Settings, only by deactivating the plugin.
-4. Go to **CQC AI SEO > Settings**, paste an API key for your provider, set the model, and click **Test**. Models named in the plugin are examples, so choose a current model from your provider.
+3. Read the **External services** section above. Once a key is saved (or, with WordPress AI, once the settings are saved), on-save processing (on by default) and the cron sweep (daily by default) start sending posts on their own. The sweep cannot be switched off in Settings, only by deactivating the plugin.
+4. Go to **CQC AI SEO > Settings**. To use WordPress AI (WordPress 7.0 or later), set up an AI provider under **Settings > Connectors**, choose **WordPress AI (Connectors)**, and save. Otherwise choose a direct provider, paste its API key and set the model. Then click **Test**. Models named in the plugin are examples, so choose a current model from your provider.
 5. Choose what to fix and the apply mode. Draft is recommended.
 6. On **CQC AI SEO > Bulk Update**, use **Preview a single post** to dry-run one post before you run a bulk update.
 
@@ -110,6 +119,10 @@ No. It is an independent plugin and is not affiliated with or endorsed by Yoast.
 
 Not by default. In Draft mode the live post is never touched. Body changes are saved as a WordPress revision, and other changes wait on the Dashboard with Apply and Discard buttons. In Auto mode changes are written to the live post, and a revision of the previous state is saved first when WordPress revisions are enabled. The published date and last modified date are left unchanged.
 
+= Can it use the AI provider set up in WordPress? =
+
+Yes, on WordPress 7.0 or later. Choose **WordPress AI (Connectors)** in Settings. The plugin then uses the WordPress AI Client, which sends the request to the provider set up under Settings > Connectors, so no API key is entered in this plugin. If no connector there supports text generation, the plugin says so and sends nothing. On older WordPress versions the option is shown as not available, and you use OpenAI, OpenRouter or Anthropic with your own key instead.
+
 = Which posts are sent to the AI provider? =
 
 Only published, publicly viewable posts without a password. See the External services section for exactly what is sent and when.
@@ -120,7 +133,7 @@ The plugin has no spending cap and does not know your provider's prices. Check y
 
 = Where is my API key stored? =
 
-In the WordPress options table, obfuscated at rest (AES-256-CBC when PHP's OpenSSL functions are available). This is obfuscation, not a secrets vault, so protect your database. If you change the `AUTH_KEY` or `SECURE_AUTH_SALT` constants, enter your keys again.
+For OpenAI, OpenRouter and Anthropic: in the WordPress options table, obfuscated at rest (AES-256-CBC when PHP's OpenSSL functions are available). This is obfuscation, not a secrets vault, so protect your database. If you change the `AUTH_KEY` or `SECURE_AUTH_SALT` constants, enter your keys again. With WordPress AI, this plugin stores no key: WordPress keeps the connector keys under Settings > Connectors.
 
 = What is the AI-style phrase guard? =
 
@@ -154,6 +167,16 @@ Changes already written to your posts, Yoast fields (including any estimated sco
 
 == Changelog ==
 
+= 1.8.1 =
+
+* Change: the Visit plugin site link points to the renamed GitHub repository, christopherqueenconsulting/cqc-ai-seo-optimizer.
+
+= 1.8.0 =
+
+* Feature: WordPress AI (Connectors) provider, on WordPress 7.0 or later with AI features enabled. It sends prompts through the AI provider set up under Settings > Connectors, so this plugin stores no API key for it. Nothing is sent through it until the plugin settings have been saved at least once.
+* Change: on a site whose CQC AI SEO settings were never saved, including a fresh install, the default provider is WordPress AI when it is available. Sites with saved settings keep their provider.
+* Change: the Visit plugin site link now points to the public GitHub repository.
+
 = 1.7.0 =
 
 * Change: renamed from CQC Yoast SEO Optimizer to CQC AI SEO Optimizer. The admin menu now reads CQC AI SEO.
@@ -171,6 +194,14 @@ Changes already written to your posts, Yoast fields (including any estimated sco
 * Fix: store the post-write hash so live-written posts are not reprocessed.
 
 == Upgrade Notice ==
+
+= 1.8.1 =
+
+Only the plugin site link changes, with no settings change.
+
+= 1.8.0 =
+
+Adds WordPress AI (Connectors) as a provider. Sites with saved settings keep their provider. If you never saved the settings and WordPress AI is available on your site, it is now preselected: pick another provider before saving if you do not want posts sent to your Connectors provider.
 
 = 1.7.0 =
 
