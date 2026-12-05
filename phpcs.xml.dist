@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
-<ruleset name="CQC Yoast SEO Optimizer">
-    <description>WordPress Coding Standards for the CQC Yoast SEO Optimizer plugin.</description>
+<ruleset name="CQC AI SEO Optimizer">
+    <description>WordPress Coding Standards for the CQC AI SEO Optimizer plugin.</description>
 
     <!-- Scan the plugin's PHP files from the repo root. -->
     <file>.</file>
@@ -34,7 +34,7 @@
     <rule ref="WordPress.WP.I18n">
         <properties>
             <property name="text_domain" type="array">
-                <element value="cqc-yoast-optimizer"/>
+                <element value="cqc-ai-seo-optimizer"/>
             </property>
         </properties>
     </rule>

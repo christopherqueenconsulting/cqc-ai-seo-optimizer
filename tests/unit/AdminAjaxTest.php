@@ -235,6 +235,22 @@ class AdminAjaxTest extends CQC_YO_TestCase {
 		$this->assertSame( '#13', $this->call( 'ajax_process_one' )->data['title'] );
 	}
 
+	public function test_process_one_returns_the_title_as_plain_text() {
+		$this->make_post( array( 'ID' => 14, 'post_title' => '<img src=x onerror=alert(1)>Tom &amp; <b>Jerry</b>' ) );
+		$this->optimizer->shouldReceive( 'process_post' )->once()->with( 14, false, null )->andReturn( array( 'status' => 'optimized', 'message' => 'm' ) );
+		$_POST = array( 'post_id' => '14' );
+
+		$this->assertSame( 'Tom & Jerry', $this->call( 'ajax_process_one' )->data['title'] );
+	}
+
+	public function test_process_one_falls_back_to_id_title_when_title_is_only_markup() {
+		$this->make_post( array( 'ID' => 15, 'post_title' => '<script>alert(1)</script>' ) );
+		$this->optimizer->shouldReceive( 'process_post' )->once()->with( 15, false, null )->andReturn( array( 'status' => 'skipped', 'message' => 'm' ) );
+		$_POST = array( 'post_id' => '15' );
+
+		$this->assertSame( '#15', $this->call( 'ajax_process_one' )->data['title'] );
+	}
+
 	public function test_preview_one_requires_post_id() {
 		$res = $this->call( 'ajax_preview_one' );
 
