@@ -167,6 +167,12 @@ Changes already written to your posts, Yoast fields (including any estimated sco
 
 == Changelog ==
 
+= 1.8.0 =
+
+* Feature: new provider, WordPress AI (Connectors), on WordPress 7.0 and later. It sends prompts through the AI provider set up under Settings > Connectors, so this plugin stores no API key for it. Nothing is sent through it until the plugin settings are saved once.
+* Change: on a fresh install with WordPress AI available, the default provider is WordPress AI. Sites with saved settings keep their provider.
+* Change: the plugin site link now points to the public GitHub repository.
+
 = 1.7.0 =
 
 * Change: renamed from CQC Yoast SEO Optimizer to CQC AI SEO Optimizer. The admin menu now reads CQC AI SEO.
@@ -184,6 +190,10 @@ Changes already written to your posts, Yoast fields (including any estimated sco
 * Fix: store the post-write hash so live-written posts are not reprocessed.
 
 == Upgrade Notice ==
+
+= 1.8.0 =
+
+Adds WordPress AI (Connectors) as a provider on WordPress 7.0 and later. Sites with saved settings keep their provider. Nothing is sent through WordPress AI until the settings are saved with it selected.
 
 = 1.7.0 =
 
