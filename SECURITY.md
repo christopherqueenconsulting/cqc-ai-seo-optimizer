@@ -4,8 +4,7 @@
 
 Please report security issues privately through GitHub's
 [private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)
-on this repository ("Security and quality" tab, then "Report a vulnerability"; this is turned on when the
-repository goes public). Do not open a
+on this repository ("Security and quality" tab, then "Report a vulnerability"). Do not open a
 public issue for a security problem.
 
 ## Automated checks
@@ -16,6 +15,8 @@ public issue for a security problem.
 | `semgrep.yml` | PHP code, with the `p/php` and `p/phpcs-security-audit` rule packs | ERROR-severity findings (WARNING and INFO are reported, not blocking) |
 | `codeql.yml` | `assets/admin.js` and the GitHub Actions workflows (CodeQL has no PHP support) | nothing by itself; runs only while the repository is public, and findings appear in code scanning |
 | `dependabot.yml` | Composer dev dependencies and GitHub Actions versions, weekly | n/a (opens PRs) |
+| `denylist-guard.yml` | The tree and the full git history against the hashed terms in `denylist.sha256` (prints per-hash counts, never a term) | any hash with a hit |
+| GitHub secret scanning (repository setting) | Known secret formats in pushes, with push protection | a push that contains a detected secret |
 
 Notes for whoever maintains this repository:
 
@@ -53,9 +54,9 @@ Notes for whoever maintains this repository:
 
 - [ ] Code scanning shows results under both the CodeQL and the `semgrep`
       categories after the first push to `main`.
-- [ ] CodeQL **default setup** stays off. It conflicts with the advanced
+- [x] CodeQL **default setup** stays off. It conflicts with the advanced
       workflow in `codeql.yml`.
-- [ ] The GitGuardian GitHub App is installed for this repository, so fork PRs
+- [x] The GitGuardian GitHub App is installed for this repository, so fork PRs
       are scanned.
-- [ ] Private vulnerability reporting is turned on (Settings → Code security).
+- [x] Private vulnerability reporting is turned on (Settings → Code security).
 - [ ] Decide which checks become required on `main`.
