@@ -1,6 +1,6 @@
 # Releasing and deploying
 
-This is the maintainer runbook for CQC AI SEO Optimizer. The workflow is [`.github/workflows/release.yml`](../.github/workflows/release.yml) (*Release & Deploy*). Published releases are on the [Releases page](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases).
+This is the maintainer runbook for CQC AI SEO Optimizer. The workflow is [`.github/workflows/release.yml`](../.github/workflows/release.yml) (*Release & Deploy*). Published releases are on the [Releases page](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases).
 
 Releases are cut by [release-please](https://github.com/googleapis/release-please) from [Conventional Commit](https://www.conventionalcommits.org/) messages. The commit type decides, not the scope: `feat:` (including `feat(ci):`) gives a minor version and `fix:` a patch. `ci:`, `test:`, `docs:` and `chore:` do not release.
 
@@ -24,13 +24,13 @@ Merging the release PR deploys to the site in the same run, so do these first:
 
 The WordPress.org plugin directory gets a zip built from a release tag, never from a PR head. A PR head carries the previous version number, so its zip's header `Version` would not match any tag and would clash with the GitHub release zip of that version.
 
-1. Pick the release tag (`vX.Y.Z`) that contains the change you want listed. Check that the tag exists on the [Releases page](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases).
+1. Pick the release tag (`vX.Y.Z`) that contains the change you want listed. Check that the tag exists on the [Releases page](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases).
 2. Get the zip. The release workflow builds `cqc-ai-seo-optimizer.zip` from the tag with `.distignore`, with the top folder `cqc-ai-seo-optimizer/`, which is the layout the directory needs. No manual build is needed when the release has that asset: download it from the release.
 
    Releases cut before the folder change (1.5.0 to 1.8.0) carry `cqc-yoast-optimizer.zip`, whose top folder `cqc-yoast-optimizer/` is wrong for the directory. Releases 1.5.0 and 1.6.0 have only that asset. Releases 1.7.0 and 1.8.0 also carry a hand-uploaded `cqc-ai-seo-optimizer-1.7.0.zip` / `cqc-ai-seo-optimizer-1.8.0.zip`: it was built from the tag, its top folder is `cqc-ai-seo-optimizer/`, and it holds the same files as that release's `cqc-yoast-optimizer.zip`. The workflow did not build it, so if you use it, run the checks in step 3 on it (with its own file name in the commands). For a tag without a suitable asset, either run *Release & Deploy* from `main` with that tag and mode `package-only` (it builds and attaches `cqc-ai-seo-optimizer.zip`; it does not deploy), or build the zip yourself from a clean checkout of the tag:
 
    ```
-   git clone --depth 1 --branch vX.Y.Z https://github.com/christopherqueenconsulting/cqc-yoast-optimizer.git cqc-ai-seo-src
+   git clone --depth 1 --branch vX.Y.Z https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer.git cqc-ai-seo-src
    cd cqc-ai-seo-src
    mkdir -p dist/cqc-ai-seo-optimizer && rsync -a --exclude-from=.distignore ./ dist/cqc-ai-seo-optimizer/ && (cd dist && zip -qr cqc-ai-seo-optimizer.zip cqc-ai-seo-optimizer)
    ```
@@ -157,7 +157,7 @@ Use this to undo the release that adds the **WordPress AI (Connectors)** provide
 3. In Actions, run *Release & Deploy* on `main` with tag `v1.7.0` and mode `dry-run`. Read the rsync output.
 4. Run it again with mode `deploy`.
 
-Release 1.7.0 is here: <https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases/tag/v1.7.0>. No database step is needed (`CQC_YO_DB::DB_VERSION` is unchanged). Sites whose default provider is OpenAI, OpenRouter or Anthropic keep working as before.
+Release 1.7.0 is here: <https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases/tag/v1.7.0>. No database step is needed (`CQC_YO_DB::DB_VERSION` is unchanged). Sites whose default provider is OpenAI, OpenRouter or Anthropic keep working as before.
 
 **Sites saved with WordPress AI.** 1.7.0 has no WordPress AI provider. On a site whose saved default provider is `wordpress`:
 
@@ -194,7 +194,7 @@ Use this to undo a 1.7.0 deploy.
 
 If wp-admin does not load, cancel the run with WP-CLI in place of step 1, before step 2: use the first command shown in *Rolling back to 1.5.0* below (1.6.0 has no long-post bug, so the Apply mode can stay as it is). If neither wp-admin nor WP-CLI is available, the rollback can still go ahead: a run left going resumes under 1.6.0, which has no long-post bug.
 
-Release 1.6.0 is here: <https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases/tag/v1.6.0>. No database step is needed (`CQC_YO_DB::DB_VERSION` is unchanged). What changes back for the site:
+Release 1.6.0 is here: <https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases/tag/v1.6.0>. No database step is needed (`CQC_YO_DB::DB_VERSION` is unchanged). What changes back for the site:
 
 - The plugin is named CQC Yoast SEO Optimizer again, and the admin menu reads **Yoast Optimizer**, so the menu paths in this runbook no longer match the screen.
 - The progress log on the Bulk Update page inserts post titles as HTML again. This is a security regression: markup or script in a post title runs in the browser of the admin who watches the log. WordPress filters titles from users without the `unfiltered_html` capability, so the exposure is titles set by trusted accounts, importers or code. While on 1.6.0, do not start a Bulk Update **Run now** pass unless you trust every source of post titles, and roll forward to a fixed release as soon as you can.
@@ -226,7 +226,7 @@ wp option patch update cqc_yo_settings apply_mode draft --url=<site URL> --skip-
 
 A batch stops as soon as the run's state is not `running`. If neither wp-admin nor WP-CLI is available, do not roll back to 1.5.0; ship a fix release instead (see *Release tags* above).
 
-Release 1.5.0 is here: <https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases/tag/v1.5.0>. What changes for the site:
+Release 1.5.0 is here: <https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases/tag/v1.5.0>. What changes for the site:
 
 - 1.5.0 has the long-post content-loss bug. An Auto run, **Apply to live post** or **Apply all** can cut a post over 18,000 bytes. Before you roll back, set **Apply mode** to **Draft** (CQC AI SEO > Settings), and after the rollback do not apply body changes on long posts.
 - The progress log on the Bulk Update page inserts post titles as HTML, and the Preview result inserts error messages as HTML: the same two security regressions described under *Rolling back to 1.6.0*.

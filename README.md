@@ -1,8 +1,8 @@
-[![CI](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/actions/workflows/ci.yml/badge.svg)](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/christopherqueenconsulting/cqc-yoast-optimizer/graph/badge.svg)](https://codecov.io/gh/christopherqueenconsulting/cqc-yoast-optimizer)
-[![CodeQL](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/actions/workflows/codeql.yml/badge.svg)](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/actions/workflows/codeql.yml)
-[![Semgrep](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/actions/workflows/semgrep.yml/badge.svg)](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/actions/workflows/semgrep.yml)
-[![Release](https://img.shields.io/github/v/release/christopherqueenconsulting/cqc-yoast-optimizer)](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases)
+[![CI](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/actions/workflows/ci.yml/badge.svg)](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/christopherqueenconsulting/cqc-ai-seo-optimizer/graph/badge.svg)](https://codecov.io/gh/christopherqueenconsulting/cqc-ai-seo-optimizer)
+[![CodeQL](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/actions/workflows/codeql.yml/badge.svg)](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/actions/workflows/codeql.yml)
+[![Semgrep](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/actions/workflows/semgrep.yml/badge.svg)](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/actions/workflows/semgrep.yml)
+[![Release](https://img.shields.io/github/v/release/christopherqueenconsulting/cqc-ai-seo-optimizer)](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases)
 [![License: GPL v2](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)](LICENSE)
 
 **CQC AI SEO Optimizer** is a WordPress plugin that finds posts Yoast SEO rates **"ok"** (orange) and uses an LLM (WordPress AI through Settings > Connectors on WordPress 7.0+, or OpenAI, OpenRouter or Anthropic with your own key) to draft the fixes that should move them toward **"good"** (green): the meta description, SEO title, focus keyphrase, image alt text and body content.
@@ -13,7 +13,7 @@ Not affiliated with or endorsed by Yoast.
 
 ## WordPress.org
 
-The plugin was submitted to the WordPress.org plugin directory on 2026-12-05 (zip `cqc-ai-seo-optimizer-1.8.0.zip`, automated scan passed, initial slug `cqc-ai-seo-optimizer`) and is awaiting review; see [issue #33](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/issues/33). The directory name is "CQC AI SEO Optimizer". It is not listed there yet, and the slug can still change during review. The directory readme is `readme.txt`, and its listing images are in `.wordpress-org/`. Until the plugin is listed, install it from GitHub Releases as described under *Install*. Release zips built after this change, and every deploy after it (including a dispatch of an older tag such as `v1.8.0`), use the folder `cqc-ai-seo-optimizer`, the same folder the directory copy uses, because Plugin Check and WordPress.org updates take the slug from the install folder. The main file name (`cqc-yoast-optimizer.php`), the options and the tracking table keep their existing names, so settings and history carry over. A site installed in the old `cqc-yoast-optimizer` folder moves once: see *Moving the site to the cqc-ai-seo-optimizer folder (one time)* in [docs/RELEASING.md](docs/RELEASING.md).
+The plugin was submitted to the WordPress.org plugin directory on 2026-12-05 (zip `cqc-ai-seo-optimizer-1.8.0.zip`, automated scan passed, initial slug `cqc-ai-seo-optimizer`) and is awaiting review; see [issue #33](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/issues/33). The directory name is "CQC AI SEO Optimizer". It is not listed there yet, and the slug can still change during review. The directory readme is `readme.txt`, and its listing images are in `.wordpress-org/`. Until the plugin is listed, install it from GitHub Releases as described under *Install*. Release zips built after this change, and every deploy after it (including a dispatch of an older tag such as `v1.8.0`), use the folder `cqc-ai-seo-optimizer`, the same folder the directory copy uses, because Plugin Check and WordPress.org updates take the slug from the install folder. The main file name (`cqc-yoast-optimizer.php`), the options and the tracking table keep their existing names, so settings and history carry over. A site installed in the old `cqc-yoast-optimizer` folder moves once: see *Moving the site to the cqc-ai-seo-optimizer folder (one time)* in [docs/RELEASING.md](docs/RELEASING.md).
 
 `README.md` is left out of the plugin build (`.distignore`), because `readme.txt` is the directory readme. The GitHub release zip no longer contains it, and the site deploy no longer copies it. A `README.md` an earlier deploy left in the plugin folder stays there, because the deploy does not delete excluded files; it is harmless, and you can remove it over SFTP or SSH.
 
@@ -26,7 +26,7 @@ The GitHub release zip and the WordPress.org copy both install in the folder `cq
 
 Never keep two copies of the plugin in different folders active at once: they declare the same PHP functions and classes, so activating the second one fails with a fatal error, and both use the same options, table and cron events. Remove a stray copy over SFTP or SSH, never with **Delete** on the Plugins screen: Delete runs `uninstall.php` and erases the settings and tracking table that the active copy shares (see *Uninstall*). The CI deploy only writes to a folder that ends in `/wp-content/plugins/cqc-ai-seo-optimizer`.
 
-Check it yourself: [Releases](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases) (versioned zips and changelog) and the [CI workflow](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/actions/workflows/ci.yml) (lint, unit tests, coverage).
+Check it yourself: [Releases](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases) (versioned zips and changelog) and the [CI workflow](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/actions/workflows/ci.yml) (lint, unit tests, coverage).
 
 ## Why
 
@@ -95,7 +95,7 @@ These were taken on a throwaway demo site: made-up posts about coffee, the free 
 
 ## Install
 
-1. Download `cqc-ai-seo-optimizer.zip` from the [latest GitHub Release](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases/latest) and upload it in **Plugins > Add New > Upload Plugin** (or unzip it into `wp-content/plugins/`). It installs in the folder `cqc-ai-seo-optimizer`. Releases 1.5.0 to 1.8.0 carry `cqc-yoast-optimizer.zip`, which installs in the old `cqc-yoast-optimizer` folder; 1.7.0 and 1.8.0 also carry a hand-uploaded `cqc-ai-seo-optimizer-1.7.0.zip` / `cqc-ai-seo-optimizer-1.8.0.zip`, which installs in `cqc-ai-seo-optimizer`. A git checkout is for development, not for installing.
+1. Download `cqc-ai-seo-optimizer.zip` from the [latest GitHub Release](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases/latest) and upload it in **Plugins > Add New > Upload Plugin** (or unzip it into `wp-content/plugins/`). It installs in the folder `cqc-ai-seo-optimizer`. Releases 1.5.0 to 1.8.0 carry `cqc-yoast-optimizer.zip`, which installs in the old `cqc-yoast-optimizer` folder; 1.7.0 and 1.8.0 also carry a hand-uploaded `cqc-ai-seo-optimizer-1.7.0.zip` / `cqc-ai-seo-optimizer-1.8.0.zip`, which installs in `cqc-ai-seo-optimizer`. A git checkout is for development, not for installing.
 2. In **Plugins**, activate **CQC AI SEO Optimizer**. Activation creates the tracking table and schedules the cron sweep. (A CI deploy copies files only; see [docs/RELEASING.md](docs/RELEASING.md). Activate the plugin by hand once.)
 3. **Before you paste a key, or save the settings with WordPress AI selected, read this.** Once a key is saved, or, with **WordPress AI (Connectors)**, once the settings are saved while a connector that supports text generation is set up under **Settings > Connectors**, two things start on their own: on-save processing (default on) and the cron sweep (default daily, 15 posts per run; see `CQC_YO_Settings::defaults()` and `cqc_yo_activate()`). The sweep cannot be switched off in Settings, only by deactivating the plugin. Every Settings save also reschedules the sweep to run about 5 minutes later (`resync_cron`, `time() + 300`), and the sweep batch size is at least 1. Saving the key, or the first save with WordPress AI, therefore queues a sweep that sends at least one post (if a candidate exists). Run **Preview** right after you save, or expect one sweep call. Before that first save the Settings page says so in a notice next to **Default provider**; WordPress AI sends nothing until the settings have been saved once.
 4. Go to **CQC AI SEO > Settings**. On WordPress 7.0 or later you can choose **WordPress AI (Connectors)** (the default on a new install when the site supports it): set up an AI provider under **Settings > Connectors**, save the plugin's settings, and click **Test**. Otherwise paste an API key for OpenAI (the default without WordPress AI), OpenRouter or Anthropic, set the model, and click **Test**. Models named in this README and in the screenshots are examples; the built-in defaults are older, so choose a current model from your provider.
@@ -297,7 +297,7 @@ Cancel any background run (CQC AI SEO > Bulk Update > **Cancel**) before you dea
 The repository root (the GitHub repository name). The installed plugin folder is `cqc-ai-seo-optimizer`, and it holds only the files `.distignore` does not exclude.
 
 ```
-cqc-yoast-optimizer/               repository root
+cqc-ai-seo-optimizer/              repository root
 ├── cqc-yoast-optimizer.php        Bootstrap, constants, activation and cron setup
 ├── uninstall.php                  Cleanup on delete
 ├── includes/
@@ -342,4 +342,4 @@ composer lint             # php -l on every PHP file
 
 CI runs the same checks on every pull request and uploads the coverage report to Codecov from the PHP 8.3 job (pull requests from forks skip the upload).
 
-**Test scope.** These are unit tests that use Brain Monkey stubs. No test runs against a real WordPress or a real Yoast SEO install. Coverage is reported on [Codecov](https://codecov.io/gh/christopherqueenconsulting/cqc-yoast-optimizer).
+**Test scope.** These are unit tests that use Brain Monkey stubs. No test runs against a real WordPress or a real Yoast SEO install. Coverage is reported on [Codecov](https://codecov.io/gh/christopherqueenconsulting/cqc-ai-seo-optimizer).
