@@ -1,10 +1,14 @@
 <?php
 /**
- * LLM client. One small abstraction over OpenAI, OpenRouter and Anthropic.
+ * LLM client. One small abstraction over the WordPress AI Client and the direct
+ * OpenAI, OpenRouter and Anthropic APIs.
  *
- * All three are chat-completion-style JSON APIs. We send a system + user message
- * and ask for a strict JSON object back, then decode it. The caller (optimizer)
- * owns the prompt and the schema.
+ * The WordPress AI provider sends the prompt through wp_ai_client_prompt()
+ * (WordPress 7.0+), which uses whichever AI provider the site owner set up under
+ * Settings > Connectors. The three direct providers are chat-completion-style
+ * JSON APIs called with the API key saved in this plugin. Either way we send a
+ * system + user message, ask for a strict JSON object back, then decode it. The
+ * caller (optimizer) owns the prompt and the schema.
  *
  * @package CQC_Yoast_Optimizer
  */
@@ -14,13 +18,27 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Small abstraction over OpenAI, OpenRouter and Anthropic chat APIs.
+ * Small abstraction over the WordPress AI Client and the OpenAI, OpenRouter and
+ * Anthropic chat APIs.
  */
 class CQC_YO_LLM_Client {
 
-	const OPENAI_URL     = 'https://api.openai.com/v1/chat/completions';
+	/**
+	 * Provider slug for the WordPress AI Client (Settings > Connectors).
+	 */
+	const PROVIDER_WORDPRESS = 'wordpress';
+
+	// phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- direct API kept as an opt-in fallback for sites without the WordPress AI Client (WP < 7.0) and for OpenRouter, which has no core connector.
+	const OPENAI_URL = 'https://api.openai.com/v1/chat/completions';
+	// phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- direct API kept as an opt-in fallback for sites without the WordPress AI Client (WP < 7.0) and for OpenRouter, which has no core connector.
 	const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-	const ANTHROPIC_URL  = 'https://api.anthropic.com/v1/messages';
+	// phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- direct API kept as an opt-in fallback for sites without the WordPress AI Client (WP < 7.0) and for OpenRouter, which has no core connector.
+	const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
+
+	/**
+	 * Instruction appended to the system prompt when the API has no strict JSON mode.
+	 */
+	const JSON_ONLY = "\n\nRespond with a single valid JSON object and nothing else.";
 
 	/**
 	 * Selected provider slug.
@@ -44,6 +62,14 @@ class CQC_YO_LLM_Client {
 	private $api_key;
 
 	/**
+	 * Cached reason the WordPress AI provider cannot be used ('' when it can),
+	 * or null before the first check.
+	 *
+	 * @var string|null
+	 */
+	private $wordpress_problem = null;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param string|null $provider Force a provider, else use default setting.
@@ -54,9 +80,10 @@ class CQC_YO_LLM_Client {
 		$this->api_key  = CQC_YO_Settings::api_key( $this->provider );
 
 		$model_map   = array(
-			'openai'     => $settings['openai_model'],
-			'openrouter' => $settings['openrouter_model'],
-			'anthropic'  => $settings['anthropic_model'],
+			self::PROVIDER_WORDPRESS => $settings['wordpress_model'],
+			'openai'                 => $settings['openai_model'],
+			'openrouter'             => $settings['openrouter_model'],
+			'anthropic'              => $settings['anthropic_model'],
 		);
 		$this->model = isset( $model_map[ $this->provider ] ) ? $model_map[ $this->provider ] : '';
 	}
@@ -80,12 +107,82 @@ class CQC_YO_LLM_Client {
 	}
 
 	/**
-	 * Whether a usable API key and model are configured.
+	 * Whether the provider can be used: a usable API key and model for a direct
+	 * provider, or a WordPress AI Client with a text-generation connector for
+	 * the WordPress AI provider (no API key or model needed in this plugin).
 	 *
 	 * @return bool
 	 */
 	public function is_ready() {
+		if ( self::PROVIDER_WORDPRESS === $this->provider ) {
+			return '' === $this->wordpress_problem();
+		}
 		return '' !== $this->api_key && '' !== $this->model;
+	}
+
+	/**
+	 * Whether the WordPress AI Client (WordPress 7.0+) can be used on this site:
+	 * wp_ai_client_prompt() exists and wp_supports_ai() allows AI. Every call to
+	 * the WordPress AI Client in this class is reached only after this check.
+	 *
+	 * @return bool
+	 */
+	public static function wordpress_ai_available() {
+		return function_exists( 'wp_ai_client_prompt' )
+			&& function_exists( 'wp_supports_ai' )
+			&& wp_supports_ai();
+	}
+
+	/**
+	 * Why the provider is not ready, for display. Empty when it is ready.
+	 *
+	 * @return string
+	 */
+	public function not_ready_message() {
+		if ( $this->is_ready() ) {
+			return '';
+		}
+		if ( self::PROVIDER_WORDPRESS === $this->provider ) {
+			return $this->wordpress_problem();
+		}
+		/* translators: %s: provider name. */
+		return sprintf( __( 'Provider "%s" has no API key or model set.', 'cqc-ai-seo-optimizer' ), $this->provider );
+	}
+
+	/**
+	 * Check the WordPress AI provider once per instance.
+	 *
+	 * Nothing is sent through it until the plugin's settings have been saved at
+	 * least once, so activating the plugin on a site whose connectors are already
+	 * set up does not start sending posts before the owner has seen the settings.
+	 *
+	 * @return string Reason it cannot be used, or '' when it can.
+	 */
+	private function wordpress_problem() {
+		if ( null !== $this->wordpress_problem ) {
+			return $this->wordpress_problem;
+		}
+
+		if ( ! self::wordpress_ai_available() ) {
+			$this->wordpress_problem = __( 'The WordPress AI Client is not available on this site. It needs WordPress 7.0 or later with AI features enabled.', 'cqc-ai-seo-optimizer' );
+		} elseif ( ! CQC_YO_Settings::has_saved() ) {
+			$this->wordpress_problem = __( 'Save the CQC AI SEO settings once to confirm WordPress AI as the provider. Nothing is sent before then.', 'cqc-ai-seo-optimizer' );
+		} elseif ( true !== wp_ai_client_prompt( 'ping' )->is_supported_for_text_generation() ) {
+			$this->wordpress_problem = self::no_text_connector_message();
+		} else {
+			$this->wordpress_problem = '';
+		}
+
+		return $this->wordpress_problem;
+	}
+
+	/**
+	 * Message for a site whose connectors offer no text-generation model.
+	 *
+	 * @return string
+	 */
+	private static function no_text_connector_message() {
+		return __( 'No AI provider set up under Settings > Connectors supports text generation. Install an AI provider plugin and add its API key there.', 'cqc-ai-seo-optimizer' );
 	}
 
 	/**
@@ -97,6 +194,9 @@ class CQC_YO_LLM_Client {
 	 */
 	public function complete_json( $system, $user ) {
 		if ( ! $this->is_ready() ) {
+			if ( self::PROVIDER_WORDPRESS === $this->provider ) {
+				return new WP_Error( 'cqc_yo_not_ready', $this->wordpress_problem() );
+			}
 			return new WP_Error(
 				'cqc_yo_not_ready',
 				/* translators: %s: provider name. */
@@ -105,6 +205,9 @@ class CQC_YO_LLM_Client {
 		}
 
 		switch ( $this->provider ) {
+			case self::PROVIDER_WORDPRESS:
+				$result = $this->call_wordpress( $system, $user );
+				break;
 			case 'anthropic':
 				$result = $this->call_anthropic( $system, $user );
 				break;
@@ -122,6 +225,76 @@ class CQC_YO_LLM_Client {
 		}
 
 		return $this->decode_json_blob( $result );
+	}
+
+	/**
+	 * Send the prompt through the WordPress AI Client (wp_ai_client_prompt()).
+	 *
+	 * WordPress picks a connector and model that support the request. A saved
+	 * model is passed as a preference only: when no connector offers it,
+	 * WordPress uses another model. JSON output is requested where a model
+	 * supports it; otherwise the system prompt alone asks for JSON, as for
+	 * Anthropic.
+	 *
+	 * @param string $system System prompt.
+	 * @param string $user   User prompt.
+	 * @return string|WP_Error Raw model text.
+	 */
+	private function call_wordpress( $system, $user ) {
+		$system .= self::JSON_ONLY;
+
+		$builder = $this->wordpress_builder( $system, $user, true );
+		if ( true !== $builder->is_supported_for_text_generation() ) {
+			$builder = $this->wordpress_builder( $system, $user, false );
+			if ( true !== $builder->is_supported_for_text_generation() ) {
+				return new WP_Error( 'cqc_yo_not_ready', self::no_text_connector_message() );
+			}
+		}
+
+		$result = $builder->generate_text_result();
+		if ( is_wp_error( $result ) ) {
+			return new WP_Error(
+				'cqc_yo_wp_ai',
+				/* translators: 1: error code from the WordPress AI Client, 2: start of its error message. */
+				sprintf( __( 'WordPress AI error (%1$s): %2$s', 'cqc-ai-seo-optimizer' ), $result->get_error_code(), self::truncate( $result->get_error_message() ) )
+			);
+		}
+
+		try {
+			$text  = (string) $result->toText();
+			$model = (string) $result->getModelMetadata()->getId();
+		} catch ( Exception $e ) {
+			return new WP_Error(
+				'cqc_yo_parse',
+				/* translators: %s: start of the error message. */
+				sprintf( __( 'Unexpected WordPress AI response: %s', 'cqc-ai-seo-optimizer' ), self::truncate( $e->getMessage() ) )
+			);
+		}
+
+		// Record the model WordPress actually used, which can differ from the preference.
+		if ( '' !== $model ) {
+			$this->model = $model;
+		}
+		return $text;
+	}
+
+	/**
+	 * Build a WordPress AI Client prompt for the system and user text.
+	 *
+	 * @param string $system System prompt.
+	 * @param string $user   User prompt.
+	 * @param bool   $json   Whether to ask for a JSON response.
+	 * @return WP_AI_Client_Prompt_Builder
+	 */
+	private function wordpress_builder( $system, $user, $json ) {
+		$builder = wp_ai_client_prompt( $user )->using_system_instruction( $system );
+		if ( '' !== $this->model ) {
+			$builder = $builder->using_model_preference( $this->model );
+		}
+		if ( $json ) {
+			$builder = $builder->as_json_response();
+		}
+		return $builder;
 	}
 
 	/**
@@ -204,7 +377,7 @@ class CQC_YO_LLM_Client {
 		$body = array(
 			'model'       => $this->model,
 			'max_tokens'  => 2000,
-			'system'      => $system . "\n\nRespond with a single valid JSON object and nothing else.",
+			'system'      => $system . self::JSON_ONLY,
 			'messages'    => array(
 				array(
 					'role'    => 'user',
@@ -307,8 +480,7 @@ class CQC_YO_LLM_Client {
 		if ( ! $this->is_ready() ) {
 			return array(
 				'ok'      => false,
-				/* translators: %s: provider name. */
-				'message' => sprintf( __( 'Provider "%s" has no API key or model set.', 'cqc-ai-seo-optimizer' ), $this->provider ),
+				'message' => $this->not_ready_message(),
 			);
 		}
 		$res = $this->complete_json(

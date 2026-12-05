@@ -209,6 +209,28 @@ class LlmClientTest extends CQC_YO_TestCase {
 		);
 	}
 
+	public function test_wordpress_provider_is_unavailable_without_the_ai_client() {
+		$this->assertFalse( function_exists( 'wp_ai_client_prompt' ) );
+		$this->set_settings( array( 'default_provider' => 'wordpress' ) );
+		Functions\expect( 'wp_remote_post' )->never();
+
+		$client = new CQC_YO_LLM_Client();
+		$res    = $client->complete_json( 's', 'u' );
+
+		$this->assertSame( 'wordpress', $client->provider() );
+		$this->assertFalse( $client->is_ready() );
+		$this->assertStringContainsString( 'needs WordPress 7.0 or later', $client->not_ready_message() );
+		$this->assertSame( 'cqc_yo_not_ready', $res->get_error_code() );
+		$this->assertStringContainsString( 'not available on this site', $res->get_error_message() );
+		$this->assertFalse( $client->test_connection()['ok'] );
+	}
+
+	public function test_not_ready_message_is_empty_when_ready() {
+		$this->set_settings_with_key();
+
+		$this->assertSame( '', ( new CQC_YO_LLM_Client() )->not_ready_message() );
+	}
+
 	public function test_test_connection_not_ready() {
 		$res = ( new CQC_YO_LLM_Client( 'openai' ) )->test_connection();
 
