@@ -134,9 +134,9 @@ class CQC_YO_Test_AI_Result {
 	private $text;
 
 	/**
-	 * Model ID WordPress used.
+	 * Model ID WordPress used, or null for no model metadata.
 	 *
-	 * @var string
+	 * @var string|null
 	 */
 	private $model;
 
@@ -144,7 +144,7 @@ class CQC_YO_Test_AI_Result {
 	 * Constructor.
 	 *
 	 * @param string|null $text  Text, or null to throw.
-	 * @param string      $model Model ID.
+	 * @param string|null $model Model ID, or null for no model metadata.
 	 */
 	public function __construct( $text, $model = 'wp-chosen-model' ) {
 		$this->text  = $text;
@@ -165,11 +165,14 @@ class CQC_YO_Test_AI_Result {
 	}
 
 	/**
-	 * Model metadata.
+	 * Model metadata, or null when built with a null model.
 	 *
-	 * @return object
+	 * @return object|null
 	 */
 	public function getModelMetadata() {
+		if ( null === $this->model ) {
+			return null;
+		}
 		$model = $this->model;
 		return new class( $model ) {
 			/**
@@ -203,6 +206,7 @@ class CQC_YO_Test_AI_Result {
 /**
  * @covers CQC_YO_LLM_Client
  * @covers CQC_YO_Settings
+ * @covers CQC_YO_Admin::first_save_notice
  *
  * @runTestsInSeparateProcesses
  * @preserveGlobalState disabled
@@ -225,6 +229,7 @@ class WordPressAiProviderTest extends CQC_YO_TestCase {
 		);
 		CQC_YO_Test_AI_Builder::$result    = new CQC_YO_Test_AI_Result( '{"ok":true}' );
 		$this->ai_supported                = true;
+		CQC_YO_LLM_Client::reset_support_cache();
 
 		Functions\when( 'wp_supports_ai' )->alias(
 			function () {
@@ -457,5 +462,105 @@ class WordPressAiProviderTest extends CQC_YO_TestCase {
 
 		$this->assertFalse( $res['ok'] );
 		$this->assertStringContainsString( 'No LLM provider configured. The WordPress AI Client is not available', $res['message'] );
+	}
+
+	public function test_save_without_a_provider_keeps_the_stored_wordpress_provider() {
+		// A site saved with WordPress AI, with an OpenAI key also stored, whose
+		// WordPress AI later becomes unavailable. The settings page then renders
+		// the WordPress option disabled, so the browser posts no default_provider.
+		$this->use_wordpress( array( 'openai_key' => CQC_YO_Settings::encrypt( 'sk-test-key' ) ) );
+		$this->ai_supported = false;
+		Functions\expect( 'wp_remote_post' )->never();
+
+		$out = CQC_YO_Settings::save( array( 'cron_recurrence' => 'hourly' ) );
+
+		$this->assertSame( 'wordpress', $out['default_provider'] );
+		$this->assertSame( 'wordpress', CQC_YO_Settings::get()['default_provider'] );
+		$client = new CQC_YO_LLM_Client();
+		$this->assertSame( 'wordpress', $client->provider() );
+		$res = $client->complete_json( 'SYS', 'USER' );
+		$this->assertSame( 'cqc_yo_not_ready', $res->get_error_code() );
+	}
+
+	public function test_save_with_an_unselectable_provider_keeps_the_stored_one() {
+		$this->set_settings_with_key( array(), 'anthropic' );
+
+		$out = CQC_YO_Settings::save( array( 'default_provider' => 'skynet' ) );
+
+		$this->assertSame( 'anthropic', $out['default_provider'] );
+	}
+
+	public function test_save_with_an_invalid_stored_provider_falls_back_to_the_default() {
+		$this->set_settings( array( 'default_provider' => 'skynet' ) );
+
+		$out = CQC_YO_Settings::save( array() );
+
+		$this->assertSame( 'wordpress', $out['default_provider'] );
+	}
+
+	public function test_first_save_notice_says_saving_starts_automatic_sending() {
+		$notice = CQC_YO_Admin::first_save_notice();
+
+		$this->assertStringContainsString( 'Nothing has been sent yet. Saving these settings with WordPress AI selected starts automatic sending.', $notice );
+		$this->assertStringContainsString( 'about a minute after each post is saved (while &quot;On save&quot; is on), and on each cron sweep', $notice );
+		$this->assertStringContainsString( 'options-connectors.php', $notice );
+		$this->assertStringContainsString( 'External services section', $notice );
+	}
+
+	public function test_first_save_notice_is_gone_after_the_settings_are_saved() {
+		CQC_YO_Settings::save( array( 'default_provider' => 'wordpress' ) );
+
+		$this->assertSame( '', CQC_YO_Admin::first_save_notice() );
+	}
+
+	public function test_first_save_notice_is_not_shown_for_other_providers_or_without_wordpress_ai() {
+		// Unsaved, but WordPress AI is not available: the default is OpenAI.
+		$this->ai_supported = false;
+		$this->assertSame( '', CQC_YO_Admin::first_save_notice() );
+
+		// Saved with a direct provider.
+		$this->ai_supported = true;
+		$this->set_settings_with_key( array(), 'openai' );
+		$this->assertSame( '', CQC_YO_Admin::first_save_notice() );
+	}
+
+	public function test_long_model_id_is_cut_to_the_model_column_width() {
+		$this->use_wordpress();
+		CQC_YO_Test_AI_Builder::$result = new CQC_YO_Test_AI_Result( '{"ok":true}', str_repeat( 'm', 150 ) );
+
+		$client = new CQC_YO_LLM_Client();
+		$client->complete_json( 'SYS', 'USER' );
+
+		$this->assertSame( str_repeat( 'm', 100 ), $client->model() );
+	}
+
+	public function test_php_error_in_the_result_is_a_parse_error() {
+		$this->use_wordpress();
+		CQC_YO_Test_AI_Builder::$result = new CQC_YO_Test_AI_Result( '{"ok":true}', null );
+
+		$res = ( new CQC_YO_LLM_Client() )->complete_json( 'SYS', 'USER' );
+
+		$this->assertInstanceOf( WP_Error::class, $res );
+		$this->assertSame( 'cqc_yo_parse', $res->get_error_code() );
+	}
+
+	public function test_text_generation_support_is_asked_once_per_request() {
+		$this->use_wordpress();
+
+		for ( $i = 0; $i < 3; $i++ ) {
+			$client = new CQC_YO_LLM_Client();
+			$this->assertTrue( $client->is_ready() );
+			$this->assertSame( array( 'ok' => true ), $client->complete_json( 'SYS', 'USER' ) );
+		}
+
+		$checks = array_filter(
+			CQC_YO_Test_AI_Builder::names(),
+			function ( $name ) {
+				return 'is_supported_for_text_generation' === $name;
+			}
+		);
+		// One check for the readiness ping, one for the JSON request.
+		$this->assertCount( 2, $checks );
+		$this->assertCount( 3, array_keys( CQC_YO_Test_AI_Builder::names(), 'generate_text_result', true ) );
 	}
 }
