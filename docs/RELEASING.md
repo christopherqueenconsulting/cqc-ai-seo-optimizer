@@ -126,6 +126,10 @@ In `dry-run` and `deploy` mode the zip (`cqc-ai-seo-optimizer.zip`) is uploaded 
 
 **Directory updates on a CI-deployed site.** The main file has no `Update URI` header, so WordPress asks WordPress.org for updates to the folder `cqc-ai-seo-optimizer`. Once the slug `cqc-ai-seo-optimizer` is listed on WordPress.org, a site this repository deploys to is offered the directory's updates for that same folder. While CI deploys the site, keep **Enable auto-updates** off for this plugin (on multisite, in **Network Admin > Plugins**) and do not click **update now**. A directory update writes the same folder, so it can overwrite a CI deploy or undo a rollback dispatch. Before the listing is live and lists `frostbyte07`, treat any offered update as hostile (see *When a deployed site moves to the directory copy*). To hand a site to directory updates, follow that section.
 
+## Repository name
+
+The repository was renamed from `cqc-yoast-optimizer` to `cqc-ai-seo-optimizer` on 2026-12-05 to match the WordPress.org slug. GitHub redirects the old URLs: the `Plugin URI` in releases 1.5.0 to 1.8.0, the links in `CHANGELOG.md` and old clones depend on that redirect. Never create, transfer or rename a repository to `christopherqueenconsulting/cqc-yoast-optimizer`, and do not rename or delete the organization: either ends the redirect, and a repository at the old name would receive those links and any push from a stale clone. Point clones at the new URL (`git remote set-url origin https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer.git`). After a rename, check that Codecov follows it: the CI log of the PHPUnit (PHP 8.3) job must end with "Upload queued for processing complete", not "Repository not found".
+
 ## Release tags
 
 A repository ruleset stops `v*` tags from being moved or deleted. Repository admins can bypass it. Because of this, if packaging or deploy fails after a tag exists, do not try to re-tag. Fix the problem on `main` and ship a fix release (a new patch version). For a failed deploy of an existing tag, see below.
