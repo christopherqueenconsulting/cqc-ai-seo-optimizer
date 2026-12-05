@@ -5,7 +5,7 @@
 [![Release](https://img.shields.io/github/v/release/christopherqueenconsulting/cqc-yoast-optimizer)](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases)
 [![License: GPL v2](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)](LICENSE)
 
-**CQC AI SEO Optimizer** is a WordPress plugin that finds posts Yoast SEO rates **"ok"** (orange) and uses an LLM (OpenAI, OpenRouter or Anthropic) to draft the fixes that should move them toward **"good"** (green): the meta description, SEO title, focus keyphrase, image alt text and body content.
+**CQC AI SEO Optimizer** is a WordPress plugin that finds posts Yoast SEO rates **"ok"** (orange) and uses an LLM (WordPress AI through Settings > Connectors on WordPress 7.0+, or OpenAI, OpenRouter or Anthropic with your own key) to draft the fixes that should move them toward **"good"** (green): the meta description, SEO title, focus keyphrase, image alt text and body content.
 
 Designed and built by Christopher Queen, Christopher Queen Consulting (CQC). It works on any WordPress site with Yoast SEO. It was built for christopherqueenconsulting.com.
 
@@ -59,7 +59,7 @@ Yoast's per-check advice ("meta description too short", "keyphrase not in introd
 
 | Feature | Where |
 |---|---|
-| **Settings**: API keys for OpenAI, OpenRouter and Anthropic, model per provider, default provider, what to fix, scope, score window, apply mode | CQC AI SEO > Settings |
+| **Settings**: WordPress AI (Connectors, no key in the plugin), API keys for OpenAI, OpenRouter and Anthropic, model per provider, default provider, what to fix, scope, score window, apply mode | CQC AI SEO > Settings |
 | **Preview (dry run)**: pick one post and see exactly what would change; **nothing is written to your site**, but the post text is sent to your LLM provider (see *Data sent to your LLM provider*). Only published posts without a password, of a publicly viewable post type, can be previewed | CQC AI SEO > Bulk Update |
 | **Bulk update (live progress)**: find "ok" posts and process them one by one with a progress bar (keep the tab open) | CQC AI SEO > Bulk Update > *Run now* |
 | **Optimize everything (background)**: queue **all** "ok" candidates and drain them on the server in batches; close the tab and it keeps going | CQC AI SEO > Bulk Update |
@@ -101,8 +101,8 @@ These were taken on a throwaway demo site: made-up posts about coffee, the free 
 
 1. Download `cqc-yoast-optimizer.zip` from the [latest GitHub Release](https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases/latest) and upload it in **Plugins > Add New > Upload Plugin** (or unzip it into `wp-content/plugins/`). A git checkout is for development, not for installing.
 2. In **Plugins**, activate **CQC AI SEO Optimizer**. Activation creates the tracking table and schedules the cron sweep. (A CI deploy copies files only; see [docs/RELEASING.md](docs/RELEASING.md). Activate the plugin by hand once.)
-3. **Before you paste a key, read this.** Once a key is saved, two things start on their own: on-save processing (default on) and the cron sweep (default daily, 15 posts per run; see `CQC_YO_Settings::defaults()` and `cqc_yo_activate()`). The sweep cannot be switched off in Settings, only by deactivating the plugin. Every Settings save also reschedules the sweep to run about 5 minutes later (`resync_cron`, `time() + 300`), and the sweep batch size is at least 1. Saving the key therefore queues a sweep that sends at least one post (if a candidate exists). Run **Preview** right after you save the key, or expect one sweep call.
-4. Go to **CQC AI SEO > Settings**, paste at least one API key (OpenAI is the default provider), set the model, and click **Test**. Models named in this README and in the screenshots are examples; the built-in defaults are older, so choose a current model from your provider.
+3. **Before you paste a key, or save the settings with WordPress AI selected, read this.** Once a key is saved, or, with **WordPress AI (Connectors)**, once the settings are saved while a connector that supports text generation is set up under **Settings > Connectors**, two things start on their own: on-save processing (default on) and the cron sweep (default daily, 15 posts per run; see `CQC_YO_Settings::defaults()` and `cqc_yo_activate()`). The sweep cannot be switched off in Settings, only by deactivating the plugin. Every Settings save also reschedules the sweep to run about 5 minutes later (`resync_cron`, `time() + 300`), and the sweep batch size is at least 1. Saving the key, or the first save with WordPress AI, therefore queues a sweep that sends at least one post (if a candidate exists). Run **Preview** right after you save, or expect one sweep call. Before that first save the Settings page says so in a notice next to **Default provider**; WordPress AI sends nothing until the settings have been saved once.
+4. Go to **CQC AI SEO > Settings**. On WordPress 7.0 or later you can choose **WordPress AI (Connectors)** (the default on a new install when the site supports it): set up an AI provider under **Settings > Connectors**, save the plugin's settings, and click **Test**. Otherwise paste an API key for OpenAI (the default without WordPress AI), OpenRouter or Anthropic, set the model, and click **Test**. Models named in this README and in the screenshots are examples; the built-in defaults are older, so choose a current model from your provider.
 5. Choose what to fix and your **apply mode** (Draft is recommended).
 6. **Recommended first run:** on **CQC AI SEO > Bulk Update**, use **Preview a single post** to dry-run one post and confirm the output looks right. Then run **Bulk Update** for a first pass. Once you trust it, you can switch **Apply mode** to **Auto**. On-save and the cron sweep then keep processing posts as they change, in whichever apply mode is set.
 
@@ -182,7 +182,7 @@ Separately, 1.6.0 fixes a settings bug: saving Settings while Polylang or the tr
 
 ## Data sent to your LLM provider
 
-Every run, and every **Preview**, sends data to the provider you chose (OpenAI, OpenRouter or Anthropic): the post title, the Yoast SEO fields (focus keyphrase, SEO title, meta description), the list of detected issues, the image list (each image's URL and current alt text, when alt-text fixes are on), and the post body. A body longer than 18,000 bytes is cut at 18,000 bytes before sending. For such a long post, the model's body rewrite is not used (the other fields still are).
+Every run, and every **Preview**, sends data to the provider you chose (OpenAI, OpenRouter or Anthropic directly, or, with WordPress AI, whichever provider the site owner set up under Settings > Connectors): the post title, the Yoast SEO fields (focus keyphrase, SEO title, meta description), the list of detected issues, the image list (each image's URL and current alt text, when alt-text fixes are on), and the post body. A body longer than 18,000 bytes is cut at 18,000 bytes before sending. For such a long post, the model's body rewrite is not used (the other fields still are).
 
 Each Preview and each run sends the post once, or twice when the guard retries. A Preview followed by a run can therefore send a post up to four times, and every further Preview or re-run (a forced run, or a run after the post is saved) sends it again. The extra phrases you add in Settings are included in the prompt as part of the writing rules (allowed phrases are removed from it). From 1.6.0 the plugin sends no attribution headers to OpenRouter, so OpenRouter does not list your site as an app. The post body and the image list still contain your site's URLs (image addresses and links). Up to 1.5.x, every OpenRouter request sent your site's home URL in `HTTP-Referer` and the plugin name in `X-Title`. OpenRouter can list attributed apps publicly; if you used OpenRouter with an earlier version, check its app listings for your site.
 
@@ -202,7 +202,7 @@ The plugin does not know or show prices, and prices change, so none are given he
 
 **Worst case for one long post:** about 2 x 4,500 = 9,000 input tokens and 9,000 output tokens, plus fixed overhead. Multiply by the number of posts, then by your provider's per-token input and output prices: posts x (input tokens x input price + output tokens x output price). Treat this as an estimate. Real counts depend on language, HTML markup and the model's tokenizer. Newer models may produce more tokens for the same text, so the 4-characters-per-token rule can undercount. With Anthropic each reply is capped at 2,000 output tokens (`max_tokens`), so a long body rewrite can be cut off and still cost the input tokens.
 
-**There is no spending cap in the plugin.** On-save processing and the cron sweep start sending posts as soon as a key is saved. **Optimize everything** can queue up to `cqc_yo_run_max_candidates` posts (default 10000). Before you use it, set a monthly budget limit at your provider.
+**There is no spending cap in the plugin.** On-save processing and the cron sweep start sending posts as soon as a key is saved (with WordPress AI, as soon as the settings are saved while a text-generation connector is set up). **Optimize everything** can queue up to `cqc_yo_run_max_candidates` posts (default 10000). Before you use it, set a monthly budget limit at your provider.
 
 ## How it reads Yoast
 
@@ -308,7 +308,7 @@ cqc-yoast-optimizer/
 │   ├── class-cqc-yo-slop-guard.php    AI-style phrase list, prompt rules, scan
 │   ├── class-cqc-yo-yoast-reader.php  Reads Yoast meta, approximate on-page checks
 │   ├── class-cqc-yo-yoast-writer.php  Estimated score, Yoast postmeta and indexable sync
-│   ├── class-cqc-yo-llm-client.php    OpenAI / OpenRouter / Anthropic client
+│   ├── class-cqc-yo-llm-client.php    WordPress AI / OpenAI / OpenRouter / Anthropic client
 │   ├── class-cqc-yo-optimizer.php     Core: assess, prompt, validate, apply
 │   ├── class-cqc-yo-queue.php         Background run: batches, pause/resume/cancel, Action Scheduler or WP-Cron
 │   ├── class-cqc-yo-cron.php          save_post hook and cron sweep
@@ -322,7 +322,7 @@ cqc-yoast-optimizer/
 
 ## Releases & deploys
 
-Releases are cut by release-please from Conventional Commit messages. Merging the release PR tags the commit, publishes a GitHub Release with `cqc-yoast-optimizer.zip`, and deploys the same files to the site. Merging an ordinary PR deploys nothing. Rollback means running the workflow for an older tag. The full runbook (modes, secrets, rollback to 1.6.0 or 1.5.0, post-deploy checks, failed deploys) is in [docs/RELEASING.md](docs/RELEASING.md).
+Releases are cut by release-please from Conventional Commit messages. Merging the release PR tags the commit, publishes a GitHub Release with `cqc-yoast-optimizer.zip`, and deploys the same files to the site. Merging an ordinary PR deploys nothing. Rollback means running the workflow for an older tag. The full runbook (modes, secrets, rollback to 1.7.0, 1.6.0 or 1.5.0, post-deploy checks, failed deploys) is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Want this set up on your site?
 

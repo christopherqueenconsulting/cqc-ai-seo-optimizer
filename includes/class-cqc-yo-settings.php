@@ -28,7 +28,13 @@ class CQC_YO_Settings {
 	 */
 	public static function defaults() {
 		return array(
-			'default_provider'      => 'openai', // openai | openrouter | anthropic.
+			// wordpress | openai | openrouter | anthropic. A fresh install uses the
+			// WordPress AI Client when the site has it; saved settings always keep
+			// their own provider, because save() stores this key every time.
+			'default_provider'      => self::wordpress_ai_available() ? CQC_YO_LLM_Client::PROVIDER_WORDPRESS : 'openai',
+			// Optional model preference for the WordPress AI Client. Empty lets
+			// WordPress pick a model from the connectors set up on the site.
+			'wordpress_model'       => '',
 			'openai_key'            => '',
 			'openai_model'          => 'gpt-4o-mini',
 			'openrouter_key'        => '',
@@ -82,6 +88,51 @@ class CQC_YO_Settings {
 	}
 
 	/**
+	 * Whether the WordPress AI Client (WordPress 7.0+) can be used on this site.
+	 *
+	 * True when wp_ai_client_prompt() exists and wp_supports_ai() allows AI. It
+	 * does not check that a connector is set up; the LLM client does that.
+	 *
+	 * @return bool
+	 */
+	public static function wordpress_ai_available() {
+		return CQC_YO_LLM_Client::wordpress_ai_available();
+	}
+
+	/**
+	 * Slugs of the providers that can be selected on this site.
+	 *
+	 * @return string[]
+	 */
+	public static function providers() {
+		$providers = array( 'openai', 'openrouter', 'anthropic' );
+		if ( self::wordpress_ai_available() ) {
+			array_unshift( $providers, CQC_YO_LLM_Client::PROVIDER_WORDPRESS );
+		}
+		return $providers;
+	}
+
+	/**
+	 * Every provider slug this plugin knows, whether or not it can be selected
+	 * on this site.
+	 *
+	 * @return string[]
+	 */
+	public static function known_providers() {
+		return array( CQC_YO_LLM_Client::PROVIDER_WORDPRESS, 'openai', 'openrouter', 'anthropic' );
+	}
+
+	/**
+	 * Whether the settings have been saved at least once.
+	 *
+	 * @return bool
+	 */
+	public static function has_saved() {
+		$saved = get_option( CQC_YO_OPTION_KEY, array() );
+		return is_array( $saved ) && array() !== $saved;
+	}
+
+	/**
 	 * Get merged settings.
 	 *
 	 * @return array
@@ -117,9 +168,18 @@ class CQC_YO_Settings {
 		$current  = self::get();
 		$out      = array();
 
-		$out['default_provider'] = in_array( $input['default_provider'] ?? '', array( 'openai', 'openrouter', 'anthropic' ), true )
-			? $input['default_provider']
-			: $defaults['default_provider'];
+		// A provider that is missing from the form or not selectable here keeps the
+		// stored one. Browsers leave a disabled <option> out of the form data, so a
+		// site whose saved WordPress AI provider became unavailable would otherwise
+		// switch to a direct provider on any unrelated save.
+		$submitted = $input['default_provider'] ?? '';
+		if ( in_array( $submitted, self::providers(), true ) ) {
+			$out['default_provider'] = $submitted;
+		} elseif ( in_array( $current['default_provider'], self::known_providers(), true ) ) {
+			$out['default_provider'] = $current['default_provider'];
+		} else {
+			$out['default_provider'] = $defaults['default_provider'];
+		}
 
 		// API keys: only overwrite if a non-empty value was submitted, so a blank
 		// field does not wipe an existing key. Stored obfuscated.
@@ -132,7 +192,7 @@ class CQC_YO_Settings {
 			}
 		}
 
-		foreach ( array( 'openai_model', 'openrouter_model', 'anthropic_model' ) as $k ) {
+		foreach ( array( 'wordpress_model', 'openai_model', 'openrouter_model', 'anthropic_model' ) as $k ) {
 			$out[ $k ] = isset( $input[ $k ] ) ? sanitize_text_field( $input[ $k ] ) : $defaults[ $k ];
 		}
 
@@ -192,7 +252,8 @@ class CQC_YO_Settings {
 	}
 
 	/**
-	 * Return the decrypted API key for a provider.
+	 * Return the decrypted API key for a provider. Always '' for WordPress AI,
+	 * whose keys are kept by WordPress under Settings > Connectors.
 	 *
 	 * @param string $provider openai|openrouter|anthropic.
 	 * @return string
@@ -211,12 +272,16 @@ class CQC_YO_Settings {
 	}
 
 	/**
-	 * Whether a given provider has a usable key.
+	 * Whether a given provider can be used: a saved key for a direct provider,
+	 * or a usable WordPress AI Client for WordPress AI (which needs no key here).
 	 *
 	 * @param string $provider Provider slug.
 	 * @return bool
 	 */
 	public static function provider_ready( $provider ) {
+		if ( CQC_YO_LLM_Client::PROVIDER_WORDPRESS === $provider ) {
+			return ( new CQC_YO_LLM_Client( $provider ) )->is_ready();
+		}
 		return '' !== self::api_key( $provider );
 	}
 
