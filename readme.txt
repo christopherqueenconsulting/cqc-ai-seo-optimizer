@@ -167,6 +167,10 @@ Changes already written to your posts, Yoast fields (including any estimated sco
 
 == Changelog ==
 
+= 1.8.1 =
+
+* Change: the Visit plugin site link points to the renamed GitHub repository, christopherqueenconsulting/cqc-ai-seo-optimizer.
+
 = 1.8.0 =
 
 * Feature: WordPress AI (Connectors) provider, on WordPress 7.0 or later with AI features enabled. It sends prompts through the AI provider set up under Settings > Connectors, so this plugin stores no API key for it. Nothing is sent through it until the plugin settings have been saved at least once.
@@ -190,6 +194,10 @@ Changes already written to your posts, Yoast fields (including any estimated sco
 * Fix: store the post-write hash so live-written posts are not reprocessed.
 
 == Upgrade Notice ==
+
+= 1.8.1 =
+
+Only the plugin site link changes, with no settings change.
 
 = 1.8.0 =
 
