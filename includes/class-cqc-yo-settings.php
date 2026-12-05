@@ -113,6 +113,16 @@ class CQC_YO_Settings {
 	}
 
 	/**
+	 * Every provider slug this plugin knows, whether or not it can be selected
+	 * on this site.
+	 *
+	 * @return string[]
+	 */
+	public static function known_providers() {
+		return array( CQC_YO_LLM_Client::PROVIDER_WORDPRESS, 'openai', 'openrouter', 'anthropic' );
+	}
+
+	/**
 	 * Whether the settings have been saved at least once.
 	 *
 	 * @return bool
@@ -158,9 +168,18 @@ class CQC_YO_Settings {
 		$current  = self::get();
 		$out      = array();
 
-		$out['default_provider'] = in_array( $input['default_provider'] ?? '', self::providers(), true )
-			? $input['default_provider']
-			: $defaults['default_provider'];
+		// A provider that is missing from the form or not selectable here keeps the
+		// stored one. Browsers leave a disabled <option> out of the form data, so a
+		// site whose saved WordPress AI provider became unavailable would otherwise
+		// switch to a direct provider on any unrelated save.
+		$submitted = $input['default_provider'] ?? '';
+		if ( in_array( $submitted, self::providers(), true ) ) {
+			$out['default_provider'] = $submitted;
+		} elseif ( in_array( $current['default_provider'], self::known_providers(), true ) ) {
+			$out['default_provider'] = $current['default_provider'];
+		} else {
+			$out['default_provider'] = $defaults['default_provider'];
+		}
 
 		// API keys: only overwrite if a non-empty value was submitted, so a blank
 		// field does not wipe an existing key. Stored obfuscated.
