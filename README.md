@@ -7,7 +7,7 @@ Finds posts Yoast SEO rates "ok" and drafts SEO fixes with an LLM. Changes wait 
 [![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)](LICENSE)
 [![codecov](https://codecov.io/gh/christopherqueenconsulting/cqc-ai-seo-optimizer/graph/badge.svg)](https://codecov.io/gh/christopherqueenconsulting/cqc-ai-seo-optimizer)
 
-<img src=".wordpress-org/screenshot-1.png" width="640" alt="Dashboard with the review queue, a paused background run and one proposed change shown before and after">
+<img src=".wordpress-org/screenshot-3.png" width="760" alt="Preview of one post: the detected issues, then the proposed SEO title, meta description, image alt text and body shown before and after">
 
 *Demo site with made-up posts and a stubbed model reply. No real site data. More in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).*
 
@@ -38,13 +38,6 @@ This plugin rebuilds a list of those checks on the server. It asks the model you
 - A model can write wrong or weak text. Review every change, body edits most of all.
 
 ## How it works
-
-```mermaid
-flowchart LR
-    A["Post rated ok<br/>(stored Yoast score)"] --> B["Server-side checks<br/>list the issues"]
-    B --> C["Your LLM provider<br/>drafts fixes"]
-    C --> D["Draft on the Dashboard<br/>you apply or discard"]
-```
 
 1. **Find.** The plugin reads the SEO score Yoast stored for each post and picks posts in the "ok" window.
 2. **Check and ask.** It runs simple versions of some Yoast checks, such as keyphrase in the title and meta description length. It sends the post and the issue list to your provider.
