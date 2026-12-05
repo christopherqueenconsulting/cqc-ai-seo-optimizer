@@ -14,9 +14,9 @@ Merging a normal PR to `main` does not deploy anything.
 Merging the release PR deploys to the site in the same run, so do these first:
 
 1. Cancel any background run (CQC AI SEO > Bulk Update > **Cancel**). A run left *Running* is saved in the database and resumes on the next cron sweep. A run started with **Use my Settings default** then uses the Apply mode set in Settings at that time; a run started with **Draft** or **Auto** keeps that mode.
-2. Decide the **Apply mode** (CQC AI SEO > Settings) the upgrade runs under. For 1.6.0: after the upgrade, every post an earlier version wrote live, and that is still in the ok window or has no focus keyphrase, is processed once more (1 or 2 LLM calls each, plus a live write in **Auto** mode). Set **Draft** first if you want to review that pass. See the README section [Upgrading from 1.5.x to 1.6.0](../README.md#upgrading-from-15x-to-160).
+2. Decide the **Apply mode** (CQC AI SEO > Settings) the upgrade runs under. For 1.6.0: after the upgrade, every post an earlier version wrote live, and that is still in the ok window or has no focus keyphrase, is processed once more (1 or 2 LLM calls each, plus a live write in **Auto** mode). Set **Draft** first if you want to review that pass. See the README section [Upgrading from 1.5.x to 1.6.0](../README.md#upgrading-from-15x-to-160). Note the **Default provider** on the same screen too: item 4 of *After a deploy, check* compares against it.
 3. Before the first live deploy with a new deploy key or a new host, confirm the deploy user can write the plugin folder and the files in it, for example over SSH as that user: `test -w <plugin folder> && echo 'folder writable' || echo 'folder NOT writable'; find <plugin folder> ! -writable | head` (GNU `find`). Expect `folder writable` and no other output. Dry runs do not test write access.
-4. For 1.6.0, list the posts an earlier version may have cut, while the 1.5.x Dashboard rows still exist. On the Dashboard, open the **View** or **Review** block of rows with status "optimized" or "applied", and list the posts whose block shows "Body content" and that were over 18,000 bytes before the change. Do this before you merge: the first sweep after the upgrade (and the **Run now** pass in *After a deploy, check*) re-processes these posts and overwrites their Dashboard row. You restore them after the deploy (item 7 below), not on 1.5.x, where another Auto run could cut them again.
+4. For 1.6.0, list the posts an earlier version may have cut, while the 1.5.x Dashboard rows still exist. On the Dashboard, open the **View** or **Review** block of rows with status "optimized" or "applied", and list the posts whose block shows "Body content" and that were over 18,000 bytes before the change. Do this before you merge: the first sweep after the upgrade (and the **Run now** pass in *After a deploy, check*) re-processes these posts and overwrites their Dashboard row. You restore them after the deploy (item 8 below), not on 1.5.x, where another Auto run could cut them again.
 5. Write the `readme.txt` entries for the new version: a `= X.Y.Z =` block under `== Changelog ==` (the user-facing lines from the release PR's `CHANGELOG.md`) and one under `== Upgrade Notice ==` (one or two sentences on what a site owner must know before updating). Land them in a `docs:` PR to `main` before you merge the release PR (a `docs:` commit does not release). Then check that the release PR's diff changes `Stable tag` in `readme.txt` to the new version.
 6. Whoever merges watches the *Release & Deploy* run that the merge starts, to the end of the deploy job, and does the checks in *After a deploy, check* below. GitHub notifies only the person who triggered a run, and only if they have Actions notifications on.
 
@@ -41,7 +41,7 @@ The WordPress.org plugin directory gets a zip built from a release tag, never fr
    unzip -p dist/cqc-ai-seo-optimizer.zip cqc-ai-seo-optimizer/readme.txt | grep '^Stable tag:'
    ```
 
-4. Run Plugin Check on that zip: in a throwaway WordPress with the [Plugin Check](https://wordpress.org/plugins/plugin-check/) plugin active, run `wp plugin install /path/to/cqc-ai-seo-optimizer.zip`, then `wp plugin check cqc-ai-seo-optimizer --format=table`. Expect no errors. The three `PluginCheck.CodeAnalysis.AIProvider.DirectIntegration` warnings (one per provider endpoint) are known and accepted. Post the full output as a comment on the GitHub issue or PR that tracks the submission, with the tag, the WordPress and Plugin Check versions and the date. That comment is the record.
+4. Run Plugin Check on that zip: in a throwaway WordPress with the [Plugin Check](https://wordpress.org/plugins/plugin-check/) plugin active, run `wp plugin install /path/to/cqc-ai-seo-optimizer.zip`, then `wp plugin check cqc-ai-seo-optimizer --format=table`. Expect no errors and no warnings. The three direct provider endpoints (OpenAI, OpenRouter, Anthropic) are each preceded by an annotated `phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration` line in `includes/class-cqc-yo-llm-client.php`, so that check no longer reports them. If it reports them again, the annotations were lost; fix that before submitting. Post the full output as a comment on the GitHub issue or PR that tracks the submission, with the tag, the WordPress and Plugin Check versions and the date. That comment is the record.
 5. Christopher Queen submits the zip at <https://wordpress.org/plugins/developers/add/>, because a directory listing is a public-facing action. He owns the WordPress.org account named in `readme.txt` under `Contributors` (`frostbyte07`), and he answers the plugin review team's emails, which go to that account's email address. Before the first submission, confirm that the account is his and that its email reaches him.
 
 Listing screenshots are in `.wordpress-org/` (screenshot-1 to screenshot-6). A banner and an icon are not there yet; the owner supplies them. None of these are part of the zip; they go to the directory's SVN `assets/` folder after approval.
@@ -78,17 +78,54 @@ A repository ruleset stops `v*` tags from being moved or deleted. Repository adm
 1. The run summary shows `Mode deploy`, the tag you expect and its commit.
 2. The site front page and `wp-admin` load without a critical error.
 3. **Plugins** lists CQC AI SEO Optimizer at the new version, and CQC AI SEO > Settings shows the **AI-style phrase guard** checkbox.
-4. For an immediate check, run **Preview** on one post that shows detected issues (CQC AI SEO > Bulk Update); a post with none makes no LLM call. The result appears on that screen, with an "AI-style phrases found:" notice if the guard flagged anything. Preview writes nothing to the Dashboard, and it can cost 2 LLM calls.
-5. After the next cron sweep (up to 24 hours with the default daily schedule), or a **Run now** pass (Bulk Update > **Find candidates & start**, then **Stop** after the first post), the Dashboard shows tracking messages at a plausible rate. Look for "Retried once for AI-style phrases." on some posts and for changes held for review ("AI-style phrases found ... held for review"). None at all, or the same message on every post, is worth a look.
-6. Provider usage (the provider's usage page) is at most about twice the usual. A flagged post can need 2 calls. For 1.6.0, the first sweeps also re-process posts an earlier version wrote live (see *Before you merge a release PR*), so usage can run higher until that pass is done.
-7. For 1.6.0 only (upgrades from 1.5.x): do the upgrade actions in the README section [Upgrading from 1.5.x to 1.6.0](../README.md#upgrading-from-15x-to-160):
+4. The default provider is unchanged. CQC AI SEO > Settings > **Default provider** and the Bulk Update page's first line ("... then uses **<provider>** to generate improvements") name the same provider as before the deploy. From the release that adds WordPress AI (Connectors) on, a site whose settings were saved keeps its saved provider. On a site whose settings were never saved, running WordPress 7.0 or later with AI enabled, the default becomes `wordpress`, and the Bulk Update page shows "Save the CQC AI SEO settings once to confirm WordPress AI as the provider. Nothing is sent before then." Nothing is sent through WordPress AI until someone saves the settings.
+5. For an immediate check, run **Preview** on one post that shows detected issues (CQC AI SEO > Bulk Update); a post with none makes no LLM call. The result appears on that screen, with an "AI-style phrases found:" notice if the guard flagged anything. Preview writes nothing to the Dashboard, and it can cost 2 LLM calls.
+6. After the next cron sweep (up to 24 hours with the default daily schedule), or a **Run now** pass (Bulk Update > **Find candidates & start**, then **Stop** after the first post), the Dashboard shows tracking messages at a plausible rate. Look for "Retried once for AI-style phrases." on some posts and for changes held for review ("AI-style phrases found ... held for review"). None at all, or the same message on every post, is worth a look.
+7. Provider usage (the provider's usage page) is at most about twice the usual. A flagged post can need 2 calls. For 1.6.0, the first sweeps also re-process posts an earlier version wrote live (see *Before you merge a release PR*), so usage can run higher until that pass is done.
+8. For 1.6.0 only (upgrades from 1.5.x): do the upgrade actions in the README section [Upgrading from 1.5.x to 1.6.0](../README.md#upgrading-from-15x-to-160):
    - for each post on the list you made before merging (*Before you merge a release PR*, step 4), compare it with the last revision from before the 1.5.x write and restore the full text from **Revisions**. Do not search by current size: a cut post may now be about 18,000 bytes or shorter;
    - with Polylang and the translation plugin active, check **Language (Polylang)** and **Re-translate on apply** in Settings (an earlier bug could switch them off);
    - discard pending changes for posts that are no longer published and public, or that now have a password.
-8. For 1.7.0: `README.md` is no longer shipped, but a copy deployed by an earlier release stays in the plugin folder on the host, because the deploy does not delete excluded files. Remove it over SFTP or SSH if you want.
-9. If something fails, PHP fatal errors land in the host's PHP error log, or in `wp-content/debug.log` when `WP_DEBUG_LOG` is on.
+9. For 1.7.0: `README.md` is no longer shipped, but a copy deployed by an earlier release stays in the plugin folder on the host, because the deploy does not delete excluded files. Remove it over SFTP or SSH if you want.
+10. If something fails, PHP fatal errors land in the host's PHP error log, or in `wp-content/debug.log` when `WP_DEBUG_LOG` is on.
 
 **Roll back** if there is a fatal error, or if the guard holds every post.
+
+## Rolling back to 1.7.0
+
+Use this to undo the release that adds the **WordPress AI (Connectors)** provider.
+
+1. Cancel any background run first (CQC AI SEO > Bulk Update > **Cancel**).
+2. Note the **Default provider** in CQC AI SEO > Settings. If it is **WordPress AI (Connectors)**, read *Sites saved with WordPress AI* below before you go on.
+3. In Actions, run *Release & Deploy* on `main` with tag `v1.7.0` and mode `dry-run`. Read the rsync output.
+4. Run it again with mode `deploy`.
+
+Release 1.7.0 is here: <https://github.com/christopherqueenconsulting/cqc-yoast-optimizer/releases/tag/v1.7.0>. No database step is needed (`CQC_YO_DB::DB_VERSION` is unchanged). Sites whose default provider is OpenAI, OpenRouter or Anthropic keep working as before.
+
+**Sites saved with WordPress AI.** 1.7.0 has no WordPress AI provider. On a site whose saved default provider is `wordpress`:
+
+- 1.7.0 finds no API key or model for that provider, so it sends nothing. Each post with detected issues gets an ERROR row on the Dashboard ("No LLM provider configured. Add an API key in settings."), the Bulk Update page says "The default provider has no API key set", and its **Preview**, **Queue full optimization** and **Find candidates & start** buttons are disabled. Those posts are tried again once a provider is ready.
+- 1.7.0's Settings page has no WordPress AI option, so the **Default provider** select shows OpenAI, its first option. Saving Settings under 1.7.0, for any reason, stores `openai`. If an OpenAI key is stored, on-save processing and the cron sweep then send posts straight to api.openai.com.
+- The stored `wordpress_model` key is ignored by 1.7.0 and is harmless. A Settings save under 1.7.0 drops it.
+
+Choose one before or right after the deploy:
+
+- **Keep processing with a direct provider.** In Settings, pick OpenAI, OpenRouter or Anthropic, enter or confirm that provider's API key and model, set **Apply mode** to **Draft** until a **Preview** looks right, and save.
+- **Pause processing until you roll forward.** Do not save Settings under 1.7.0. Nothing is sent while the provider stays `wordpress`.
+
+**If wp-admin does not load**, do steps 1 and the provider switch with WP-CLI on the server, from the WordPress root, before step 3:
+
+```
+wp option patch update cqc_yo_run state canceled --skip-plugins=cqc-yoast-optimizer
+wp option patch update cqc_yo_settings default_provider openai --skip-plugins=cqc-yoast-optimizer
+wp option patch update cqc_yo_settings apply_mode draft --skip-plugins=cqc-yoast-optimizer
+```
+
+Use `openrouter` or `anthropic` in place of `openai` for the provider whose key is stored. With no key stored for that provider nothing is sent until one is added in Settings, so enter or confirm the key there once wp-admin loads. If the first command fails because the `cqc_yo_run` option does not exist, no background run was ever queued; go on with the next one. Skip the provider command to pause processing instead.
+
+After you roll forward again, the saved provider is whatever was stored under 1.7.0. Select **WordPress AI (Connectors)** again in Settings if you want it back.
+
+After a rollback, do the checks in *After a deploy, check*, but expect **CQC AI SEO Optimizer 1.7.0** on the Plugins screen and no WordPress AI option in Settings.
 
 ## Rolling back to 1.6.0
 

@@ -10,7 +10,7 @@ Release-please: x-release-please-end
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Drafts SEO fixes for posts Yoast SEO rates "ok", using WordPress AI or your own OpenAI, OpenRouter or Anthropic key. Changes wait for your review.
+Drafts SEO fixes for posts Yoast SEO rates "ok", using WordPress AI or your OpenAI, OpenRouter or Anthropic key. By default, changes wait for review.
 
 == Description ==
 
