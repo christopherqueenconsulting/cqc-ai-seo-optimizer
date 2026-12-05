@@ -1,0 +1,125 @@
+# Upgrading
+
+Notes for sites that update CQC AI SEO Optimizer, move between install sources, or run an older version. For release notes, see [CHANGELOG.md](../CHANGELOG.md).
+
+## Install folder and release zips
+
+The plugin installs in the folder `cqc-ai-seo-optimizer`. That is the WordPress.org slug the plugin was submitted under. The main file is still `cqc-yoast-optimizer.php`, and the options and tracking table keep their names, so settings and history carry over.
+
+Release assets:
+
+| Asset | Releases | Installs in |
+|---|---|---|
+| `cqc-ai-seo-optimizer.zip` | 1.8.0 and every later release. The workflow also attaches it to an older release the first time that tag is deployed again. | `cqc-ai-seo-optimizer` |
+| `cqc-ai-seo-optimizer-1.7.0.zip`, `cqc-ai-seo-optimizer-1.8.0.zip` | 1.7.0 and 1.8.0 (uploaded by hand) | `cqc-ai-seo-optimizer` |
+| `cqc-yoast-optimizer.zip` | 1.5.0 to 1.8.0 | `cqc-yoast-optimizer` (the old folder) |
+
+A site still in the old `cqc-yoast-optimizer` folder moves once. If you installed it by hand, follow [Moving a site from the old cqc-yoast-optimizer folder](#moving-a-site-from-the-old-cqc-yoast-optimizer-folder) below. If this repository's release workflow deploys to the site, follow *Moving the site to the cqc-ai-seo-optimizer folder (one time)* in [RELEASING.md](RELEASING.md#moving-the-site-to-the-cqc-ai-seo-optimizer-folder-one-time) instead.
+
+`README.md` is not part of the plugin build (`.distignore`), because `readme.txt` is the directory readme. A `README.md` that an earlier deploy left in the plugin folder stays there, because the deploy does not delete excluded files. It is harmless, and you can remove it over SFTP or SSH.
+
+## Updating a GitHub install
+
+Use these steps when your copy is in the `cqc-ai-seo-optimizer` folder. If it is in the old `cqc-yoast-optimizer` folder, follow [Moving a site from the old cqc-yoast-optimizer folder](#moving-a-site-from-the-old-cqc-yoast-optimizer-folder) instead.
+
+1. Read the notes below for every version between yours and the new one. On 1.5.x, make the list in [Long posts cut by earlier versions](#long-posts-cut-by-earlier-versions) before you update.
+2. Cancel any background run: **CQC AI SEO > Bulk Update**, then **Cancel**.
+3. Download the new `cqc-ai-seo-optimizer.zip` from the [latest release](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases/latest).
+4. Go to **Plugins > Add New > Upload Plugin** (on multisite, in **Network Admin**) and upload the zip. When WordPress says the plugin is already installed, choose **Replace current with uploaded**.
+5. Check the result:
+   - **Plugins** shows the new version.
+   - **CQC AI SEO > Settings** still shows your provider and **Apply mode**.
+   - The **Dashboard** still lists earlier rows.
+
+**The way back.** To return to the version you had:
+
+1. Download that version's zip that installs in `cqc-ai-seo-optimizer`: `cqc-ai-seo-optimizer.zip` from its release, or `cqc-ai-seo-optimizer-1.7.0.zip` or `cqc-ai-seo-optimizer-1.8.0.zip` for those two versions. Never use `cqc-yoast-optimizer.zip` for this: it installs a second copy in the old folder.
+2. Upload it the same way as step 4 and choose **Replace current with uploaded**.
+3. If wp-admin does not load after an update, rename the `cqc-ai-seo-optimizer` folder over SFTP (for example to `cqc-ai-seo-optimizer-off`) so WordPress stops loading it, then put the previous version's files back in a folder named `cqc-ai-seo-optimizer`. The error is in the PHP error log, or in `wp-content/debug.log` when `WP_DEBUG_LOG` is on. Then remove the `cqc-ai-seo-optimizer-off` folder over SFTP. Never use **Delete** on its Plugins entry: Delete runs `uninstall.php`, which erases the settings, API keys and tracking table. Last, open **Plugins** and check that CQC AI SEO Optimizer is active (network-active on multisite if it was before). If WordPress deactivated it while the folder was missing, activate it again.
+4. Going back does not undo a change to the tracking table's structure. No release so far has changed it: the table version (`CQC_YO_DB::DB_VERSION`) has been `1.0.0` from 1.5.0 to 1.8.0.
+
+Keep **Enable auto-updates** off while you install from GitHub. See [Moving from the GitHub copy to the WordPress.org copy](#moving-from-the-github-copy-to-the-wordpressorg-copy).
+
+## Moving a site from the old cqc-yoast-optimizer folder
+
+Use these steps if you installed the plugin by hand from a `cqc-yoast-optimizer.zip` and only need wp-admin and SFTP (or your host's file manager). The two folders are two plugins to WordPress, but they share the same settings, tracking table and scheduled events, so nothing has to be copied.
+
+1. Read the notes below for every version between yours and the new one. On 1.5.x, make the list in [Long posts cut by earlier versions](#long-posts-cut-by-earlier-versions) first. In **CQC AI SEO > Settings**, note the **Default provider** and the **Apply mode**.
+2. Cancel any background run: **CQC AI SEO > Bulk Update**, then **Cancel**.
+3. Go to **Plugins > Add New > Upload Plugin** (on multisite, in **Network Admin**) and upload `cqc-ai-seo-optimizer.zip` from the [latest release](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases/latest). **Do not click Activate** on the screen that follows. Both copies declare the same PHP functions, so activating the new one while the old one is active fails with a fatal error.
+4. On **Plugins**, deactivate the old copy, the active entry whose folder is `cqc-yoast-optimizer`. To see an entry's folder, hover its **Deactivate** link and read the `plugin=` value. On multisite, use **Network Deactivate** if it was network-active. If it is active on single sites instead, deactivate it on the Plugins page of each of those sites. To find them with WP-CLI: `wp site list --field=url`, then `wp plugin list --status=active --url=<site URL>` for each. Without WP-CLI: **Network Admin > Sites**, then open each site's **Plugins** page.
+5. Activate the new copy, the entry whose folder is `cqc-ai-seo-optimizer`: network-wide if the old one was network-active, otherwise on each site where the old one was active.
+6. Check the result before you remove anything:
+   - **Plugins** shows the new copy active and the old copy inactive, on every site where the old copy was active. Step 7 deactivates the plugin on any site you missed.
+   - **CQC AI SEO > Settings** shows the provider and **Apply mode** you noted.
+   - The **Dashboard** still lists earlier rows.
+7. Remove the old `cqc-yoast-optimizer` folder from `wp-content/plugins` over SFTP or with your host's file manager. **Never** use **Delete** on the Plugins screen. Delete runs `uninstall.php`, which erases the settings, API keys and tracking table that the new copy uses.
+
+**The way back.** Until you remove the old folder, deactivate the new copy and activate the old one again, the same way as steps 4 and 5. If activating the new copy fails in step 5, do this and stop.
+
+## Moving from the GitHub copy to the WordPress.org copy
+
+The GitHub release zip and the WordPress.org copy install in the same folder, `cqc-ai-seo-optimizer`, so WordPress treats them as one plugin. To switch a site to updates from WordPress.org:
+
+1. If this repository's release workflow deploys to that site, stop it first. Remove the `SFTP_REMOTE_PATH` secret from the `production` environment (*Settings > Environments > production*), or point it at another site. Otherwise the next release merge writes this repository's build over the folder that WordPress.org updates. After that, every release run ends with a red deploy job ("SFTP_REMOTE_PATH is missing or is not the plugin folder ..."). This is expected. The package job still attaches the zip.
+2. Accept a WordPress.org update only after <https://wordpress.org/plugins/cqc-ai-seo-optimizer/> is a live plugin page (not a search page) that lists **Contributors** `frostbyte07`, the owner's account.
+   - Until then, treat any update WordPress offers for this plugin as hostile, and do not install it. The main file has no `Update URI` header, so WordPress asks WordPress.org for updates by folder name. Whoever holds the slug `cqc-ai-seo-optimizer` there controls what an update installs.
+   - Keep **Enable auto-updates** off for this plugin (on multisite, in **Network Admin > Plugins**).
+3. Once the listing is live and is the owner's, update from the **Plugins** screen. The update replaces the files in the same folder. There is no second copy to remove, and the settings and tracking table stay.
+
+**Never keep two copies active in different folders.** They declare the same PHP functions and classes, so activating the second one fails with a fatal error. Both also use the same options, table and cron events.
+
+Remove a stray copy over SFTP or SSH, never with **Delete** on the Plugins screen. Delete runs `uninstall.php`, which erases the settings and tracking table that the active copy shares. See [CONFIGURATION.md](CONFIGURATION.md#uninstall).
+
+## Upgrading to 1.8.0
+
+1.8.0 adds WordPress AI (Connectors) as a provider. Sites with saved settings keep their provider. On a site whose settings were never saved, WordPress AI is preselected when it is available. Pick another provider before you save if you do not want posts sent to your Connectors provider. Nothing is sent through WordPress AI until the settings are saved once.
+
+## Upgrading to 1.7.0
+
+The plugin was renamed from CQC Yoast SEO Optimizer to CQC AI SEO Optimizer, and the admin menu now reads CQC AI SEO. Updating in place keeps your settings and tracking table.
+
+## Upgrading from 1.5.x to 1.6.0
+
+1.6.0 adds the AI-style phrase guard, and it is **on by default for existing installs**. After you upgrade:
+
+- Auto runs hold a flagged post as a draft instead of writing it live.
+- A flagged post costs up to 2 model calls (the first answer plus one retry). This also applies to **Preview**.
+- Changes that were pending before the upgrade were never scanned. They carry no flags, and **Apply all** applies them as before.
+- To turn the guard off, untick **AI-style phrase guard** under CQC AI SEO > Settings. The prompt rules, the retry and the draft hold stop. **Apply all** then also applies changes that were flagged earlier.
+
+### Long posts cut by earlier versions
+
+Before 1.6.0, a post longer than 18,000 bytes was cut before sending, and the model's shorter body could be accepted. From 1.6.0, long posts get no body rewrite, and **Apply to live post** or **Apply all** drops a stored body change for a long post unless it only adds alt text.
+
+Make this list **before you upgrade**. The Dashboard keeps one row per post, and the first sweep after the upgrade re-processes posts an earlier version wrote live, which overwrites their rows.
+
+- **Posts that may have lost their end.** A post that was over 18,000 bytes and was optimized in **Auto** mode, or whose pending change was applied with **Apply to live post** or **Apply all**, may now be about 18,000 bytes or shorter. So do not search by current size.
+  - In 1.5.0 the Dashboard history does not say that the body changed. An Auto run recorded status "optimized" with the detail "Changes applied live to the post and Yoast fields.". **Apply to live post** and **Apply all** recorded status "applied" with the detail "Pending changes applied live by admin.".
+  - The body change shows in the row's **View** or **Review** block as "Body content". Before upgrading, open that block for rows with either status, and list the posts whose block shows "Body content".
+  - After upgrading, compare each listed post with the last revision from before that write. When WordPress revisions were on, a revision was saved before each live write, so restore the full text from the post's **Revisions** screen. Restore after the upgrade, not on 1.5.x, where another Auto run could cut the post again.
+- **Draft revisions.** Do not restore a revision made by a **Draft** run for a post over 18,000 bytes without checking that it is complete.
+
+### Which posts can be sent
+
+1.6.0 limits which posts are sent to the provider to published, password-free posts of a publicly viewable post type:
+
+- **Preview** by post ID no longer works for drafts, pending, scheduled, private or password-protected posts.
+- A scheduled post is picked up once it publishes: by the next cron sweep, or on save when **Assess a post shortly after it is saved** is on.
+- Pending changes for a post that is no longer published and public, or that now has a password, are not applied. Discard them on the Dashboard, or publish the post again first.
+
+Earlier versions sent password-protected published posts in bulk runs and on save, and **Preview** by post ID sent any post that was not in the trash.
+
+### One more pass for posts written by earlier versions
+
+From 1.6.0, after the plugin writes a post live, it records the post as written, so the next sweep skips it until it changes. Rows written by earlier versions still hold the older record.
+
+So after upgrading, each post that an earlier version wrote live, and that is still in the "ok" window or has no focus keyphrase, is processed once more. That is one or two model calls per post, plus one more live write in Auto mode. Then it settles. To review that pass instead, set **Apply mode** to **Draft** before upgrading.
+
+### OpenRouter attribution headers
+
+Up to 1.5.x, every OpenRouter request sent your site's home URL in `HTTP-Referer` and the plugin name in `X-Title`. OpenRouter can list attributed apps publicly. From 1.6.0 the plugin sends no attribution headers. If you used OpenRouter with an earlier version, check its app listings for your site.
+
+### Settings switched off by a save
+
+Before 1.6.0, saving Settings while Polylang or the translation plugin was inactive switched **Language (Polylang)** or **Re-translate on apply** off. Settings already switched off that way stay off. Open Settings with those plugins active and check them.
