@@ -31,7 +31,7 @@ This plugin reruns simple versions of those checks on the server. It asks the mo
 - Previews one post as a dry run. Nothing is written to the site, but the post is sent to your provider.
 - Runs in the browser tab with a live log, or in a background queue you can pause, resume or cancel.
 - Holds a change for review when the model adds stock phrases such as "delve" and one retry does not remove them (the **AI-style phrase guard**).
-- Updates Yoast's stored score after a live write, by default. It saves its own estimated score, so the Yoast dashboard can show a post as green before Yoast has checked it. Turn off **Yoast dashboard score** in Settings to keep only Yoast's own scores. See [docs/CONFIGURATION.md](docs/CONFIGURATION.md#yoast-dashboard-score).
+- Updates Yoast's stored score after a live write, by default. It saves its own estimated score, so the Yoast dashboard can show a post as green, or red, before Yoast has checked it. A post whose estimate falls outside 41 to 70 is not picked again. Turn off **Yoast dashboard score** in Settings to keep only Yoast's own scores. See [docs/CONFIGURATION.md](docs/CONFIGURATION.md#yoast-dashboard-score).
 
 ## What it does not promise
 
@@ -62,7 +62,7 @@ Which checks it runs, and where they differ from Yoast: [docs/HOW-IT-WORKS.md](d
 **From GitHub Releases (now):**
 
 1. Download `cqc-ai-seo-optimizer.zip` from the [latest release](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases/latest).
-2. In WordPress, go to **Plugins > Add New > Upload Plugin** and upload the zip. Or unzip it into `wp-content/plugins/`. It installs in the folder `cqc-ai-seo-optimizer`.
+2. In WordPress, go to **Plugins > Add New > Upload Plugin** (on multisite, in **Network Admin**) and upload the zip. Or unzip it into `wp-content/plugins/`. It installs in the folder `cqc-ai-seo-optimizer`.
 3. If a copy in the old `cqc-yoast-optimizer` folder is active, do not activate yet. Follow [Moving a site from the old folder](docs/UPGRADING.md#moving-a-site-from-the-old-cqc-yoast-optimizer-folder) instead.
 4. Otherwise, activate **CQC AI SEO Optimizer**. This creates the tracking table and schedules the daily sweep.
 
@@ -111,7 +111,7 @@ The plugin sends post data to one AI provider: the one you pick. With WordPress 
 - **When:** about a minute after a post is saved, on the scheduled sweep, on **Run now**, from the background queue and on **Preview**.
 - **Personal data** in a post goes to the provider with it. Check your provider's data terms first.
 
-**There is no spending cap in the plugin.** The background queue can hold up to 10,000 posts. A post costs one call, or two when the phrase guard asks for a retry. Raising the sweep to hourly, up to 100 posts each time, multiplies the cost: up to 2,400 posts a day. Set a monthly budget limit at your provider before a large run. How to estimate tokens per post: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md#what-it-costs-to-run).
+**There is no spending cap in the plugin.** The background queue can hold up to 10,000 posts. A post costs one call, or two when the phrase guard asks for a retry. A post that ends in an error is sent again on each sweep while it is still a candidate. Raising the sweep to hourly, up to 100 posts each time, multiplies the cost: up to 2,400 posts a day. Set a monthly budget limit at your provider before a large run. How to estimate tokens per post: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md#what-it-costs-to-run).
 
 The full disclosure, with each provider's terms and privacy links, is in the External services section of [readme.txt](readme.txt).
 
