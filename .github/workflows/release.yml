@@ -23,7 +23,8 @@ name: Release & Deploy
 #   package-only  rebuilds the zip and replaces the release asset; no deploy
 # Dispatches in dry-run or deploy mode upload the zip only if the release has
 # no cqc-ai-seo-optimizer.zip yet (releases before this folder change carry
-# only cqc-yoast-optimizer.zip, so a dispatch of an older tag adds one).
+# cqc-yoast-optimizer.zip, and 1.7.0 and 1.8.0 also a hand-uploaded
+# cqc-ai-seo-optimizer-X.Y.Z.zip, so a dispatch of an older tag adds one).
 #
 # The zip's top folder and the deploy target are both cqc-ai-seo-optimizer, the
 # WordPress.org slug. Plugin Check takes the text domain's expected slug from
@@ -190,12 +191,15 @@ jobs:
       # rsync --delete prunes everything under TARGET that is not in the
       # release. If the secret were empty, the deploy action would fall back to
       # the remote user's home directory. Refuse anything that is not the
-      # plugin's own folder.
+      # plugin's own folder. A '..' segment or whitespace (spaces, tabs,
+      # newlines) is refused too, so the last two path parts always name the
+      # real target.
       - name: Check the deploy target is the plugin folder
         env:
           TARGET: ${{ secrets.SFTP_REMOTE_PATH }}
         run: |
           case "$TARGET" in
+            *..*|*[[:space:]]*) echo "::error::SFTP_REMOTE_PATH must not contain '..' or whitespace"; exit 1 ;;
             */wp-content/plugins/cqc-ai-seo-optimizer|*/wp-content/plugins/cqc-ai-seo-optimizer/) ;;
             *) echo "::error::SFTP_REMOTE_PATH is missing or is not the plugin folder (must end in /wp-content/plugins/cqc-ai-seo-optimizer)"; exit 1 ;;
           esac
