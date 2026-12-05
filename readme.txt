@@ -169,9 +169,9 @@ Changes already written to your posts, Yoast fields (including any estimated sco
 
 = 1.8.0 =
 
-* Feature: new provider, WordPress AI (Connectors), on WordPress 7.0 and later. It sends prompts through the AI provider set up under Settings > Connectors, so this plugin stores no API key for it. Nothing is sent through it until the plugin settings are saved once.
-* Change: on a fresh install with WordPress AI available, the default provider is WordPress AI. Sites with saved settings keep their provider.
-* Change: the plugin site link now points to the public GitHub repository.
+* Feature: WordPress AI (Connectors) provider, on WordPress 7.0 or later with AI features enabled. It sends prompts through the AI provider set up under Settings > Connectors, so this plugin stores no API key for it. Nothing is sent through it until the plugin settings have been saved at least once.
+* Change: on a site whose CQC AI SEO settings were never saved, including a fresh install, the default provider is WordPress AI when it is available. Sites with saved settings keep their provider.
+* Change: the Visit plugin site link now points to the public GitHub repository.
 
 = 1.7.0 =
 
@@ -193,7 +193,7 @@ Changes already written to your posts, Yoast fields (including any estimated sco
 
 = 1.8.0 =
 
-Adds WordPress AI (Connectors) as a provider on WordPress 7.0 and later. Sites with saved settings keep their provider. Nothing is sent through WordPress AI until the settings are saved with it selected.
+Adds WordPress AI (Connectors) as a provider. Sites with saved settings keep their provider. If you never saved the settings, WordPress AI is now preselected: pick another provider before saving if you do not want posts sent to your Connectors provider.
 
 = 1.7.0 =
 
