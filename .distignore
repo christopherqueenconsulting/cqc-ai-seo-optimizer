@@ -31,3 +31,5 @@ SECURITY.md
 docs/
 .wordpress-org/
 README.md
+scripts/
+denylist.sha256
