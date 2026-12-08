@@ -2,6 +2,8 @@
 
 Finds posts Yoast SEO rates "ok" and drafts SEO fixes with an AI model (LLM). By default, changes wait as drafts for your review.
 
+Status (2026-12-08): active. Latest release is v1.8.1, published 2026-12-05.
+
 Built and maintained by Christopher Queen, [Christopher Queen Consulting](https://christopherqueenconsulting.com/).
 
 [![CI](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/actions/workflows/ci.yml/badge.svg)](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/actions/workflows/ci.yml)
@@ -160,3 +162,5 @@ This is an independent plugin by Christopher Queen Consulting. It is not affilia
 ## License
 
 GPL-2.0-or-later, by Christopher Queen Consulting. See [LICENSE](LICENSE).
+
+Built and maintained by [Christopher Queen Consulting](https://christopherqueenconsulting.com/?utm_source=github&utm_medium=repo&utm_campaign=cqc-ai-seo-optimizer).
