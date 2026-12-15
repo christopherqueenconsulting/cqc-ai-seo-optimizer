@@ -485,7 +485,24 @@ class QueueTest extends CQC_YO_TestCase {
 		$run = $this->saved_run();
 		$this->assertSame( 1, $run['counts']['skipped'] );
 		$this->assertSame( 0, $run['counts']['error'] );
-		$this->assertStringContainsString( '1 skipped (AI-style phrases, or the post is no longer public)', $run['message'] );
+		$this->assertStringContainsString( '1 skipped (AI-style phrases, the post is no longer public, or it changed since the draft)', $run['message'] );
+	}
+
+	public function test_apply_run_counts_a_change_with_nothing_left_to_apply_as_no_change() {
+		$this->put_run( array( 'type' => CQC_YO_Queue::TYPE_APPLY, 'ids' => array( 1 ) ) );
+		$this->optimizer->shouldReceive( 'apply_pending' )->with( 1, true )->andReturn(
+			array(
+				'ok'       => true,
+				'nochange' => true,
+				'message'  => 'Nothing applied.',
+			)
+		);
+
+		$this->queue->run_batch( 'run_abc' );
+
+		$counts = $this->saved_run()['counts'];
+		$this->assertSame( 1, $counts['nochange'] );
+		$this->assertSame( 0, $counts['applied'] );
 	}
 
 	public function test_discard_run_counts_only_processed() {

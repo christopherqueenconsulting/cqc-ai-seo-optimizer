@@ -117,7 +117,7 @@ No. It is an independent plugin and is not affiliated with or endorsed by Yoast.
 
 = Does it change my live posts without asking? =
 
-Not by default. In Draft mode the live post is never touched. Body changes are saved as a WordPress revision, and other changes wait on the Dashboard with Apply and Discard buttons. In Auto mode changes are written to the live post, and a revision of the previous state is saved first when WordPress revisions are enabled. The published date and last modified date are left unchanged.
+Not by default. In Draft mode the live post is never touched. Body changes are saved as a WordPress revision, and other changes wait on the Dashboard with Apply and Discard buttons. If the post is edited after the changes were generated, Apply refuses them so your edits are not overwritten; discard them and optimize the post again. In Auto mode changes are written to the live post, and a revision of the previous state is saved first when WordPress revisions are enabled. The published date and last modified date are left unchanged.
 
 = Can it use the AI provider set up in WordPress? =
 

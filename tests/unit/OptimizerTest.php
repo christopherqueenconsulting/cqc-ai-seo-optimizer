@@ -824,6 +824,103 @@ class OptimizerTest extends CQC_YO_TestCase {
 		$this->assertTrue( CQC_YO_DB::already_handled( 5, $this->stored_hash( 5 ) ) );
 	}
 
+	// --- pending changes against a post that changed since the draft ------
+
+	public function test_process_draft_mode_stores_the_hash_the_change_was_built_from() {
+		$this->make_wpdb();
+		Functions\when( '_wp_put_post_revision' )->justReturn( 77 );
+		$this->make_post( array( 'ID' => 1, 'post_content' => '<p>' . str_repeat( 'word ', 40 ) . '</p>' ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		$before = $this->stored_hash( 1 );
+		$this->llm_returns( wp_json_encode( array( 'meta_description' => 'New desc' ) ) );
+
+		$this->opt->process_post( 1 );
+
+		$this->assertSame( $before, $this->meta[1]['_cqc_yo_pending'][ CQC_YO_Optimizer::PENDING_HASH_KEY ] );
+		$this->assertArrayNotHasKey( CQC_YO_Optimizer::PENDING_HASH_KEY, json_decode( $this->tracked()['changes_json'], true ), 'The hash is not part of the change set shown in the history.' );
+	}
+
+	public function test_apply_pending_refuses_when_the_post_changed_since_the_draft() {
+		$this->make_wpdb();
+		Functions\expect( 'wp_update_post' )->never();
+		Functions\expect( 'wp_save_post_revision' )->never();
+		$this->make_post( array( 'ID' => 5, 'post_content' => '<p>Original</p>' ) );
+		$base = $this->stored_hash( 5 );
+		$this->meta[5]['_cqc_yo_pending'] = array(
+			'body_html'                         => '<p>Optimized original</p>',
+			'seo_title'                         => 'Pending title',
+			CQC_YO_Optimizer::PENDING_HASH_KEY => $base,
+		);
+		// The author edits the post after the Draft run.
+		$this->make_post( array( 'ID' => 5, 'post_content' => '<p>Original plus the author\'s later edit</p>' ) );
+
+		foreach ( array( false, true ) as $skip ) {
+			$res = $this->opt->apply_pending( 5, $skip );
+
+			$this->assertFalse( $res['ok'] );
+			$this->assertTrue( $res['skipped'] );
+			$this->assertStringContainsString( 'changed since', $res['message'] );
+			$this->assertArrayHasKey( '_cqc_yo_pending', $this->meta[5], 'The pending change stays until it is discarded.' );
+			$this->assertArrayNotHasKey( '_yoast_wpseo_title', $this->meta[5] );
+		}
+	}
+
+	public function test_apply_pending_checks_an_older_pending_change_against_the_tracking_row() {
+		$this->make_wpdb();
+		Functions\expect( 'wp_update_post' )->never();
+		$this->make_post( array( 'ID' => 5, 'post_content' => '<p>Edited after the draft</p>' ) );
+		// Saved before the hash was stored with the change: the draft run's row holds it.
+		$this->db_row                     = array( 'status' => 'optimized', 'content_hash' => 'hash-at-draft-time' );
+		$this->meta[5]['_cqc_yo_pending'] = array( 'body_html' => '<p>Old optimized body</p>' );
+
+		$res = $this->opt->apply_pending( 5 );
+
+		$this->assertFalse( $res['ok'] );
+		$this->assertTrue( $res['skipped'] );
+		$this->assertArrayHasKey( '_cqc_yo_pending', $this->meta[5] );
+	}
+
+	public function test_apply_pending_applies_when_the_post_is_unchanged_and_hides_the_hash_from_hooks() {
+		$this->make_wpdb();
+		$this->stub_live_write();
+		$this->make_post( array( 'ID' => 5, 'post_content' => '<p>' . str_repeat( 'word ', 40 ) . '</p>' ) );
+		$this->set_yoast( 5, array( 'focus' => 'kw', 'score' => 50 ) );
+		$this->meta[5]['_cqc_yo_pending'] = array(
+			'seo_title'                         => 'Pending title',
+			CQC_YO_Optimizer::PENDING_HASH_KEY => $this->stored_hash( 5 ),
+		);
+		Actions\expectDone( 'cqc_yo_post_updated_live' )->once()->with( 5, array( 'seo_title' => 'Pending title' ) );
+
+		$res = $this->opt->apply_pending( 5 );
+
+		$this->assertTrue( $res['ok'] );
+		$this->assertSame( 'Pending title', $this->meta[5]['_yoast_wpseo_title'] );
+		$this->assertArrayNotHasKey( '_cqc_yo_pending', $this->meta[5] );
+	}
+
+	public function test_apply_pending_with_only_a_dropped_body_writes_nothing() {
+		$old = '<p>' . str_repeat( 'x', 24990 ) . '</p>';
+		$cut = '<p>' . str_repeat( 'x', 17990 ) . '</p>';
+		$this->make_wpdb();
+		Functions\expect( 'wp_update_post' )->never();
+		Functions\expect( 'wp_save_post_revision' )->never();
+		Actions\expectDone( 'cq_afi_retranslate_post' )->never();
+		Actions\expectDone( 'cqc_yo_post_updated_live' )->never();
+		$this->make_post( array( 'ID' => 5, 'post_content' => $old ) );
+		$this->meta[5]['_cqc_yo_pending'] = array(
+			'body_html' => $cut,
+			'notes'     => 'Shortened.',
+		);
+
+		$res = $this->opt->apply_pending( 5, true );
+
+		$this->assertTrue( $res['ok'] );
+		$this->assertTrue( $res['nochange'] );
+		$this->assertStringContainsString( 'Nothing applied', $res['message'] );
+		$this->assertArrayNotHasKey( '_cqc_yo_pending', $this->meta[5], 'Nothing is left to apply, so the pending change is cleared.' );
+		$this->assertSame( CQC_YO_DB::STATUS_NOCHANGE, $this->tracked()['status'] );
+	}
+
 	// --- hook errors and failed writes ------------------------------------
 
 	/**
