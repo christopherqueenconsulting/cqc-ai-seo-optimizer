@@ -350,6 +350,36 @@ class QueueTest extends CQC_YO_TestCase {
 		$this->assertArrayHasKey( CQC_YO_Queue::LOCK_KEY, $this->transients, 'Another worker owns the lock; leave it.' );
 	}
 
+	public function test_lock_outlives_a_batch_whose_posts_each_take_two_llm_timeouts() {
+		// A simulated clock: each post "takes" two 60 s LLM calls plus margin (a
+		// guard retry), so the batch runs well past the old 120 s lock.
+		$clock   = 0;
+		$expires = null;
+		Functions\when( 'set_transient' )->alias(
+			function ( $key, $value, $ttl = 0 ) use ( &$clock, &$expires ) {
+				$this->transients[ $key ] = $value;
+				if ( CQC_YO_Queue::LOCK_KEY === $key ) {
+					$expires = $clock + $ttl;
+				}
+				return true;
+			}
+		);
+		$this->put_run( array( 'ids' => array( 1, 2, 3 ) ) );
+		$this->optimizer->shouldReceive( 'process_post' )->times( 3 )->andReturnUsing(
+			function () use ( &$clock, &$expires ) {
+				$this->assertGreaterThan( $clock, $expires, 'Lock still held when a post starts.' );
+				$clock += 130;
+				$this->assertGreaterThan( $clock, $expires, 'Lock still held when a post ends.' );
+				return array( 'status' => CQC_YO_DB::STATUS_OPTIMIZED );
+			}
+		);
+
+		$this->queue->run_batch( 'run_abc' );
+
+		$this->assertSame( 3, $this->saved_run()['cursor'] );
+		$this->assertArrayNotHasKey( CQC_YO_Queue::LOCK_KEY, $this->transients, 'Lock released.' );
+	}
+
 	public function test_batch_processes_all_items_tallies_statuses_and_finishes() {
 		$this->put_run( array( 'ids' => array( 10, 11, 12, 13, 14 ) ) );
 		$statuses = array(
