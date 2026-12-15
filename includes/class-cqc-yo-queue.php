@@ -32,6 +32,13 @@ class CQC_YO_Queue {
 	const LOCK_KEY    = 'cqc_yo_batch_lock';
 	const AS_GROUP    = 'cqc-yo';
 
+	/**
+	 * Batch lock lifetime in seconds. One post can make two LLM calls of up to
+	 * 60 s each (a guard retry), so the lock must outlive one post with room to
+	 * spare; it is renewed after every post.
+	 */
+	const LOCK_TTL = 300;
+
 	// Run types.
 	const TYPE_OPTIMIZE = 'optimize';
 	const TYPE_APPLY    = 'apply_pending';
@@ -240,7 +247,7 @@ class CQC_YO_Queue {
 		if ( get_transient( self::LOCK_KEY ) ) {
 			return;
 		}
-		set_transient( self::LOCK_KEY, 1, 2 * MINUTE_IN_SECONDS );
+		set_transient( self::LOCK_KEY, 1, self::LOCK_TTL );
 
 		$batch_size = (int) apply_filters( 'cqc_yo_run_batch_size', 5 );
 		$budget     = (float) apply_filters( 'cqc_yo_run_time_budget', 20.0 );
@@ -270,6 +277,20 @@ class CQC_YO_Queue {
 				}
 				++$run['cursor'];
 				++$n;
+
+				// Renew the lock so a long batch keeps it until the finally below.
+				set_transient( self::LOCK_KEY, 1, self::LOCK_TTL );
+			}
+
+			// A pause or cancel can arrive while the last post of the batch is
+			// processing. Re-read the stored state so saving our copy does not undo it.
+			$fresh = $this->get_run();
+			if ( ! $fresh || $fresh['id'] !== $run['id'] ) {
+				return;
+			}
+			if ( self::STATE_RUNNING === $run['state'] && in_array( $fresh['state'], array( self::STATE_PAUSED, self::STATE_CANCELED ), true ) ) {
+				$run['state']   = $fresh['state'];
+				$run['message'] = $fresh['message'];
 			}
 
 			if ( $run['cursor'] >= $total && self::STATE_RUNNING === $run['state'] ) {
@@ -278,7 +299,7 @@ class CQC_YO_Queue {
 				$run['message'] = sprintf( __( 'Completed — %d processed.', 'cqc-ai-seo-optimizer' ), (int) $run['counts']['processed'] );
 				if ( self::TYPE_APPLY === $run['type'] && ! empty( $run['counts']['skipped'] ) ) {
 					/* translators: %d: number of skipped items. */
-					$run['message'] .= sprintf( __( ' %d skipped (AI-style phrases, or the post is no longer public); review those one by one.', 'cqc-ai-seo-optimizer' ), (int) $run['counts']['skipped'] );
+					$run['message'] .= sprintf( __( ' %d skipped (AI-style phrases, the post is no longer public, or it changed since the draft); review those one by one.', 'cqc-ai-seo-optimizer' ), (int) $run['counts']['skipped'] );
 				}
 			}
 
@@ -335,6 +356,9 @@ class CQC_YO_Queue {
 				$res = $this->optimizer->apply_pending( $id, true );
 				if ( ! empty( $res['skipped'] ) ) {
 					return 'skipped';
+				}
+				if ( ! empty( $res['nochange'] ) ) {
+					return 'nochange';
 				}
 				return ! empty( $res['ok'] ) ? 'applied' : 'error';
 

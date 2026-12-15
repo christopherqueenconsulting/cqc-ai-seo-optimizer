@@ -36,7 +36,7 @@ Once the WordPress.org listing is live, update from the **Plugins** screen inste
 1. Download that version's zip that installs in `cqc-ai-seo-optimizer`: `cqc-ai-seo-optimizer.zip` from its release, or `cqc-ai-seo-optimizer-1.7.0.zip` or `cqc-ai-seo-optimizer-1.8.0.zip` for those two versions. Never use `cqc-yoast-optimizer.zip` for this: it installs a second copy in the old folder.
 2. Upload it the same way as step 4 and choose **Replace current with uploaded**.
 3. If wp-admin does not load after an update, rename the `cqc-ai-seo-optimizer` folder over SFTP (for example to `cqc-ai-seo-optimizer-off`) so WordPress stops loading it, then put the previous version's files back in a folder named `cqc-ai-seo-optimizer`. The error is in the PHP error log, or in `wp-content/debug.log` when `WP_DEBUG_LOG` is on. Then remove the `cqc-ai-seo-optimizer-off` folder over SFTP. Never use **Delete** on its Plugins entry: Delete runs `uninstall.php`, which erases the settings, API keys and tracking table. Last, open **Plugins** and check that CQC AI SEO Optimizer is active (network-active on multisite if it was before). If WordPress deactivated it while the folder was missing, activate it again.
-4. Going back does not undo a change to the tracking table's structure. No release so far has changed it: the table version (`CQC_YO_DB::DB_VERSION`) has been `1.0.0` from 1.5.0 to 1.8.0.
+4. Going back does not undo a change to the tracking table's structure. The table version (`CQC_YO_DB::DB_VERSION`) was `1.0.0` from 1.5.0 to 1.8.1. The next release after 1.8.1 sets it to `1.1.0` and adds an `attempts` column. An older version ignores that column, so going back needs no database step.
 
 Before the WordPress.org listing is live, keep **Enable auto-updates** off. See [Moving from the GitHub copy to the WordPress.org copy](#moving-from-the-github-copy-to-the-wordpressorg-copy).
 
@@ -65,11 +65,26 @@ WordPress.org approved the plugin on 2026-12-15. Each release is published there
 2. Update from the **Plugins** screen. The update replaces the files in the same folder. There is no second copy to remove, and the settings and tracking table stay. You can turn **Enable auto-updates** on now if you want (on multisite, in **Network Admin > Plugins**).
 3. If this repository's release workflow deploys to the site, keep auto-updates off there and follow *A site this repository deploys* in [RELEASING.md](RELEASING.md#a-site-this-repository-deploys) instead.
 
+To go back to installing from GitHub, there is nothing to move: it is the same plugin in the same folder. Turn **Enable auto-updates** off for it, so WordPress.org does not replace the version you install, then upload a release's `cqc-ai-seo-optimizer.zip` and choose **Replace current with uploaded**, as in the update steps above. The **Plugins** screen still offers WordPress.org updates for it; install them only when you mean to.
+
 WordPress.org offers only a higher version. To go back, use the GitHub zip of the version you want (see *The way back* above) and keep auto-updates off until a fixed release is out.
 
 **Never keep two copies active in different folders.** They declare the same PHP functions and classes, so activating the second one fails with a fatal error. Both also use the same options, table and cron events.
 
 Remove a stray copy over SFTP or SSH, never with **Delete** on the Plugins screen. Delete runs `uninstall.php`, which erases the settings and tracking table that the active copy shares. See [CONFIGURATION.md](CONFIGURATION.md#uninstall).
+
+## Upgrading past 1.8.1: the tracking table gets an `attempts` column
+
+The first release after 1.8.1 sets the table version (`CQC_YO_DB::DB_VERSION`) to `1.1.0`. On the first page load after the update, the plugin adds the column `attempts` to `{prefix}cqc_yo_tracking` (for example `wp_cqc_yo_tracking`). The column counts failed attempts, so a post that keeps failing is retried with a growing delay instead of on every sweep.
+
+If the database user may not alter tables, the column is not added. The plugin then leaves the stored version (the option `cqc_yo_db_version`) at `1.0.0` and tries again on every request. Each failed try writes `could not add the attempts column` to the PHP error log. Until the column exists, the plugin keeps working without the retry delay.
+
+To check and fix it by hand:
+
+1. Back up the database first.
+2. Check for the column, with your site's table prefix: `SHOW COLUMNS FROM wp_cqc_yo_tracking LIKE 'attempts';`, or with WP-CLI: `wp db query "SHOW COLUMNS FROM $(wp db prefix)cqc_yo_tracking LIKE 'attempts'"`. On multisite, add `--url=<site URL>` to both `wp` commands. No row means the column is missing.
+3. Add it as a user with ALTER rights: `ALTER TABLE wp_cqc_yo_tracking ADD COLUMN attempts SMALLINT UNSIGNED NOT NULL DEFAULT 0;`. This is the same definition the plugin uses.
+4. Load any wp-admin page. The plugin finds the column and records version `1.1.0`. Check with `wp option get cqc_yo_db_version`, which should print `1.1.0`.
 
 ## Upgrading to 1.8.0
 

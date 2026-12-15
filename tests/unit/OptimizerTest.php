@@ -23,10 +23,26 @@ class OptimizerTest extends CQC_YO_TestCase {
 	 */
 	private $opt;
 
+	/**
+	 * The error_log ini value before the test, and the temp file that replaces it.
+	 *
+	 * @var array
+	 */
+	private $error_log = array();
+
 	protected function setUp(): void {
 		parent::setUp();
 		$this->opt = new CQC_YO_Optimizer();
 		$this->set_settings_with_key();
+		// Hook failures are written to the PHP error log; keep them out of the test output.
+		$this->error_log = array( ini_get( 'error_log' ), tempnam( sys_get_temp_dir(), 'cqc-yo-log' ) );
+		ini_set( 'error_log', $this->error_log[1] );
+	}
+
+	protected function tearDown(): void {
+		ini_set( 'error_log', (string) $this->error_log[0] );
+		@unlink( $this->error_log[1] );
+		parent::tearDown();
 	}
 
 	/**
@@ -824,6 +840,103 @@ class OptimizerTest extends CQC_YO_TestCase {
 		$this->assertTrue( CQC_YO_DB::already_handled( 5, $this->stored_hash( 5 ) ) );
 	}
 
+	// --- pending changes against a post that changed since the draft ------
+
+	public function test_process_draft_mode_stores_the_hash_the_change_was_built_from() {
+		$this->make_wpdb();
+		Functions\when( '_wp_put_post_revision' )->justReturn( 77 );
+		$this->make_post( array( 'ID' => 1, 'post_content' => '<p>' . str_repeat( 'word ', 40 ) . '</p>' ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		$before = $this->stored_hash( 1 );
+		$this->llm_returns( wp_json_encode( array( 'meta_description' => 'New desc' ) ) );
+
+		$this->opt->process_post( 1 );
+
+		$this->assertSame( $before, $this->meta[1]['_cqc_yo_pending'][ CQC_YO_Optimizer::PENDING_HASH_KEY ] );
+		$this->assertArrayNotHasKey( CQC_YO_Optimizer::PENDING_HASH_KEY, json_decode( $this->tracked()['changes_json'], true ), 'The hash is not part of the change set shown in the history.' );
+	}
+
+	public function test_apply_pending_refuses_when_the_post_changed_since_the_draft() {
+		$this->make_wpdb();
+		Functions\expect( 'wp_update_post' )->never();
+		Functions\expect( 'wp_save_post_revision' )->never();
+		$this->make_post( array( 'ID' => 5, 'post_content' => '<p>Original</p>' ) );
+		$base = $this->stored_hash( 5 );
+		$this->meta[5]['_cqc_yo_pending'] = array(
+			'body_html'                         => '<p>Optimized original</p>',
+			'seo_title'                         => 'Pending title',
+			CQC_YO_Optimizer::PENDING_HASH_KEY => $base,
+		);
+		// The author edits the post after the Draft run.
+		$this->make_post( array( 'ID' => 5, 'post_content' => '<p>Original plus the author\'s later edit</p>' ) );
+
+		foreach ( array( false, true ) as $skip ) {
+			$res = $this->opt->apply_pending( 5, $skip );
+
+			$this->assertFalse( $res['ok'] );
+			$this->assertTrue( $res['skipped'] );
+			$this->assertStringContainsString( 'changed since', $res['message'] );
+			$this->assertArrayHasKey( '_cqc_yo_pending', $this->meta[5], 'The pending change stays until it is discarded.' );
+			$this->assertArrayNotHasKey( '_yoast_wpseo_title', $this->meta[5] );
+		}
+	}
+
+	public function test_apply_pending_checks_an_older_pending_change_against_the_tracking_row() {
+		$this->make_wpdb();
+		Functions\expect( 'wp_update_post' )->never();
+		$this->make_post( array( 'ID' => 5, 'post_content' => '<p>Edited after the draft</p>' ) );
+		// Saved before the hash was stored with the change: the draft run's row holds it.
+		$this->db_row                     = array( 'status' => 'optimized', 'content_hash' => 'hash-at-draft-time' );
+		$this->meta[5]['_cqc_yo_pending'] = array( 'body_html' => '<p>Old optimized body</p>' );
+
+		$res = $this->opt->apply_pending( 5 );
+
+		$this->assertFalse( $res['ok'] );
+		$this->assertTrue( $res['skipped'] );
+		$this->assertArrayHasKey( '_cqc_yo_pending', $this->meta[5] );
+	}
+
+	public function test_apply_pending_applies_when_the_post_is_unchanged_and_hides_the_hash_from_hooks() {
+		$this->make_wpdb();
+		$this->stub_live_write();
+		$this->make_post( array( 'ID' => 5, 'post_content' => '<p>' . str_repeat( 'word ', 40 ) . '</p>' ) );
+		$this->set_yoast( 5, array( 'focus' => 'kw', 'score' => 50 ) );
+		$this->meta[5]['_cqc_yo_pending'] = array(
+			'seo_title'                         => 'Pending title',
+			CQC_YO_Optimizer::PENDING_HASH_KEY => $this->stored_hash( 5 ),
+		);
+		Actions\expectDone( 'cqc_yo_post_updated_live' )->once()->with( 5, array( 'seo_title' => 'Pending title' ) );
+
+		$res = $this->opt->apply_pending( 5 );
+
+		$this->assertTrue( $res['ok'] );
+		$this->assertSame( 'Pending title', $this->meta[5]['_yoast_wpseo_title'] );
+		$this->assertArrayNotHasKey( '_cqc_yo_pending', $this->meta[5] );
+	}
+
+	public function test_apply_pending_with_only_a_dropped_body_writes_nothing() {
+		$old = '<p>' . str_repeat( 'x', 24990 ) . '</p>';
+		$cut = '<p>' . str_repeat( 'x', 17990 ) . '</p>';
+		$this->make_wpdb();
+		Functions\expect( 'wp_update_post' )->never();
+		Functions\expect( 'wp_save_post_revision' )->never();
+		Actions\expectDone( 'cq_afi_retranslate_post' )->never();
+		Actions\expectDone( 'cqc_yo_post_updated_live' )->never();
+		$this->make_post( array( 'ID' => 5, 'post_content' => $old ) );
+		$this->meta[5]['_cqc_yo_pending'] = array(
+			'body_html' => $cut,
+			'notes'     => 'Shortened.',
+		);
+
+		$res = $this->opt->apply_pending( 5, true );
+
+		$this->assertTrue( $res['ok'] );
+		$this->assertTrue( $res['nochange'] );
+		$this->assertStringContainsString( 'Nothing applied', $res['message'] );
+		$this->assertArrayNotHasKey( '_cqc_yo_pending', $this->meta[5], 'Nothing is left to apply, so the pending change is cleared.' );
+		$this->assertSame( CQC_YO_DB::STATUS_NOCHANGE, $this->tracked()['status'] );
+	}
+
 	// --- hook errors and failed writes ------------------------------------
 
 	/**
@@ -877,6 +990,146 @@ class OptimizerTest extends CQC_YO_TestCase {
 		$this->assertSame( $this->stored_hash( 5 ), $row['content_hash'] );
 		$this->db_row = array( 'status' => $row['status'], 'content_hash' => $row['content_hash'] );
 		$this->assertTrue( CQC_YO_DB::already_handled( 5, $this->stored_hash( 5 ) ) );
+	}
+
+	/**
+	 * Stub wp_update_post() as a save whose listener throws, after the body was
+	 * stored ($saves true) or before ($saves false).
+	 *
+	 * @param bool $saves Whether the body is stored before the throw.
+	 * @return void
+	 */
+	private function stub_throwing_write( $saves ) {
+		Functions\when( 'wp_update_post' )->alias(
+			function ( $args ) use ( $saves ) {
+				if ( $saves ) {
+					$written                    = clone $this->posts[ $args['ID'] ];
+					$written->post_content      = $args['post_content'];
+					$this->posts[ $args['ID'] ] = $written;
+				}
+				throw new RuntimeException( 'listener down' );
+			}
+		);
+	}
+
+	/**
+	 * The temp file the PHP error log points at for this test (see setUp()).
+	 *
+	 * @return string The file path.
+	 */
+	private function capture_error_log() {
+		return $this->error_log[1];
+	}
+
+	public function test_auto_write_whose_save_hook_throws_after_saving_is_tracked_with_the_post_write_hash() {
+		$wpdb = $this->make_wpdb();
+		$wpdb->shouldReceive( 'get_col' )->andReturn( array( '1' ) );
+		$this->set_settings_with_key( array( 'include_no_keyphrase' => 0 ) );
+		$this->stub_throwing_write( true );
+		$log = $this->capture_error_log();
+		$this->make_post( array( 'ID' => 1, 'post_content' => '<p>' . str_repeat( 'word ', 40 ) . '</p>' ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		$before = $this->stored_hash( 1 );
+		$this->llm_returns( wp_json_encode( array( 'meta_description' => 'New desc', 'body_html' => '<p>kw ' . str_repeat( 'word ', 39 ) . '</p>' ) ) );
+
+		$res = $this->opt->process_post( 1, false, 'auto' );
+
+		$this->assertSame( CQC_YO_DB::STATUS_ERROR, $res['status'] );
+		$this->assertStringContainsString( 'a save hook raised RuntimeException', $res['message'] );
+		$this->assertStringContainsString( 'The body was saved', $res['message'] );
+		$this->assertFalse( CQC_YO_Optimizer::is_applying_live() );
+		$row = $this->tracked();
+		$this->assertSame( CQC_YO_DB::STATUS_ERROR, $row['status'] );
+		$this->assertNotSame( $before, $row['content_hash'] );
+		$this->assertSame( $this->stored_hash( 1 ), $row['content_hash'], 'Our own write is not taken for an edit.' );
+		$this->assertArrayNotHasKey( '_yoast_wpseo_metadesc', $this->meta[1] );
+		$this->assertStringContainsString( 'wp_update_post raised RuntimeException: listener down', (string) file_get_contents( $log ) );
+	}
+
+	public function test_auto_write_whose_save_hook_throws_before_saving_keeps_the_old_hash() {
+		$wpdb = $this->make_wpdb();
+		$wpdb->shouldReceive( 'get_col' )->andReturn( array( '1' ) );
+		$this->set_settings_with_key( array( 'include_no_keyphrase' => 0 ) );
+		$this->stub_throwing_write( false );
+		$this->capture_error_log();
+		$this->make_post( array( 'ID' => 1, 'post_content' => '<p>' . str_repeat( 'word ', 40 ) . '</p>' ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		$before = $this->stored_hash( 1 );
+		$this->llm_returns( wp_json_encode( array( 'body_html' => '<p>kw ' . str_repeat( 'word ', 39 ) . '</p>' ) ) );
+
+		$res = $this->opt->process_post( 1, false, 'auto' );
+
+		$this->assertSame( CQC_YO_DB::STATUS_ERROR, $res['status'] );
+		$this->assertStringNotContainsString( 'The body was saved', $res['message'] );
+		$this->assertSame( $before, $this->tracked()['content_hash'] );
+	}
+
+	public function test_apply_pending_whose_save_hook_throws_keeps_pending_and_tracks_the_post_write_hash() {
+		$this->make_wpdb();
+		$this->stub_throwing_write( true );
+		$this->capture_error_log();
+		$this->make_post( array( 'ID' => 5, 'post_content' => '<p>' . str_repeat( 'word ', 40 ) . '</p>' ) );
+		$this->meta[5]['_cqc_yo_pending'] = array(
+			'body_html' => '<p>kw ' . str_repeat( 'word ', 39 ) . '</p>',
+			'seo_title' => 'Pending title',
+		);
+
+		$res = $this->opt->apply_pending( 5 );
+
+		$this->assertFalse( $res['ok'] );
+		$this->assertStringContainsString( 'The body was saved', $res['message'] );
+		$this->assertArrayHasKey( '_cqc_yo_pending', $this->meta[5] );
+		$row = $this->tracked();
+		$this->assertSame( CQC_YO_DB::STATUS_ERROR, $row['status'] );
+		$this->assertSame( $this->stored_hash( 5 ), $row['content_hash'] );
+	}
+
+	public function test_a_failing_first_hook_is_named_logged_and_the_second_is_reported_skipped() {
+		$this->make_wpdb();
+		$this->stub_live_write();
+		$log = $this->capture_error_log();
+		Actions\expectDone( 'cqc_yo_post_updated_live' )->once()->andThrow( new RuntimeException( 'listener says no' ) );
+		Actions\expectDone( 'cq_afi_retranslate_post' )->never();
+		$this->make_post( array( 'ID' => 5, 'post_content' => '<p>' . str_repeat( 'word ', 40 ) . '</p>' ) );
+		$this->meta[5]['_cqc_yo_pending'] = array( 'seo_title' => 'Pending title' );
+
+		$res = $this->opt->apply_pending( 5 );
+
+		$this->assertTrue( $res['ok'] );
+		$this->assertStringContainsString( 'A post-update hook failed: RuntimeException in cqc_yo_post_updated_live.', $res['message'] );
+		$this->assertStringContainsString( 'The cq_afi_retranslate_post hook was skipped.', $res['message'] );
+		$this->assertStringContainsString( 'cqc_yo_post_updated_live raised RuntimeException: listener says no', (string) file_get_contents( $log ) );
+	}
+
+	public function test_hook_failures_are_not_logged_when_logging_is_off() {
+		$this->make_wpdb();
+		$this->set_settings_with_key( array( 'enable_logging' => 0 ) );
+		$this->stub_live_write();
+		$log = $this->capture_error_log();
+		$this->throwing_retranslate_listener();
+		$this->make_post( array( 'ID' => 5, 'post_content' => '<p>' . str_repeat( 'word ', 40 ) . '</p>' ) );
+		$this->meta[5]['_cqc_yo_pending'] = array( 'seo_title' => 'Pending title' );
+
+		$res = $this->opt->apply_pending( 5 );
+
+		$this->assertStringContainsString( 'A post-update hook failed: RuntimeException in cq_afi_retranslate_post.', $res['message'] );
+		$this->assertSame( '', (string) file_get_contents( $log ) );
+	}
+
+	public function test_process_does_not_replace_pending_changes_after_a_failed_apply() {
+		$this->make_wpdb();
+		$this->set_settings_with_key( array( 'include_no_keyphrase' => 0 ) );
+		Functions\expect( 'wp_remote_post' )->never();
+		$this->make_post( array( 'ID' => 1, 'post_content' => '<p>' . str_repeat( 'word ', 40 ) . '</p>' ) );
+		$this->set_yoast( 1, array( 'focus' => 'kw', 'score' => 50 ) );
+		$this->meta[1]['_cqc_yo_pending'] = array( 'seo_title' => 'Reviewed title' );
+		$this->db_row                     = array( 'status' => 'error', 'content_hash' => 'h', 'attempts' => 1, 'updated_at' => '2025-01-01 00:00:00' );
+
+		$res = $this->opt->process_post( 1 );
+
+		$this->assertSame( CQC_YO_DB::STATUS_SKIPPED, $res['status'] );
+		$this->assertStringContainsString( 'pending changes are waiting for review', $res['message'] );
+		$this->assertSame( array( 'seo_title' => 'Reviewed title' ), $this->meta[1]['_cqc_yo_pending'] );
 	}
 
 	public function test_live_write_skips_the_hooks_when_the_post_is_no_longer_public_after_the_write() {

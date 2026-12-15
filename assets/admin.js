@@ -77,7 +77,7 @@
 	function logRow( r ) {
 		var $title = $( '<td/>' );
 		if ( r.edit ) {
-			$title.append( $( '<a/>' ).attr( { href: r.edit, target: '_blank' } ).text( r.title ) );
+			$title.append( $( '<a/>' ).attr( { href: r.edit, target: '_blank', rel: 'noopener noreferrer' } ).text( r.title ) );
 		} else {
 			$title.text( r.title );
 		}

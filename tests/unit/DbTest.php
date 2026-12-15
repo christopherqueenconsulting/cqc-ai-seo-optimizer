@@ -34,7 +34,7 @@ class DbTest extends CQC_YO_TestCase {
 	}
 
 	public function test_install_runs_dbdelta_and_records_version() {
-		$this->make_wpdb();
+		$this->make_wpdb( array( 'get_var' => 'attempts' ) );
 		$sql = null;
 		Functions\expect( 'dbDelta' )->once()->andReturnUsing(
 			function ( $q ) use ( &$sql ) {
@@ -46,12 +46,13 @@ class DbTest extends CQC_YO_TestCase {
 
 		$this->assertStringContainsString( 'CREATE TABLE wp_cqc_yo_tracking', $sql );
 		$this->assertStringContainsString( 'UNIQUE KEY post_id (post_id)', $sql );
+		$this->assertStringContainsString( 'attempts SMALLINT UNSIGNED NOT NULL DEFAULT 0', $sql );
 		$this->assertStringContainsString( 'DEFAULT CHARSET=utf8mb4', $sql );
 		$this->assertSame( CQC_YO_DB::DB_VERSION, $this->options[ CQC_YO_DB::DB_VERSION_OPTION ] );
 	}
 
 	public function test_maybe_upgrade_installs_only_when_version_is_behind() {
-		$this->make_wpdb();
+		$this->make_wpdb( array( 'get_var' => 'attempts' ) );
 		Functions\expect( 'dbDelta' )->once();
 
 		CQC_YO_DB::maybe_upgrade(); // No stored version: installs.
@@ -113,6 +114,94 @@ class DbTest extends CQC_YO_TestCase {
 		$this->assertNull( $this->db_call( 'insert' ) );
 	}
 
+	public function test_install_keeps_the_old_version_when_the_new_column_is_missing() {
+		$this->make_wpdb( array( 'get_var' => null ) );
+		Functions\expect( 'dbDelta' )->twice();
+		$log = tempnam( sys_get_temp_dir(), 'cqc-yo-log' );
+		$old = ini_set( 'error_log', $log );
+		$this->options[ CQC_YO_DB::DB_VERSION_OPTION ] = '1.0.0';
+
+		try {
+			CQC_YO_DB::maybe_upgrade();
+			CQC_YO_DB::maybe_upgrade(); // Still behind, so it tries again.
+		} finally {
+			ini_set( 'error_log', (string) $old );
+		}
+
+		$this->assertSame( '1.0.0', $this->options[ CQC_YO_DB::DB_VERSION_OPTION ] );
+		$this->assertStringContainsString( 'could not add the attempts column to wp_cqc_yo_tracking', (string) file_get_contents( $log ) );
+		$this->assertNotNull( $this->prepared( 'SHOW COLUMNS FROM wp_cqc_yo_tracking LIKE %s' ) );
+		unlink( $log );
+	}
+
+	public function test_upsert_leaves_attempts_out_until_the_table_is_upgraded() {
+		$this->make_wpdb();
+		$this->options[ CQC_YO_DB::DB_VERSION_OPTION ] = '1.0.0';
+
+		CQC_YO_DB::upsert( 9, array( 'status' => 'error', 'content_hash' => 'h' ) );
+
+		$this->assertArrayNotHasKey( 'attempts', $this->db_call( 'insert' )[1] );
+	}
+
+	public function test_upsert_reports_and_logs_a_failed_write() {
+		$wpdb             = $this->make_wpdb();
+		$wpdb->last_error = 'Unknown column';
+		$wpdb->shouldReceive( 'insert' )->andReturn( false );
+		$wpdb->shouldReceive( 'update' )->andReturn( false );
+		$log = tempnam( sys_get_temp_dir(), 'cqc-yo-log' );
+		$old = ini_set( 'error_log', $log );
+
+		try {
+			$this->assertFalse( CQC_YO_DB::upsert( 9, array( 'status' => 'optimized' ) ) );
+			$this->db_row = array( 'post_id' => 9, 'status' => 'optimized', 'content_hash' => 'h' );
+			$this->assertFalse( CQC_YO_DB::upsert( 9, array( 'status' => 'applied' ) ) );
+		} finally {
+			ini_set( 'error_log', (string) $old );
+		}
+
+		$this->assertStringContainsString( 'writing to wp_cqc_yo_tracking failed: Unknown column', (string) file_get_contents( $log ) );
+		unlink( $log );
+	}
+
+	public function test_upsert_counts_failed_attempts_at_the_same_content() {
+		$this->make_wpdb();
+		$this->options[ CQC_YO_DB::DB_VERSION_OPTION ] = CQC_YO_DB::DB_VERSION;
+
+		CQC_YO_DB::upsert( 9, array( 'status' => 'error', 'content_hash' => 'h' ) );
+		$this->assertSame( 1, $this->db_call( 'insert' )[1]['attempts'], 'First failure.' );
+
+		$this->db_row = array( 'status' => 'error', 'content_hash' => 'h', 'attempts' => '2' );
+		CQC_YO_DB::upsert( 9, array( 'status' => 'error', 'content_hash' => 'h' ) );
+		$this->assertSame( 3, $this->last_update()['attempts'], 'Same content fails again.' );
+
+		CQC_YO_DB::upsert( 9, array( 'status' => 'error', 'message' => 'apply failed' ) );
+		$this->assertSame( 3, $this->last_update()['attempts'], 'No hash given: the stored one is meant.' );
+
+		CQC_YO_DB::upsert( 9, array( 'status' => 'error', 'content_hash' => 'new' ) );
+		$this->assertSame( 1, $this->last_update()['attempts'], 'New content starts over.' );
+
+		CQC_YO_DB::upsert( 9, array( 'status' => 'optimized', 'content_hash' => 'h' ) );
+		$this->assertSame( 0, $this->last_update()['attempts'], 'Success resets the count.' );
+
+		CQC_YO_DB::upsert( 9, array( 'seo_score_after' => 70 ) );
+		$this->assertArrayNotHasKey( 'attempts', $this->last_update(), 'A write without a status leaves the count alone.' );
+	}
+
+	/**
+	 * Data of the latest $wpdb->update() call.
+	 *
+	 * @return array
+	 */
+	private function last_update() {
+		$data = null;
+		foreach ( $this->db_calls as $call ) {
+			if ( 'update' === $call[0] ) {
+				$data = $call[1][1];
+			}
+		}
+		return $data;
+	}
+
 	/**
 	 * @dataProvider handled_provider
 	 *
@@ -139,6 +228,14 @@ class DbTest extends CQC_YO_TestCase {
 			'applied same hash'       => array( array( 'status' => 'applied', 'content_hash' => 'h' ), 'h', true ),
 			'content changed'         => array( array( 'status' => 'optimized', 'content_hash' => 'old' ), 'h', false ),
 			'error is retried'        => array( array( 'status' => 'error', 'content_hash' => 'h' ), 'h', false ),
+			// current_time() is 2026-01-01 00:00:00 in tests.
+			'error 1, within 1 h'     => array( array( 'status' => 'error', 'content_hash' => 'h', 'attempts' => 1, 'updated_at' => '2025-12-31 23:30:00' ), 'h', true ),
+			'error 1, after 1 h'      => array( array( 'status' => 'error', 'content_hash' => 'h', 'attempts' => 1, 'updated_at' => '2025-12-31 23:00:00' ), 'h', false ),
+			'error 3, within 4 h'     => array( array( 'status' => 'error', 'content_hash' => 'h', 'attempts' => 3, 'updated_at' => '2025-12-31 21:00:00' ), 'h', true ),
+			'error 3, after 4 h'      => array( array( 'status' => 'error', 'content_hash' => 'h', 'attempts' => 3, 'updated_at' => '2025-12-31 20:00:00' ), 'h', false ),
+			'error at the cap'        => array( array( 'status' => 'error', 'content_hash' => 'h', 'attempts' => 5, 'updated_at' => '2020-01-01 00:00:00' ), 'h', true ),
+			'error at cap, changed'   => array( array( 'status' => 'error', 'content_hash' => 'old', 'attempts' => 5, 'updated_at' => '2020-01-01 00:00:00' ), 'h', false ),
+			'error, no updated_at'    => array( array( 'status' => 'error', 'content_hash' => 'h', 'attempts' => 2, 'updated_at' => null ), 'h', false ),
 			'pending is not done'     => array( array( 'status' => 'pending', 'content_hash' => 'h' ), 'h', false ),
 		);
 	}

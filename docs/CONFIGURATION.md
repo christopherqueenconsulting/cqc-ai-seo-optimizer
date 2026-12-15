@@ -43,7 +43,7 @@ All settings are on **CQC AI SEO > Settings**. Defaults are in `CQC_YO_Settings:
 | AI-style phrase guard | On | Plus lists of extra and allowed phrases. See *AI-style phrase guard*. |
 | On save | On | Assesses a post about a minute after it is saved, after Yoast has written its score. |
 | Cron sweep | Daily, 15 posts per run | Hourly, twice daily or daily; 1 to 100 posts per run. The sweep cannot be turned off here, only by deactivating the plugin. |
-| Logging | On | Records a summary of each cron run. |
+| Logging | On | Records a summary of each cron run. Writes errors raised by other plugins' save and update hooks during a live write to the PHP error log, with the hook name and message. |
 
 When the Polylang or Re-translate row is hidden, its saved value is kept, not reset.
 

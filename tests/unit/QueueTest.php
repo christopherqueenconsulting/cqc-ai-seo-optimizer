@@ -350,6 +350,36 @@ class QueueTest extends CQC_YO_TestCase {
 		$this->assertArrayHasKey( CQC_YO_Queue::LOCK_KEY, $this->transients, 'Another worker owns the lock; leave it.' );
 	}
 
+	public function test_lock_outlives_a_batch_whose_posts_each_take_two_llm_timeouts() {
+		// A simulated clock: each post "takes" two 60 s LLM calls plus margin (a
+		// guard retry), so the batch runs well past the old 120 s lock.
+		$clock   = 0;
+		$expires = null;
+		Functions\when( 'set_transient' )->alias(
+			function ( $key, $value, $ttl = 0 ) use ( &$clock, &$expires ) {
+				$this->transients[ $key ] = $value;
+				if ( CQC_YO_Queue::LOCK_KEY === $key ) {
+					$expires = $clock + $ttl;
+				}
+				return true;
+			}
+		);
+		$this->put_run( array( 'ids' => array( 1, 2, 3 ) ) );
+		$this->optimizer->shouldReceive( 'process_post' )->times( 3 )->andReturnUsing(
+			function () use ( &$clock, &$expires ) {
+				$this->assertGreaterThan( $clock, $expires, 'Lock still held when a post starts.' );
+				$clock += 130;
+				$this->assertGreaterThan( $clock, $expires, 'Lock still held when a post ends.' );
+				return array( 'status' => CQC_YO_DB::STATUS_OPTIMIZED );
+			}
+		);
+
+		$this->queue->run_batch( 'run_abc' );
+
+		$this->assertSame( 3, $this->saved_run()['cursor'] );
+		$this->assertArrayNotHasKey( CQC_YO_Queue::LOCK_KEY, $this->transients, 'Lock released.' );
+	}
+
 	public function test_batch_processes_all_items_tallies_statuses_and_finishes() {
 		$this->put_run( array( 'ids' => array( 10, 11, 12, 13, 14 ) ) );
 		$statuses = array(
@@ -455,7 +485,24 @@ class QueueTest extends CQC_YO_TestCase {
 		$run = $this->saved_run();
 		$this->assertSame( 1, $run['counts']['skipped'] );
 		$this->assertSame( 0, $run['counts']['error'] );
-		$this->assertStringContainsString( '1 skipped (AI-style phrases, or the post is no longer public)', $run['message'] );
+		$this->assertStringContainsString( '1 skipped (AI-style phrases, the post is no longer public, or it changed since the draft)', $run['message'] );
+	}
+
+	public function test_apply_run_counts_a_change_with_nothing_left_to_apply_as_no_change() {
+		$this->put_run( array( 'type' => CQC_YO_Queue::TYPE_APPLY, 'ids' => array( 1 ) ) );
+		$this->optimizer->shouldReceive( 'apply_pending' )->with( 1, true )->andReturn(
+			array(
+				'ok'       => true,
+				'nochange' => true,
+				'message'  => 'Nothing applied.',
+			)
+		);
+
+		$this->queue->run_batch( 'run_abc' );
+
+		$counts = $this->saved_run()['counts'];
+		$this->assertSame( 1, $counts['nochange'] );
+		$this->assertSame( 0, $counts['applied'] );
 	}
 
 	public function test_discard_run_counts_only_processed() {
@@ -494,6 +541,63 @@ class QueueTest extends CQC_YO_TestCase {
 		$this->assertSame( 1, $run['cursor'] );
 		$this->assertSame( 1, $run['counts']['optimized'] );
 		$this->assertSame( array(), $this->loopbacks, 'A paused run does not chain.' );
+		$this->assertArrayNotHasKey( CQC_YO_Queue::LOCK_KEY, $this->transients );
+	}
+
+	/**
+	 * @return array
+	 */
+	public function stop_state_provider() {
+		return array(
+			'cancel' => array( CQC_YO_Queue::STATE_CANCELED, 'Canceled.' ),
+			'pause'  => array( CQC_YO_Queue::STATE_PAUSED, 'Paused.' ),
+		);
+	}
+
+	/**
+	 * @dataProvider stop_state_provider
+	 *
+	 * @param string $state   State written while the last post processes.
+	 * @param string $message Its message.
+	 */
+	public function test_a_stop_during_the_last_post_of_a_batch_is_kept( $state, $message ) {
+		$this->put_run( array( 'ids' => array( 1, 2, 3, 4, 5, 6, 7 ) ) );
+		$n = 0;
+		$this->optimizer->shouldReceive( 'process_post' )->times( 5 )->andReturnUsing(
+			function () use ( &$n, $state, $message ) {
+				if ( 5 === ++$n ) {
+					// The batch's last post: the admin stops the run while it processes.
+					$this->options[ CQC_YO_RUN_OPTION ]['state']   = $state;
+					$this->options[ CQC_YO_RUN_OPTION ]['message'] = $message;
+				}
+				return array( 'status' => CQC_YO_DB::STATUS_OPTIMIZED );
+			}
+		);
+
+		$this->queue->run_batch( 'run_abc' );
+
+		$run = $this->saved_run();
+		$this->assertSame( $state, $run['state'] );
+		$this->assertSame( $message, $run['message'] );
+		$this->assertSame( 5, $run['cursor'] );
+		$this->assertSame( 5, $run['counts']['optimized'] );
+		$this->assertSame( array(), $this->loopbacks, 'No next batch is dispatched.' );
+		$this->assertSame( array(), $this->scheduled );
+	}
+
+	public function test_a_run_replaced_during_the_last_post_is_not_overwritten() {
+		$this->put_run( array( 'ids' => array( 1 ) ) );
+		$this->optimizer->shouldReceive( 'process_post' )->once()->andReturnUsing(
+			function () {
+				$this->options[ CQC_YO_RUN_OPTION ]['id'] = 'run_new';
+				return array( 'status' => 'optimized' );
+			}
+		);
+
+		$this->queue->run_batch( 'run_abc' );
+
+		$this->assertSame( 'run_new', $this->saved_run()['id'] );
+		$this->assertSame( 0, $this->saved_run()['cursor'] );
 		$this->assertArrayNotHasKey( CQC_YO_Queue::LOCK_KEY, $this->transients );
 	}
 
