@@ -80,6 +80,16 @@ class CQC_YO_DB {
 		) {$charset_collate};";
 
 		dbDelta( $sql );
+
+		// Record the new version only once the newest column exists, so a failed
+		// ALTER (for example a database user without ALTER rights) is retried on
+		// the next request instead of being taken for done.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Schema check on the plugin's own table; not cacheable. Table name is a trusted $wpdb identifier.
+		if ( ! $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM {$table} LIKE %s", 'attempts' ) ) ) {
+			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- A failed schema upgrade must leave a trace for the site owner.
+			error_log( sprintf( 'CQC AI SEO Optimizer: could not add the attempts column to %s; the upgrade is retried on the next request.', $table ) );
+			return;
+		}
 		update_option( self::DB_VERSION_OPTION, self::DB_VERSION );
 	}
 
@@ -134,7 +144,8 @@ class CQC_YO_DB {
 		$existing = self::get_record( $post_id );
 
 		// Count failed attempts at the same content; any other outcome resets it.
-		if ( isset( $data['status'] ) ) {
+		// Until the table upgrade has run, the column is missing: write without it.
+		if ( isset( $data['status'] ) && self::DB_VERSION === get_option( self::DB_VERSION_OPTION ) ) {
 			$data['attempts'] = 0;
 			if ( self::STATUS_ERROR === $data['status'] ) {
 				$same_error       = $existing
@@ -146,16 +157,29 @@ class CQC_YO_DB {
 
 		if ( $existing ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Direct query on the plugin's own custom table; not cacheable.
-			$wpdb->update( $table, $data, array( 'post_id' => $post_id ) );
-			return true;
+			$ok = $wpdb->update( $table, $data, array( 'post_id' => $post_id ) );
+			return false === $ok ? self::write_failed( $table ) : true;
 		}
 
 		if ( empty( $data['assessed_at'] ) ) {
 			$data['assessed_at'] = current_time( 'mysql' );
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Direct query on the plugin's own custom table; not cacheable.
-		$wpdb->insert( $table, $data );
-		return $wpdb->insert_id;
+		$ok = $wpdb->insert( $table, $data );
+		return false === $ok ? self::write_failed( $table ) : $wpdb->insert_id;
+	}
+
+	/**
+	 * Log a failed write to the tracking table.
+	 *
+	 * @param string $table Table name.
+	 * @return false
+	 */
+	private static function write_failed( $table ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- A lost tracking row means repeated model calls; it must leave a trace.
+		error_log( sprintf( 'CQC AI SEO Optimizer: writing to %s failed: %s', $table, $wpdb->last_error ) );
+		return false;
 	}
 
 	/**

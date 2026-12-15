@@ -34,7 +34,7 @@ class DbTest extends CQC_YO_TestCase {
 	}
 
 	public function test_install_runs_dbdelta_and_records_version() {
-		$this->make_wpdb();
+		$this->make_wpdb( array( 'get_var' => 'attempts' ) );
 		$sql = null;
 		Functions\expect( 'dbDelta' )->once()->andReturnUsing(
 			function ( $q ) use ( &$sql ) {
@@ -52,7 +52,7 @@ class DbTest extends CQC_YO_TestCase {
 	}
 
 	public function test_maybe_upgrade_installs_only_when_version_is_behind() {
-		$this->make_wpdb();
+		$this->make_wpdb( array( 'get_var' => 'attempts' ) );
 		Functions\expect( 'dbDelta' )->once();
 
 		CQC_YO_DB::maybe_upgrade(); // No stored version: installs.
@@ -114,8 +114,58 @@ class DbTest extends CQC_YO_TestCase {
 		$this->assertNull( $this->db_call( 'insert' ) );
 	}
 
+	public function test_install_keeps_the_old_version_when_the_new_column_is_missing() {
+		$this->make_wpdb( array( 'get_var' => null ) );
+		Functions\expect( 'dbDelta' )->twice();
+		$log = tempnam( sys_get_temp_dir(), 'cqc-yo-log' );
+		$old = ini_set( 'error_log', $log );
+		$this->options[ CQC_YO_DB::DB_VERSION_OPTION ] = '1.0.0';
+
+		try {
+			CQC_YO_DB::maybe_upgrade();
+			CQC_YO_DB::maybe_upgrade(); // Still behind, so it tries again.
+		} finally {
+			ini_set( 'error_log', (string) $old );
+		}
+
+		$this->assertSame( '1.0.0', $this->options[ CQC_YO_DB::DB_VERSION_OPTION ] );
+		$this->assertStringContainsString( 'could not add the attempts column to wp_cqc_yo_tracking', (string) file_get_contents( $log ) );
+		$this->assertNotNull( $this->prepared( 'SHOW COLUMNS FROM wp_cqc_yo_tracking LIKE %s' ) );
+		unlink( $log );
+	}
+
+	public function test_upsert_leaves_attempts_out_until_the_table_is_upgraded() {
+		$this->make_wpdb();
+		$this->options[ CQC_YO_DB::DB_VERSION_OPTION ] = '1.0.0';
+
+		CQC_YO_DB::upsert( 9, array( 'status' => 'error', 'content_hash' => 'h' ) );
+
+		$this->assertArrayNotHasKey( 'attempts', $this->db_call( 'insert' )[1] );
+	}
+
+	public function test_upsert_reports_and_logs_a_failed_write() {
+		$wpdb             = $this->make_wpdb();
+		$wpdb->last_error = 'Unknown column';
+		$wpdb->shouldReceive( 'insert' )->andReturn( false );
+		$wpdb->shouldReceive( 'update' )->andReturn( false );
+		$log = tempnam( sys_get_temp_dir(), 'cqc-yo-log' );
+		$old = ini_set( 'error_log', $log );
+
+		try {
+			$this->assertFalse( CQC_YO_DB::upsert( 9, array( 'status' => 'optimized' ) ) );
+			$this->db_row = array( 'post_id' => 9, 'status' => 'optimized', 'content_hash' => 'h' );
+			$this->assertFalse( CQC_YO_DB::upsert( 9, array( 'status' => 'applied' ) ) );
+		} finally {
+			ini_set( 'error_log', (string) $old );
+		}
+
+		$this->assertStringContainsString( 'writing to wp_cqc_yo_tracking failed: Unknown column', (string) file_get_contents( $log ) );
+		unlink( $log );
+	}
+
 	public function test_upsert_counts_failed_attempts_at_the_same_content() {
 		$this->make_wpdb();
+		$this->options[ CQC_YO_DB::DB_VERSION_OPTION ] = CQC_YO_DB::DB_VERSION;
 
 		CQC_YO_DB::upsert( 9, array( 'status' => 'error', 'content_hash' => 'h' ) );
 		$this->assertSame( 1, $this->db_call( 'insert' )[1]['attempts'], 'First failure.' );

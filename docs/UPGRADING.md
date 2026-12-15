@@ -73,6 +73,19 @@ WordPress.org offers only a higher version. To go back, use the GitHub zip of th
 
 Remove a stray copy over SFTP or SSH, never with **Delete** on the Plugins screen. Delete runs `uninstall.php`, which erases the settings and tracking table that the active copy shares. See [CONFIGURATION.md](CONFIGURATION.md#uninstall).
 
+## Upgrading past 1.8.1: the tracking table gets an `attempts` column
+
+The first release after 1.8.1 sets the table version (`CQC_YO_DB::DB_VERSION`) to `1.1.0`. On the first page load after the update, the plugin adds the column `attempts` to `{prefix}cqc_yo_tracking` (for example `wp_cqc_yo_tracking`). The column counts failed attempts, so a post that keeps failing is retried with a growing delay instead of on every sweep.
+
+If the database user may not alter tables, the column is not added. The plugin then leaves the stored version (the option `cqc_yo_db_version`) at `1.0.0` and tries again on every request. Each failed try writes `could not add the attempts column` to the PHP error log. Until the column exists, the plugin keeps working without the retry delay.
+
+To check and fix it by hand:
+
+1. Back up the database first.
+2. Check for the column, with your site's table prefix: `SHOW COLUMNS FROM wp_cqc_yo_tracking LIKE 'attempts';`, or with WP-CLI: `wp db query "SHOW COLUMNS FROM $(wp db prefix)cqc_yo_tracking LIKE 'attempts'"`. On multisite, add `--url=<site URL>` to both `wp` commands. No row means the column is missing.
+3. Add it as a user with ALTER rights: `ALTER TABLE wp_cqc_yo_tracking ADD COLUMN attempts SMALLINT UNSIGNED NOT NULL DEFAULT 0;`. This is the same definition the plugin uses.
+4. Load any wp-admin page. The plugin finds the column and records version `1.1.0`. Check with `wp option get cqc_yo_db_version`, which should print `1.1.0`.
+
 ## Upgrading to 1.8.0
 
 1.8.0 adds WordPress AI (Connectors) as a provider. Sites with saved settings keep their provider. On a site whose settings were never saved, WordPress AI is preselected when it is available. Pick another provider before you save if you do not want posts sent to your Connectors provider. Nothing is sent through WordPress AI until the settings are saved once.
