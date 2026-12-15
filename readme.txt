@@ -167,6 +167,16 @@ Changes already written to your posts, Yoast fields (including any estimated sco
 
 == Changelog ==
 
+= 1.8.2 =
+
+* Fix: Apply refuses a pending change when the post was edited after the change was drafted, so it can no longer overwrite later edits. A change with nothing left to write is recorded as no change and leaves the post alone.
+* Fix: a slow batch keeps its background-run lock until it finishes, so a second run cannot start on the same posts.
+* Fix: a failing save hook from another plugin no longer stops a run; the post is recorded as an error.
+* Fix: posts that keep failing are retried with a growing delay and stop after 5 tries at the same content.
+* Fix: a Cancel or Pause during the last post of a batch is no longer lost.
+* Change: per-post actions also check that the user can edit that post.
+* Change: the tracking table gains an attempts column, added on the first request after the update.
+
 = 1.8.1 =
 
 * Change: the Visit plugin site link points to the renamed GitHub repository, christopherqueenconsulting/cqc-ai-seo-optimizer.
@@ -194,6 +204,10 @@ Changes already written to your posts, Yoast fields (including any estimated sco
 * Fix: store the post-write hash so live-written posts are not reprocessed.
 
 == Upgrade Notice ==
+
+= 1.8.2 =
+
+Adds an attempts column to the tracking table on the first request after updating. If your database user cannot alter tables, see docs/UPGRADING.md at https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer . Apply now refuses pending changes for posts edited since; optimize them again.
 
 = 1.8.1 =
 

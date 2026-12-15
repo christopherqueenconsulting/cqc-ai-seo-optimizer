@@ -82,9 +82,25 @@ WordPress.org offers sites only a higher version, and a published `tags/X.Y.Z` c
 - Do not edit or delete SVN tags by hand, and do not set `Stable tag` back to an older version: sites already on the bad version are not offered an older one.
 - A `deploy` dispatch of an older tag (*Manual deploy or rollback* below) rolls back the owner's site only.
 
-### readme.txt and listing images need a release
+### readme.txt needs a release
 
-The directory reads the listing (description, changelog, screenshot captions, `Tested up to`) from `readme.txt` in `tags/<Stable tag>/`. The job publishes only new versions, so a readme-only fix goes live with the next release. If it cannot wait, land it as a `fix:` commit, which cuts a patch release. Changes to `.wordpress-org/` also go out with the next release. A banner (`banner-772x250.png`, optional `banner-1544x500.png`) and an icon (`icon-128x128.png`, `icon-256x256.png`) are not there yet; without them the listing shows a generated icon and no banner.
+The directory reads the listing (description, changelog, screenshot captions, `Tested up to`) from `readme.txt` in `tags/<Stable tag>/`. The job publishes only new versions, so a readme-only fix goes live with the next release. If it cannot wait, land it as a `fix:` commit, which cuts a patch release.
+
+### Listing images without a release
+
+Every release also mirrors `.wordpress-org/` into SVN `assets/`. To publish changed listing images (screenshots, `banner-772x250.png`, `banner-1544x500.png`, `icon-128x128.png`, `icon-256x256.png`) without a release:
+
+1. Merge the image change to `main`. Use a `docs:` or `chore:` commit, so it cuts no release.
+2. Run *Release & Deploy* from `main` with the latest release tag and mode `wporg-assets-dry-run`, and approve it. The log lists only `assets/` paths (`A` added, `M` changed, `D` deleted). Stop if a path you did not change shows `D`.
+3. Run it again with mode `wporg-assets`, and approve it.
+
+These modes take `.wordpress-org/` from the `main` commit the run started on, and never touch `trunk/` or `tags/`, so no plugin code reaches sites through them. They still run the package job for the tag, as every dispatch does. The job refuses to run if `.wordpress-org/` has no PNG or JPG files, because the mirror would delete every listing image, and if it holds anything other than `.png`, `.jpg`, `.jpeg`, `.gif` or `.svg` files. If nothing changed, the run commits nothing. The plugin page can take a few hours to show new images; browsers may also cache the old ones.
+
+Three cautions:
+
+- **Not while a release waits.** Do not start `wporg-assets` while a release run's *Publish to WordPress.org (SVN)* job waits for approval. Both use the same publish queue, so the newer run replaces the waiting publish, which then shows as *cancelled*. Approve or reject the release first.
+- **Re-publishing an older tag brings back its images.** `wporg-publish` mirrors `.wordpress-org/` from the tagged commit. If the images changed on `main` after that tag, a `wporg-publish` of it (the recovery in *If a deploy fails*) deletes or reverts the newer images. Its `wporg-dry-run` shows this as `D` or `M` lines under `assets/`. After such a publish, run `wporg-assets` again from `main`. The next release carries the new images anyway.
+- **Start a new run; do not re-run an old one.** *Re-run jobs* reuses the old run's commit, so it would publish the images as they were then. The dry run and the publish each take `main` as it is when they start, so do not merge image changes between the two.
 
 ### Plugin Check
 
@@ -219,6 +235,7 @@ Run the *Release & Deploy* workflow from the Actions tab on `main`. Give it an e
 - `package-only`: rebuilds the zip and replaces the release asset, with no deploy.
 - `wporg-dry-run`: shows what a WordPress.org publish would change and commits nothing (see *WordPress.org > Dry run*).
 - `wporg-publish`: publishes the tag to WordPress.org. Only the latest release is accepted, and only once.
+- `wporg-assets-dry-run` and `wporg-assets`: show or publish only the listing images from `main` (*Listing images without a release* above). Give the latest release tag.
 
 The site modes never touch WordPress.org, and the `wporg-` modes never deploy the site. The rollbacks below reach the owner's site only: WordPress.org keeps serving the latest version, so a bad version there is fixed by a new patch release (see *WordPress.org > Fixing a bad release*).
 
@@ -353,7 +370,7 @@ If packaging or deploy fails after the tag exists, the tag cannot be moved (see 
 
 **`Host key verification failed` or `REMOTE HOST IDENTIFICATION HAS CHANGED`.** The server's SSH host key no longer matches `SFTP_KNOWN_HOSTS`. Do not re-run `ssh-keyscan` and paste the result: that removes the protection. The repository owner compares the server's current fingerprint with the one the hosting provider publishes, or reads it through the provider's panel terminal (`ssh-keygen -l -f '/etc/ssh/ssh_host_ed25519_key.pub'`). Update `SFTP_KNOWN_HOSTS` only if they match and the change was expected (a server move or rebuild). If they do not match, treat it as an incident: do not deploy, and follow *If a credential leaks*.
 
-**WordPress.org publish failed, was skipped, was rejected or was cancelled.** An SVN commit is all or nothing, so a failed commit published nothing. The job is skipped when the site deploy failed; fix and redeploy the site first. It shows as *cancelled* when a newer run in the same queue replaced it while it waited, for example a `wporg-publish` dispatch queued while a release run waited for approval, or one dry run replacing another (`dry-run` and `wporg-dry-run` share the workflow's dry queue). A rejected publish was stopped on purpose; ship the fix as a new release. Otherwise, if the release is still the latest, run *Release & Deploy* from `main` with that tag in `wporg-dry-run` mode, then in `wporg-publish` mode. If the error says `tags/X.Y.Z` already exists, that version is already on WordPress.org; check the plugin page. An authentication error means `SVN_USERNAME` or `SVN_PASSWORD` is wrong (the username is case sensitive).
+**WordPress.org publish failed, was skipped, was rejected or was cancelled.** An SVN commit is all or nothing, so a failed commit published nothing. The job is skipped when the site deploy failed; fix and redeploy the site first. It shows as *cancelled* when a newer run in the same queue replaced it while it waited, for example a `wporg-publish` dispatch queued while a release run waited for approval, or one dry run replacing another (`dry-run`, `wporg-dry-run` and `wporg-assets-dry-run` share the workflow's dry queue). A rejected publish was stopped on purpose; ship the fix as a new release. Otherwise, if the release is still the latest, run *Release & Deploy* from `main` with that tag in `wporg-dry-run` mode, then in `wporg-publish` mode. If the error says `tags/X.Y.Z` already exists, that version is already on WordPress.org; check the plugin page. If listing images changed on `main` after that tag, read the cautions in *Listing images without a release* first. An authentication error means `SVN_USERNAME` or `SVN_PASSWORD` is wrong (the username is case sensitive).
 
 **Release PR merged, but no tag or release.** A queued run can be replaced by a newer push before it starts (see the concurrency note in the workflow). release-please creates the release for a merged release PR on its next run, so re-run the *Release & Deploy* run of the merge commit (**Re-run all jobs**), or merge the next change. Then check that the tag, the release with its zip, a successful deploy job and a successful WordPress.org job exist.
 

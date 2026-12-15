@@ -30,6 +30,9 @@ name: Release & Deploy
 #   package-only   rebuilds the zip and replaces the release asset; no deploy
 #   wporg-dry-run  shows what an SVN commit would change; commits nothing
 #   wporg-publish  publishes the tag to WordPress.org (no site deploy)
+#   wporg-assets-dry-run / wporg-assets
+#                  show or publish only the listing images (.wordpress-org/
+#                  from main into SVN assets/); trunk and tags are untouched
 # The site modes never touch WordPress.org, and the wporg modes never run the
 # site deploy. WordPress.org has no downgrade, so only the latest release can
 # be published there, once; a bad version is fixed by a new patch release.
@@ -51,9 +54,9 @@ on:
         required: true
         type: string
       mode:
-        description: 'dry-run: report only; deploy: deploy the tag to the site; package-only: rebuild and replace the zip; wporg-dry-run: show the SVN changes; wporg-publish: publish to WordPress.org'
+        description: 'dry-run: report only; deploy: deploy the tag to the site; package-only: rebuild and replace the zip; wporg-dry-run: show the SVN changes; wporg-publish: publish to WordPress.org; wporg-assets-dry-run / wporg-assets: show or publish only the listing images from main'
         type: choice
-        options: [dry-run, deploy, package-only, wporg-dry-run, wporg-publish]
+        options: [dry-run, deploy, package-only, wporg-dry-run, wporg-publish, wporg-assets-dry-run, wporg-assets]
         default: dry-run
 
 permissions:
@@ -63,7 +66,7 @@ permissions:
 # runs are never cancelled. Dry and live runs use different groups, so a dry
 # run can never replace a pending live one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ (inputs.mode == 'dry-run' || inputs.mode == 'wporg-dry-run') && 'dry' || 'live' }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ (inputs.mode == 'dry-run' || inputs.mode == 'wporg-dry-run' || inputs.mode == 'wporg-assets-dry-run') && 'dry' || 'live' }}
   cancel-in-progress: false
 
 jobs:
@@ -278,13 +281,18 @@ jobs:
     # deploy succeeded, so a release whose site deploy fails never reaches the
     # directory. A green deploy does not show the site still works; that check
     # is the required reviewer on the wordpress-org environment, who approves
-    # this job only after checking the site. On a dispatch: only the two wporg
+    # this job only after checking the site. On a dispatch: only the four wporg
     # modes. The site deploy job is skipped for those, hence always() and the
     # explicit result checks.
+    # The two wporg-assets modes publish only the listing images: .wordpress-org/
+    # from the main commit the dispatch ran on, into SVN assets/. They never
+    # touch trunk/ or tags/, so no plugin code reaches sites through them.
     if: >-
       always() && needs.package.result == 'success' && github.ref == 'refs/heads/main' &&
       ((github.event_name == 'push' && needs.deploy.result == 'success') ||
-       (github.event_name == 'workflow_dispatch' && (inputs.mode == 'wporg-dry-run' || inputs.mode == 'wporg-publish')))
+       (github.event_name == 'workflow_dispatch' &&
+        (inputs.mode == 'wporg-dry-run' || inputs.mode == 'wporg-publish' ||
+         inputs.mode == 'wporg-assets-dry-run' || inputs.mode == 'wporg-assets')))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Deployment branch policy: main only, and a required reviewer. The SVN
@@ -299,12 +307,16 @@ jobs:
     # a pending one (for example a release run still waiting for approval);
     # docs/RELEASING.md says how to recover a cancelled publish.
     concurrency:
-      group: wporg-${{ inputs.mode == 'wporg-dry-run' && 'dry' || 'live' }}
+      group: wporg-${{ (inputs.mode == 'wporg-dry-run' || inputs.mode == 'wporg-assets-dry-run') && 'dry' || 'live' }}
       cancel-in-progress: false
     env:
       SVN_URL: https://plugins.svn.wordpress.org/cqc-ai-seo-optimizer
       TAG: ${{ needs.package.outputs.tag }}
-      DRY_RUN: ${{ inputs.mode == 'wporg-dry-run' }}
+      DRY_RUN: ${{ inputs.mode == 'wporg-dry-run' || inputs.mode == 'wporg-assets-dry-run' }}
+      ASSETS_ONLY: ${{ inputs.mode == 'wporg-assets-dry-run' || inputs.mode == 'wporg-assets' }}
+      # The code comes from the release tag; listing-only runs take the images
+      # from the main commit the dispatch ran on (github.ref is checked above).
+      SOURCE_SHA: ${{ (inputs.mode == 'wporg-assets-dry-run' || inputs.mode == 'wporg-assets') && github.sha || needs.package.outputs.sha }}
     # No third-party action runs in this job: the SVN steps are plain shell,
     # so only GitHub's checkout action and this file see the password.
     steps:
@@ -332,12 +344,15 @@ jobs:
         run: |
           latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
           if [ "$TAG" != "$latest" ]; then
+            if [ "$ASSETS_ONLY" = "true" ]; then
+              echo "::error::$TAG is not the latest release ($latest). Run the listing-image modes with tag $latest."; exit 1
+            fi
             echo "::error::$TAG is not the latest release ($latest). WordPress.org has no downgrade: fix a bad version with a new patch release."; exit 1
           fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.package.outputs.sha }}
+          ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
 
       # The runner image does not list subversion, so install it when missing.
@@ -357,6 +372,7 @@ jobs:
       # The directory reads the listing from tags/<Stable tag>/readme.txt, so
       # Stable tag must name this version.
       - name: Build the trunk tree from .distignore
+        if: env.ASSETS_ONLY != 'true'
         run: |
           set -euo pipefail
           mkdir -p dist/cqc-ai-seo-optimizer
@@ -373,8 +389,40 @@ jobs:
         run: |
           set -euo pipefail
           version="${TAG#v}"
+          # assets/ is mirrored with --delete, so an empty or missing folder
+          # would remove every listing image. Refuse that. Only image files may
+          # be listing assets, so refuse anything else (for example an .html).
+          if [ -z "$(find "$GITHUB_WORKSPACE/.wordpress-org" -maxdepth 1 -type f \( -name '*.png' -o -name '*.jpg' \) 2>/dev/null)" ]; then
+            echo "::error::.wordpress-org/ has no PNG or JPG files; refusing to empty the listing assets"; exit 1
+          fi
+          other="$(find "$GITHUB_WORKSPACE/.wordpress-org" -mindepth 1 ! \( -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' -o -name '*.gif' -o -name '*.svg' \) \) -print -quit)"
+          if [ -n "$other" ]; then
+            echo "::error::.wordpress-org/ may hold only .png, .jpg, .jpeg, .gif or .svg files (found ${other#"$GITHUB_WORKSPACE"/})"; exit 1
+          fi
           svn checkout --quiet --non-interactive --depth immediates "$SVN_URL" "$RUNNER_TEMP/svn"
           cd "$RUNNER_TEMP/svn"
+          if [ "$ASSETS_ONLY" = "true" ]; then
+            svn update --quiet --non-interactive --set-depth infinity assets
+            rsync -rc --delete "$GITHUB_WORKSPACE/.wordpress-org/" assets/
+            svn add --force --no-ignore --quiet assets
+            svn status assets | awk '/^!/ { print substr($0, 9) }' | while IFS= read -r path; do
+              svn rm --force --quiet "$path@"
+            done
+            for f in assets/*; do
+              [ -f "$f" ] || continue
+              case "$f" in
+                *.png) type=image/png ;;
+                *.jpg|*.jpeg) type=image/jpeg ;;
+                *.gif) type=image/gif ;;
+                *.svg) type=image/svg+xml ;;
+                *) continue ;;
+              esac
+              svn propset --quiet svn:mime-type "$type" "$f@"
+            done
+            svn status
+            echo "$(svn status | wc -l) changed listing paths staged from main commit $SOURCE_SHA"
+            exit 0
+          fi
           svn update --quiet --non-interactive --set-depth infinity trunk assets
           svn update --quiet --non-interactive --set-depth immediates tags
           if [ -e "tags/$version" ]; then
@@ -429,22 +477,35 @@ jobs:
       # process list, and --no-auth-cache keeps svn from saving it. An svn
       # commit is atomic: if it fails, nothing was published.
       - name: Commit to WordPress.org
-        if: inputs.mode != 'wporg-dry-run'
+        if: env.DRY_RUN != 'true'
         env:
           SVN_USERNAME: ${{ vars.SVN_USERNAME }}
           SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
-          SHA: ${{ needs.package.outputs.sha }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/svn"
+          if [ "$ASSETS_ONLY" = "true" ]; then
+            if [ -z "$(svn status)" ]; then
+              echo "Listing images already match main; nothing to commit."
+              touch "$RUNNER_TEMP/nothing-committed"; exit 0
+            fi
+            msg="Update listing images (GitHub commit $SOURCE_SHA)"
+          else
+            msg="Release ${TAG#v} (GitHub tag $TAG, commit $SOURCE_SHA)"
+          fi
           printf '%s' "$SVN_PASSWORD" | svn commit --non-interactive --no-auth-cache \
-            --username "$SVN_USERNAME" --password-from-stdin \
-            -m "Release ${TAG#v} (GitHub tag $TAG, commit $SHA)"
+            --username "$SVN_USERNAME" --password-from-stdin -m "$msg"
 
       - name: Record what was published
         run: |
           if [ "$DRY_RUN" = "true" ]; then
-            echo "WordPress.org dry run for ${TAG}: nothing committed." >> "$GITHUB_STEP_SUMMARY"
+            if [ "$ASSETS_ONLY" = "true" ]; then scope="listing images from main commit ${SOURCE_SHA}"; else scope="${TAG}"; fi
+            echo "WordPress.org dry run for ${scope}: nothing committed." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$ASSETS_ONLY" = "true" ] && [ -e "$RUNNER_TEMP/nothing-committed" ]; then
+            echo "WordPress.org: listing images already matched main commit ${SOURCE_SHA}; nothing committed." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$ASSETS_ONLY" = "true" ]; then
+            rev="$(svn info --non-interactive --show-item last-changed-revision "$SVN_URL/assets")"
+            echo "WordPress.org: listing images from main commit ${SOURCE_SHA} are in assets/ (SVN r${rev}). The plugin page can take a few hours to show them." >> "$GITHUB_STEP_SUMMARY"
           else
             rev="$(svn info --non-interactive --show-item last-changed-revision "$SVN_URL/tags/${TAG#v}")"
             echo "WordPress.org: ${TAG} published as tags/${TAG#v} (SVN r${rev}). The plugin page can take up to 6 hours to show it." >> "$GITHUB_STEP_SUMMARY"
