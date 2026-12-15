@@ -4,7 +4,7 @@ Notes for sites that update CQC AI SEO Optimizer, move between install sources, 
 
 ## Install folder and release zips
 
-The plugin installs in the folder `cqc-ai-seo-optimizer`. That is the WordPress.org slug the plugin was submitted under. The main file is still `cqc-yoast-optimizer.php`, and the options and tracking table keep their names, so settings and history carry over.
+The plugin installs in the folder `cqc-ai-seo-optimizer`. That is the plugin's WordPress.org slug. The main file is still `cqc-yoast-optimizer.php`, and the options and tracking table keep their names, so settings and history carry over.
 
 Release assets:
 
@@ -20,7 +20,7 @@ A site still in the old `cqc-yoast-optimizer` folder moves once. If you installe
 
 ## Updating a GitHub install
 
-Use these steps when your copy is in the `cqc-ai-seo-optimizer` folder. If it is in the old `cqc-yoast-optimizer` folder, follow [Moving a site from the old cqc-yoast-optimizer folder](#moving-a-site-from-the-old-cqc-yoast-optimizer-folder) instead.
+Once the WordPress.org listing is live, update from the **Plugins** screen instead; see [Moving from the GitHub copy to the WordPress.org copy](#moving-from-the-github-copy-to-the-wordpressorg-copy). Use these steps when your copy is in the `cqc-ai-seo-optimizer` folder and you keep installing from GitHub. If it is in the old `cqc-yoast-optimizer` folder, follow [Moving a site from the old cqc-yoast-optimizer folder](#moving-a-site-from-the-old-cqc-yoast-optimizer-folder) instead.
 
 1. Read the notes below for every version between yours and the new one. On 1.5.x, make the list in [Long posts cut by earlier versions](#long-posts-cut-by-earlier-versions) before you update.
 2. Cancel any background run: **CQC AI SEO > Bulk Update**, then **Cancel**.
@@ -38,7 +38,7 @@ Use these steps when your copy is in the `cqc-ai-seo-optimizer` folder. If it is
 3. If wp-admin does not load after an update, rename the `cqc-ai-seo-optimizer` folder over SFTP (for example to `cqc-ai-seo-optimizer-off`) so WordPress stops loading it, then put the previous version's files back in a folder named `cqc-ai-seo-optimizer`. The error is in the PHP error log, or in `wp-content/debug.log` when `WP_DEBUG_LOG` is on. Then remove the `cqc-ai-seo-optimizer-off` folder over SFTP. Never use **Delete** on its Plugins entry: Delete runs `uninstall.php`, which erases the settings, API keys and tracking table. Last, open **Plugins** and check that CQC AI SEO Optimizer is active (network-active on multisite if it was before). If WordPress deactivated it while the folder was missing, activate it again.
 4. Going back does not undo a change to the tracking table's structure. No release so far has changed it: the table version (`CQC_YO_DB::DB_VERSION`) has been `1.0.0` from 1.5.0 to 1.8.0.
 
-Keep **Enable auto-updates** off while you install from GitHub. See [Moving from the GitHub copy to the WordPress.org copy](#moving-from-the-github-copy-to-the-wordpressorg-copy).
+Before the WordPress.org listing is live, keep **Enable auto-updates** off. See [Moving from the GitHub copy to the WordPress.org copy](#moving-from-the-github-copy-to-the-wordpressorg-copy).
 
 ## Moving a site from the old cqc-yoast-optimizer folder
 
@@ -59,13 +59,13 @@ Use these steps if you installed the plugin by hand from a `cqc-yoast-optimizer.
 
 ## Moving from the GitHub copy to the WordPress.org copy
 
-The GitHub release zip and the WordPress.org copy install in the same folder, `cqc-ai-seo-optimizer`, so WordPress treats them as one plugin. To switch a site to updates from WordPress.org:
+WordPress.org approved the plugin on 2026-12-15. Each release is published there from the same build as the GitHub release zip, and both install in the same folder, `cqc-ai-seo-optimizer`, so WordPress treats them as one plugin. A site in that folder gets updates from WordPress.org on the **Plugins** screen like any other plugin:
 
-1. If this repository's release workflow deploys to that site, stop it first. Remove the `SFTP_REMOTE_PATH` secret from the `production` environment (*Settings > Environments > production*), or point it at another site. Otherwise the next release merge writes this repository's build over the folder that WordPress.org updates. After that, every release run ends with a red deploy job ("SFTP_REMOTE_PATH is missing or is not the plugin folder ..."). This is expected. The package job still attaches the zip.
-2. Accept a WordPress.org update only after <https://wordpress.org/plugins/cqc-ai-seo-optimizer/> is a live plugin page (not a search page) that lists **Contributors** `frostbyte07`, the owner's account.
-   - Until then, treat any update WordPress offers for this plugin as hostile, and do not install it. The main file has no `Update URI` header, so WordPress asks WordPress.org for updates by folder name. Whoever holds the slug `cqc-ai-seo-optimizer` there controls what an update installs.
-   - Keep **Enable auto-updates** off for this plugin (on multisite, in **Network Admin > Plugins**).
-3. Once the listing is live and is the owner's, update from the **Plugins** screen. The update replaces the files in the same folder. There is no second copy to remove, and the settings and tracking table stay.
+1. Check that <https://wordpress.org/plugins/cqc-ai-seo-optimizer/> is a live plugin page (not a search page) that lists **Contributors** `frostbyte07`, the owner's account. The page goes live with the first release published there. Until then, treat any update WordPress offers for this plugin as hostile, and do not install it: the main file has no `Update URI` header, so WordPress asks WordPress.org for updates by folder name.
+2. Update from the **Plugins** screen. The update replaces the files in the same folder. There is no second copy to remove, and the settings and tracking table stay. You can turn **Enable auto-updates** on now if you want (on multisite, in **Network Admin > Plugins**).
+3. If this repository's release workflow deploys to the site, keep auto-updates off there and follow *A site this repository deploys* in [RELEASING.md](RELEASING.md#a-site-this-repository-deploys) instead.
+
+WordPress.org offers only a higher version. To go back, use the GitHub zip of the version you want (see *The way back* above) and keep auto-updates off until a fixed release is out.
 
 **Never keep two copies active in different folders.** They declare the same PHP functions and classes, so activating the second one fails with a fatal error. Both also use the same options, table and cron events.
 

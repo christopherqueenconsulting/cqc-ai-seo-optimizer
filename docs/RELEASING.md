@@ -5,13 +5,13 @@ This is the maintainer runbook for CQC AI SEO Optimizer. The workflow is [`.gith
 Releases are cut by [release-please](https://github.com/googleapis/release-please) from [Conventional Commit](https://www.conventionalcommits.org/) messages. The commit type decides, not the scope: `feat:` (including `feat(ci):`) gives a minor version and `fix:` a patch. `ci:`, `test:`, `docs:` and `chore:` do not release.
 
 1. Every merge to `main` updates one open **release PR**. It bumps the version in the plugin header, `CQC_YO_VERSION`, `version.txt` and the `Stable tag` line of `readme.txt`, and writes `CHANGELOG.md`. It can stay open while changes collect. Merge it when you want to ship, after the steps in *Before you merge a release PR* below.
-2. Merging the release PR tags the commit (`vX.Y.Z`) and publishes a GitHub Release. The same workflow run then lints the shipped PHP, attaches `cqc-ai-seo-optimizer.zip` (built from `.distignore`; its top folder is `cqc-ai-seo-optimizer/`, the WordPress.org slug), and deploys those files to the site's `cqc-ai-seo-optimizer` plugin folder. Releases up to 1.8.0 carry `cqc-yoast-optimizer.zip`, whose top folder is the old `cqc-yoast-optimizer/` (1.7.0 and 1.8.0 also carry a hand-uploaded `cqc-ai-seo-optimizer-X.Y.Z.zip`; see *WordPress.org submission*).
+2. Merging the release PR tags the commit (`vX.Y.Z`) and publishes a GitHub Release. The same workflow run then lints the shipped PHP, attaches `cqc-ai-seo-optimizer.zip` (built from `.distignore`; its top folder is `cqc-ai-seo-optimizer/`, the WordPress.org slug), and deploys those files to the site's `cqc-ai-seo-optimizer` plugin folder. If that site deploy succeeds, the same files are then published to the WordPress.org plugin directory (see *WordPress.org* below). Releases up to 1.8.0 carry `cqc-yoast-optimizer.zip`, whose top folder is the old `cqc-yoast-optimizer/` (1.7.0 and 1.8.0 also carry a hand-uploaded `cqc-ai-seo-optimizer-X.Y.Z.zip`; see *Release zips before 1.8.1*).
 
 Merging a normal PR to `main` does not deploy anything.
 
 ## Before you merge a release PR
 
-Merging the release PR deploys to the site in the same run, so do these first:
+Merging the release PR deploys to the site and publishes to WordPress.org in the same run, so do these first:
 
 0. Check which folder the site's active copy runs from. Every release deploys into `cqc-ai-seo-optimizer`. A site still running from `cqc-yoast-optimizer` must finish *Moving the site to the cqc-ai-seo-optimizer folder (one time)* below first: merging the release PR is its step 4, and its steps 5 to 8 come before *After a deploy, check*. The owner's site completed that move on 2026-12-05: the v1.8.0 dispatches (dry-run run 47475627729, deploy run 47475688409) did step 4, and the site-admin steps 5 to 8 are recorded on [issue #33](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/issues/33#issuecomment-7431624201) (activation as reported by the owner; the old folder's removal checked over HTTP).
 
@@ -27,40 +27,88 @@ Merging the release PR deploys to the site in the same run, so do these first:
    This uses GNU `find`. Expect `folder writable` and no other output. Dry runs do not test write access.
 4. For 1.6.0, list the posts an earlier version may have cut, while the 1.5.x Dashboard rows still exist. On the Dashboard, open the **View** or **Review** block of rows with status "optimized" or "applied", and list the posts whose block shows "Body content" and that were over 18,000 bytes before the change. Do this before you merge: the first sweep after the upgrade (and the **Run now** pass in *After a deploy, check*) re-processes these posts and overwrites their Dashboard row. You restore them after the deploy (item 8 below), not on 1.5.x, where another Auto run could cut them again.
 5. Write the `readme.txt` entries for the new version: a `= X.Y.Z =` block under `== Changelog ==` (the user-facing lines from the release PR's `CHANGELOG.md`) and one under `== Upgrade Notice ==` (one or two sentences on what a site owner must know before updating). Land them in a `docs:` PR to `main` before you merge the release PR (a `docs:` commit does not release). Then check that the release PR's diff changes `Stable tag` in `readme.txt` to the new version.
-6. Whoever merges watches the *Release & Deploy* run that the merge starts, to the end of the deploy job, and does the checks in *After a deploy, check* below. GitHub notifies only the person who triggered a run, and only if they have Actions notifications on.
+6. Whoever merges watches the *Release & Deploy* run that the merge starts. When the site deploy job is green, the *Publish to WordPress.org (SVN)* job waits for approval (the required reviewer on `wordpress-org`, see *WordPress.org > One-time setup*). Do items 2 to 5 of *After a deploy, check* on the owner's site first. Approve the WordPress.org job only if they pass; otherwise reject it, roll the site back (*Manual deploy or rollback*) and ship a fix release. Then do the rest of the checks. GitHub notifies only the person who triggered a run, and only if they have Actions notifications on; required reviewers are notified of the pending approval.
 
-## WordPress.org submission
+## WordPress.org
 
-The WordPress.org plugin directory gets a zip built from a release tag, never from a PR head. A PR head carries the previous version number, so its zip's header `Version` would not match any tag and would clash with the GitHub release zip of that version.
+WordPress.org approved the plugin on 2026-12-15. The listing is <https://wordpress.org/plugins/cqc-ai-seo-optimizer/>, owned by the account `frostbyte07` (Christopher Queen, named under `Contributors` in `readme.txt`). Its SVN repository is <https://plugins.svn.wordpress.org/cqc-ai-seo-optimizer>. That repository is a release channel, not a code repository: the *Publish to WordPress.org (SVN)* job writes it, and nobody commits to it by hand.
 
-1. Pick the release tag (`vX.Y.Z`) that contains the change you want listed. Check that the tag exists on the [Releases page](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases).
-2. Get the zip. The release workflow builds `cqc-ai-seo-optimizer.zip` from the tag with `.distignore`, with the top folder `cqc-ai-seo-optimizer/`, which is the layout the directory needs. No manual build is needed when the release has that asset: download it from the release.
+### One-time setup (repository owner)
 
-   Releases cut before the folder change (1.5.0 to 1.8.0) carry `cqc-yoast-optimizer.zip`, whose top folder `cqc-yoast-optimizer/` is wrong for the directory. Releases 1.5.0 and 1.6.0 have only that asset. Releases 1.7.0 and 1.8.0 also carry a hand-uploaded `cqc-ai-seo-optimizer-1.7.0.zip` / `cqc-ai-seo-optimizer-1.8.0.zip`: it was built from the tag, its top folder is `cqc-ai-seo-optimizer/`, and it holds the same files as that release's `cqc-yoast-optimizer.zip`. The workflow did not build it, so if you use it, run the checks in step 3 on it (with its own file name in the commands). For a tag without a suitable asset, either run *Release & Deploy* from `main` with that tag and mode `package-only` (it builds and attaches `cqc-ai-seo-optimizer.zip`; it does not deploy), or build the zip yourself from a clean checkout of the tag:
+1. In *Settings > Environments*, create the environment `wordpress-org`, or open it if it already exists. GitHub creates a missing environment, with no rules, the first time a run uses it, so it may already be there. Under *Deployment branches and tags*, choose *Selected branches and tags* and add `main`. Confirm this rule is in place before you add the secret in step 4.
+2. In that environment, turn on **Required reviewers** and add the repository owner. This is required, not optional: it is the gate that holds a release's WordPress.org publish until a person has checked the owner's site (see *How a release reaches WordPress.org*). Leave **Prevent self-review** off while the owner is the only reviewer, or nobody can approve their own release merge.
+3. In that environment, add the **variable** `SVN_USERNAME` with the value `frostbyte07`. It is case sensitive. It is not a secret.
+4. On wordpress.org, open the `frostbyte07` profile, then *Account & Security*, and generate an SVN password. Add it to the same environment as the **secret** `SVN_PASSWORD`, in the GitHub web form. Use the SVN password, not the account password.
+5. On wordpress.org, signed in as `frostbyte07`, open the plugin's *Advanced* view and check whether **Release Confirmation** is on. If it is, every SVN commit that adds a tag also has to be confirmed in the plugin's release management screen before sites are offered it; add that confirmation after the commit in *First publish* and in each release.
 
-   ```
-   git clone --depth 1 --branch vX.Y.Z https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer.git cqc-ai-seo-src
-   cd cqc-ai-seo-src
-   mkdir -p dist/cqc-ai-seo-optimizer && rsync -a --exclude-from=.distignore ./ dist/cqc-ai-seo-optimizer/ && (cd dist && zip -qr cqc-ai-seo-optimizer.zip cqc-ai-seo-optimizer)
-   ```
+Until both values exist, the job stops at its first step with an error that names the missing one, and nothing is sent. With the required reviewer set, every WordPress.org run waits for an approval, dry runs included: the environment applies to the job in every mode. If a `wporg-dry-run` dispatch starts its steps without waiting, the reviewer is not set; finish step 2 before any publish.
 
-3. Check the zip: the top folder is `cqc-ai-seo-optimizer/`, and the header `Version` and the `readme.txt` `Stable tag` both equal the tag without the `v`. Run these from the folder that holds the zip (`dist/` after a manual build):
+### How a release reaches WordPress.org
 
-   ```
-   unzip -l cqc-ai-seo-optimizer.zip | head
-   unzip -p cqc-ai-seo-optimizer.zip cqc-ai-seo-optimizer/cqc-yoast-optimizer.php | grep 'Version:'
-   unzip -p cqc-ai-seo-optimizer.zip cqc-ai-seo-optimizer/readme.txt | grep '^Stable tag:'
-   ```
+On a release merge, the *Publish to WordPress.org (SVN)* job runs after the site deploy, and only if the site deploy succeeded: a release whose site deploy fails never reaches the directory. A green deploy proves only that the files were copied, not that the site works. So the job then waits for the required reviewer, who approves it only after checking the owner's site (*Before you merge a release PR*, step 6). That approval is what makes the owner's site a test before the directory; without it, a release that breaks the site would still be published seconds after the deploy. The job:
 
-4. Run Plugin Check on that zip: in a throwaway WordPress with the [Plugin Check](https://wordpress.org/plugins/plugin-check/) plugin active, run `wp plugin install /path/to/cqc-ai-seo-optimizer.zip`, then `wp plugin check cqc-ai-seo-optimizer --format=table`. Expect no errors and no warnings. The three direct provider endpoints (OpenAI, OpenRouter, Anthropic) are each preceded by an annotated `phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration` line in `includes/class-cqc-yo-llm-client.php`, so that check no longer reports them. If it reports them again, the annotations were lost; fix that before submitting. Post the full output as a comment on the GitHub issue or PR that tracks the submission, with the tag, the WordPress and Plugin Check versions and the date. That comment is the record.
-5. Christopher Queen submits the zip at <https://wordpress.org/plugins/developers/add/>, because a directory listing is a public-facing action. He owns the WordPress.org account named in `readme.txt` under `Contributors` (`frostbyte07`), and he answers the plugin review team's emails, which go to that account's email address. Before the first submission, confirm that the account is his and that its email reaches him.
+- refuses a tag that is not the latest GitHub release, and refuses a version whose `tags/X.Y.Z` already exists in SVN;
+- builds the plugin tree from `.distignore` at the tagged commit (the same files as the release zip) and checks that the `readme.txt` `Stable tag` is that version;
+- mirrors the tree into `trunk/` (files dropped from the release are deleted there), copies `trunk/` to `tags/X.Y.Z`, and mirrors `.wordpress-org/` into `assets/` with image MIME types set;
+- makes one SVN commit for all of it. The password goes to `svn` on stdin, never on a command line, and no third-party action sees it.
 
-Listing screenshots are in `.wordpress-org/` (screenshot-1 to screenshot-6). A banner and an icon are not there yet; the owner supplies them. None of these are part of the zip; they go to the directory's SVN `assets/` folder after approval.
+The run summary names the tag and the SVN revision. The plugin page, search results and download can take up to 6 hours to show a new version.
 
-**When a deployed site moves to the directory copy.** The release deploy and the directory copy now use the same folder, `cqc-ai-seo-optimizer`, so WordPress sees one plugin, not two. Moving a site that this repository deploys to the directory copy is not a reinstall:
+### Dry run
 
-1. The repository owner removes the `SFTP_REMOTE_PATH` secret from the `production` environment (or points it at another site), so release merges stop writing over the folder that WordPress.org updates. Every later release run then ends with a red deploy job ("SFTP_REMOTE_PATH is missing or is not the plugin folder ..."). This is expected: the package job still attaches the zip, and *If a deploy fails* below does not apply.
-2. Accept a WordPress.org update only after <https://wordpress.org/plugins/cqc-ai-seo-optimizer/> is a live plugin page (not a search page) and lists **Contributors** `frostbyte07`, the owner's account. Until then, treat any update WordPress offers for this plugin as hostile and do not install it: the main file has no `Update URI` header, so WordPress asks WordPress.org for updates by folder name, and whoever holds the slug `cqc-ai-seo-optimizer` there controls what an update installs. Keep **Enable auto-updates** off for this plugin (on multisite, in **Network Admin > Plugins**). Once the listing is live and is the owner's, update from the Plugins screen. The update replaces the files in the same folder; there is no second copy to deactivate or remove, and settings, tracking table and history stay.
+Run *Release & Deploy* from `main` with the tag and mode `wporg-dry-run`. The job checks out SVN, stages the release and prints `svn status` (`A` added, `D` deleted, `M` changed). It commits nothing. The credentials must already be set, because the first step checks them. That step reads `SVN_PASSWORD` only to check it is not empty; it runs no third-party code and GitHub masks the value. This is a deliberate trade-off, so that a dry run proves the setup before the first real publish. A dry run also waits for the required reviewer. If `tags/X.Y.Z` already exists, the dry run warns instead of failing.
+
+### First publish: 1.8.1
+
+1.8.1 was released before this job existed, so publish it by dispatch once:
+
+1. Finish the one-time setup above, including the required reviewer.
+2. Paste the `readme.txt` of `v1.8.1` into the [readme validator](https://wordpress.org/plugins/developers/readme-validator/). Expect no errors. The two `Release-please:` lines around `Stable tag` are markers for release-please; if the validator flags them, do not publish: move the markers out of the header in a `fix:` commit, which cuts a new patch release, and publish that release instead.
+3. Run *Release & Deploy* from `main` with tag `v1.8.1` and mode `wporg-dry-run`, and approve it. Expect 49 added paths: 21 under `trunk/` (18 files, 3 folders), 22 for `tags/1.8.1` (the same plus the folder itself), and `assets/screenshot-1.png` to `assets/screenshot-6.png`. Stop if anything else appears, such as `tests/`, `docs/`, `vendor/`, dotfiles or zips.
+4. Run it again with mode `wporg-publish`, and approve it. The site already runs 1.8.1, so there is no new site check to do first.
+5. If the *Commit to WordPress.org* step fails with an authentication error, nothing was published (an SVN commit is all or nothing). Check `SVN_USERNAME` (`frostbyte07`, case sensitive) and `SVN_PASSWORD` (the SVN password from *Account & Security*, not the account password), then repeat step 4. This first publish is the first real use of the credentials.
+6. If Release Confirmation is on (one-time setup, step 5), confirm the 1.8.1 release.
+7. Within 6 hours, <https://wordpress.org/plugins/cqc-ai-seo-optimizer/> is a live plugin page at version 1.8.1 that lists **Contributors** `frostbyte07`. Record the run and the SVN revision on the tracking issue.
+
+For the first later release that drops a file, check the `svn status` list in that run's log: the dropped path shows `D` under `trunk/` and does not appear under `tags/X.Y.Z`.
+
+Later releases publish on the release merge, once the reviewer approves. Use `wporg-publish` again only when a release did not reach WordPress.org (its site deploy or its SVN commit failed, its publish was rejected or cancelled) and it is still the latest release.
+
+### Fixing a bad release
+
+WordPress.org offers sites only a higher version, and a published `tags/X.Y.Z` cannot be replaced. So:
+
+- Fix the problem on `main` and ship a new patch release. That is the only way to reach sites that already updated.
+- Do not edit or delete SVN tags by hand, and do not set `Stable tag` back to an older version: sites already on the bad version are not offered an older one.
+- A `deploy` dispatch of an older tag (*Manual deploy or rollback* below) rolls back the owner's site only.
+
+### readme.txt and listing images need a release
+
+The directory reads the listing (description, changelog, screenshot captions, `Tested up to`) from `readme.txt` in `tags/<Stable tag>/`. The job publishes only new versions, so a readme-only fix goes live with the next release. If it cannot wait, land it as a `fix:` commit, which cuts a patch release. Changes to `.wordpress-org/` also go out with the next release. A banner (`banner-772x250.png`, optional `banner-1544x500.png`) and an icon (`icon-128x128.png`, `icon-256x256.png`) are not there yet; without them the listing shows a generated icon and no banner.
+
+### Plugin Check
+
+Before a release PR is merged, run Plugin Check on its build: in a throwaway WordPress with the [Plugin Check](https://wordpress.org/plugins/plugin-check/) plugin active, install the zip (`wp plugin install /path/to/cqc-ai-seo-optimizer.zip`), then run `wp plugin check cqc-ai-seo-optimizer --format=table`. Expect no errors and no warnings. The three direct provider endpoints (OpenAI, OpenRouter, Anthropic) are each preceded by an annotated `phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration` line in `includes/class-cqc-yo-llm-client.php`, so that check does not report them. If it reports them again, the annotations were lost; fix that before the release.
+
+### Release zips before 1.8.1
+
+Releases cut before the folder change (1.5.0 to 1.8.0) carry `cqc-yoast-optimizer.zip`, whose top folder is the old `cqc-yoast-optimizer/`. Releases 1.5.0 and 1.6.0 have only that asset. Releases 1.7.0 and 1.8.0 also carry a hand-uploaded `cqc-ai-seo-optimizer-1.7.0.zip` / `cqc-ai-seo-optimizer-1.8.0.zip`, built from the tag with the top folder `cqc-ai-seo-optimizer/`. To get a `cqc-ai-seo-optimizer.zip` for an older tag, run *Release & Deploy* from `main` with that tag and mode `package-only`, or build it from a clean checkout of the tag:
+
+```
+git clone --depth 1 --branch vX.Y.Z https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer.git cqc-ai-seo-src
+cd cqc-ai-seo-src
+mkdir -p dist/cqc-ai-seo-optimizer && rsync -a --exclude-from=.distignore ./ dist/cqc-ai-seo-optimizer/ && (cd dist && zip -qr cqc-ai-seo-optimizer.zip cqc-ai-seo-optimizer)
+```
+
+### A site this repository deploys
+
+The release deploy and the directory copy use the same folder, `cqc-ai-seo-optimizer`, so WordPress sees one plugin, not two. The owner's site stays on CI deploys, because the reviewer checks it before approving each release's WordPress.org publish. After each release it already runs the version the directory serves. Keep **Enable auto-updates** off there; see *Directory updates on a CI-deployed site* below.
+
+To hand such a site to WordPress.org updates instead:
+
+1. The repository owner removes the `SFTP_REMOTE_PATH` secret from the `production` environment, or points it at another site, so release merges stop writing over that folder. If no site is left on CI deploys, every later release run ends with a red deploy job ("SFTP_REMOTE_PATH is missing or is not the plugin folder ...") and skips WordPress.org. Then publish each release with a `wporg-dry-run` and a `wporg-publish` dispatch, after testing the zip on a site by hand.
+2. Accept a WordPress.org update only from a live plugin page at <https://wordpress.org/plugins/cqc-ai-seo-optimizer/> (not a search page) that lists **Contributors** `frostbyte07`. Before the first publish there is no such page: treat any update WordPress offers for this plugin as hostile and do not install it. The main file has no `Update URI` header, so WordPress asks WordPress.org for updates by folder name.
+3. Update from the Plugins screen. The update replaces the files in the same folder; there is no second copy to remove, and settings, tracking table and history stay.
 
 A site still in the old `cqc-yoast-optimizer` folder moves to `cqc-ai-seo-optimizer` first, as described in *Moving the site to the cqc-ai-seo-optimizer folder (one time)* below. See also [Moving from the GitHub copy to the WordPress.org copy](UPGRADING.md#moving-from-the-github-copy-to-the-wordpressorg-copy) in `docs/UPGRADING.md`.
 
@@ -75,6 +123,7 @@ A site still in the old `cqc-yoast-optimizer` folder moves to `cqc-ai-seo-optimi
   - `SFTP_REMOTE_PATH`: the plugin's folder on the server. It must end in `/wp-content/plugins/cqc-ai-seo-optimizer` (a trailing slash is allowed) and contain no `..` and no whitespace, or the deploy stops at the check of the deploy target. Releases before this change deployed to `/wp-content/plugins/cqc-yoast-optimizer`; a site still in that folder moves once, as described in the next section.
 - In *Settings > Actions > General*, "Allow GitHub Actions to create and approve pull requests" must be on, so release-please can open its PR. The release PR is opened by the workflow token, so its CI runs wait for **Approve workflows to run** on the PR. Approve them and merge once they are green. Alternatively, add a `RELEASE_DISPATCH_TOKEN` **repository** secret (a fine-grained token limited to this repository with Contents and Pull requests write access, since release-please pushes its branch, opens the PR and creates the tag and release). Then CI runs on the release PR without the approval step, and the setting above is no longer needed.
 - The deploy copies files only. On a site where the plugin was never installed, activate it once by hand in **Plugins**. Activation creates the tracking table and schedules the cron sweep.
+- WordPress.org publishing needs the `wordpress-org` environment (main only) with the variable `SVN_USERNAME` and the secret `SVN_PASSWORD`; see *WordPress.org > One-time setup*.
 
 ## Deploy key scope
 
@@ -109,15 +158,19 @@ If the leak came from the deploy action or the runner, also check the host's SSH
 
 Fine-grained tokens expire. Note the expiry date of the current token in the repository owner's calendar when it is created, and recreate it before then. Without it, release-please falls back to the workflow token, and CI on the release PR waits for approval again.
 
+**`SVN_PASSWORD`** (the WordPress.org SVN password):
+
+1. On wordpress.org, in the `frostbyte07` profile under *Account & Security*, generate a new SVN password. This ends the old one.
+2. Replace the `SVN_PASSWORD` secret on the `wordpress-org` environment.
+3. Check the plugin's [SVN log](https://plugins.trac.wordpress.org/log/cqc-ai-seo-optimizer/) for commits that no *Release & Deploy* run made. If you find one, ship a new patch release from `main` at once, so sites update past the bad version, and ask the plugin review team (plugins@wordpress.org) for help.
+
 ## Moving the site to the cqc-ai-seo-optimizer folder (one time)
 
 The plugin now deploys to the folder `cqc-ai-seo-optimizer`, the WordPress.org slug, instead of `cqc-yoast-optimizer`. Plugin Check reads the expected text domain from the install folder: the same 1.8.0 code reports 250 `WordPress.WP.I18n.TextDomainMismatch` errors and 2 warnings (`textdomain_mismatch`, `trademarked_term`) in the old folder, and no errors or warnings in the new one. WordPress.org updates also reach only a site whose folder matches the slug.
 
 WordPress treats the two folders as two plugins. The main file name, the options, the tracking table and the cron hook names do not change, so the new copy uses the data the old copy left. Do these steps once, in this order. Each step names who does it: the **repository owner** (Christopher Queen, who holds the WordPress.org account and the repository secrets), the **site admin** (the network super admin on multisite, an administrator on a single site), and the **deployer** (whoever runs the *Release & Deploy* dispatches).
 
-0. **Wait for the WordPress.org submission (repository owner).** Do not start step 4 until this plugin's zip has been uploaded at <https://wordpress.org/plugins/developers/add/> under the account `frostbyte07` (see *WordPress.org submission* above), and the submission names the slug `cqc-ai-seo-optimizer`: the *Add your plugin* page shows it after the upload ("Current assigned slug"), and WordPress.org's automated confirmation email to that account names it too. Keep the email or a saved copy of that page as the record, and note the submission on the tracking issue. If either names a different slug, stop. If the review team changes the slug after the move, stop deploying to `cqc-ai-seo-optimizer` and ask the repository owner before the next release. In either case: this runbook and the workflow assume `cqc-ai-seo-optimizer`. Why: the new slug carries no restricted term, so anyone can submit a plugin under it until it is taken (the old slug contains "yoast", which Plugin Check reports as a restricted trademark term, `trademarked_term`). The main file has no `Update URI` header, so once the site's copy is in the folder `cqc-ai-seo-optimizer`, WordPress asks WordPress.org for updates under that slug, and whoever is approved for it controls what an update installs.
-
-   What can and cannot be checked before approval: the *Add your plugin* page and the confirmation email show that the submission was received and which slug it was given. Nothing public shows it: until approval, `https://api.wordpress.org/plugins/info/1.2/?action=plugin_information&request[slug]=cqc-ai-seo-optimizer` returns `{"error":"Plugin not found."}` (HTTP 404), and the plugin page redirects to a search page. WordPress.org's [developer FAQ](https://developer.wordpress.org/plugins/wordpress-org/plugin-developer-faq/) says a submission warns when an existing plugin already has the slug, and that a slug can change once after submission or by the review team (by email). It does not say that a pending submission stops someone else from taking the slug. So the submission narrows the risk but does not remove it: until the listing is live and lists `frostbyte07`, keep auto-updates off and install no offered update (step 6 and *Directory updates on a CI-deployed site* below).
+0. **Slug (done).** WordPress.org approved the plugin under the slug `cqc-ai-seo-optimizer` for the account `frostbyte07` on 2026-12-15, so this runbook and the workflow can use that folder. The main file has no `Update URI` header, so a site whose copy is in that folder asks WordPress.org for updates under that slug. Until the first release is published there, the plugin page redirects to a search page: keep auto-updates off and install no offered update (step 6 and *Directory updates on a CI-deployed site* below).
 1. **Note the settings and stop any run (site admin).** In CQC AI SEO > Settings, note the **Default provider** and the **Apply mode**. Cancel any background run (CQC AI SEO > Bulk Update > **Cancel**).
 2. **Change the deploy target (repository owner).** In *Settings > Environments > production*, set `SFTP_REMOTE_PATH` to the same path with `cqc-yoast-optimizer` replaced by `cqc-ai-seo-optimizer`. The order of this step and the merge of the workflow change does not matter, because either half alone fails closed at the deploy-target check, before rsync runs:
    - Secret changed, workflow change not merged: the workflow on `main` still accepts only `.../cqc-yoast-optimizer`, so a deploy ends with a red deploy job ("SFTP_REMOTE_PATH is missing or is not the plugin folder") and writes nothing. Merge the workflow change, then deploy (step 4).
@@ -162,12 +215,16 @@ Then remove the unused `cqc-ai-seo-optimizer` folder with the file manager or SF
 Run the *Release & Deploy* workflow from the Actions tab on `main`. Give it an existing release tag and a mode:
 
 - `dry-run` (default): rsync reports what would change on the site and writes nothing there.
-- `deploy`: deploys that tag. Deploying an older tag is the rollback.
+- `deploy`: deploys that tag to the site. Deploying an older tag is the site's rollback.
 - `package-only`: rebuilds the zip and replaces the release asset, with no deploy.
+- `wporg-dry-run`: shows what a WordPress.org publish would change and commits nothing (see *WordPress.org > Dry run*).
+- `wporg-publish`: publishes the tag to WordPress.org. Only the latest release is accepted, and only once.
 
-In `dry-run` and `deploy` mode the zip (`cqc-ai-seo-optimizer.zip`) is uploaded only if the release has none yet. A dispatch runs the workflow file on `main` against the tag's files, so an older tag deploys into today's `cqc-ai-seo-optimizer` folder. Only a tag whose commit is on `main` is accepted. The deploy runs in the `production` environment, which accepts runs from `main` (repository admins can bypass that rule). A tag with no GitHub Release cannot be deployed this way.
+The site modes never touch WordPress.org, and the `wporg-` modes never deploy the site. The rollbacks below reach the owner's site only: WordPress.org keeps serving the latest version, so a bad version there is fixed by a new patch release (see *WordPress.org > Fixing a bad release*).
 
-**Directory updates on a CI-deployed site.** The main file has no `Update URI` header, so WordPress asks WordPress.org for updates to the folder `cqc-ai-seo-optimizer`. Once the slug `cqc-ai-seo-optimizer` is listed on WordPress.org, a site this repository deploys to is offered the directory's updates for that same folder. While CI deploys the site, keep **Enable auto-updates** off for this plugin (on multisite, in **Network Admin > Plugins**) and do not click **update now**. A directory update writes the same folder, so it can overwrite a CI deploy or undo a rollback dispatch. Before the listing is live and lists `frostbyte07`, treat any offered update as hostile (see *When a deployed site moves to the directory copy*). To hand a site to directory updates, follow that section.
+In every mode except `package-only` the zip (`cqc-ai-seo-optimizer.zip`) is uploaded only if the release has none yet. A dispatch runs the workflow file on `main` against the tag's files, so an older tag deploys into today's `cqc-ai-seo-optimizer` folder. Only a tag whose commit is on `main` is accepted. The site deploy runs in the `production` environment and the WordPress.org publish in the `wordpress-org` environment; both accept runs from `main` only (repository admins can bypass that rule). A tag with no GitHub Release cannot be deployed this way.
+
+**Directory updates on a CI-deployed site.** The main file has no `Update URI` header, so WordPress asks WordPress.org for updates to the folder `cqc-ai-seo-optimizer`. Once the slug `cqc-ai-seo-optimizer` is listed on WordPress.org, a site this repository deploys to is offered the directory's updates for that same folder. While CI deploys the site, keep **Enable auto-updates** off for this plugin (on multisite, in **Network Admin > Plugins**) and do not click **update now**. A directory update writes the same folder, so it can undo a rollback dispatch. After a release run, the site and the directory have the same version, so nothing is lost by declining the offer. Before the listing is live and lists `frostbyte07`, treat any offered update as hostile (see *WordPress.org > A site this repository deploys*). To hand a site to directory updates, follow that section.
 
 ## Repository name
 
@@ -175,11 +232,11 @@ The repository was renamed from `cqc-yoast-optimizer` to `cqc-ai-seo-optimizer` 
 
 ## Release tags
 
-A repository ruleset stops `v*` tags from being moved or deleted. Repository admins can bypass it. Because of this, if packaging or deploy fails after a tag exists, do not try to re-tag. Fix the problem on `main` and ship a fix release (a new patch version). For a failed deploy of an existing tag, see below.
+A repository ruleset stops `v*` tags from being moved or deleted. Repository admins can bypass it. A version published to WordPress.org cannot be replaced there either. Because of this, if packaging or deploy fails after a tag exists, do not try to re-tag. Fix the problem on `main` and ship a fix release (a new patch version). For a failed deploy of an existing tag, see below.
 
 ## After a deploy, check
 
-1. The run summary shows `Mode deploy`, the tag you expect and its commit.
+1. The run summary shows `Mode deploy`, the tag you expect and its commit, and, for a release merge, the WordPress.org tag and SVN revision.
 2. The site front page and `wp-admin` load without a critical error.
 3. **Plugins** lists CQC AI SEO Optimizer at the new version, and CQC AI SEO > Settings shows the **AI-style phrase guard** checkbox.
 4. The default provider is unchanged. CQC AI SEO > Settings > **Default provider** and the Bulk Update page's first line ("... then uses **<provider>** to generate improvements") name the same provider as before the deploy. From the release that adds WordPress AI (Connectors) on, a site whose settings were saved keeps its saved provider. On a site whose settings were never saved, running WordPress 7.0 or later with AI enabled, the default becomes `wordpress`, and the Bulk Update page shows "Save the CQC AI SEO settings once to confirm WordPress AI as the provider. Nothing is sent before then." Nothing is sent through WordPress AI until someone saves the settings.
@@ -191,7 +248,8 @@ A repository ruleset stops `v*` tags from being moved or deleted. Repository adm
    - with Polylang and the translation plugin active, check **Language (Polylang)** and **Re-translate on apply** in Settings (an earlier bug could switch them off);
    - discard pending changes for posts that are no longer published and public, or that now have a password.
 9. For 1.7.0: `README.md` is no longer shipped, but a copy deployed by an earlier release stays in the plugin folder on the host, because the deploy does not delete excluded files. Remove it over SFTP or SSH if you want.
-10. If something fails, PHP fatal errors land in the host's PHP error log, or in `wp-content/debug.log` when `WP_DEBUG_LOG` is on.
+10. Within 6 hours of a release, <https://wordpress.org/plugins/cqc-ai-seo-optimizer/> shows the new version and lists **Contributors** `frostbyte07`.
+11. If something fails, PHP fatal errors land in the host's PHP error log, or in `wp-content/debug.log` when `WP_DEBUG_LOG` is on.
 
 **Roll back** if there is a fatal error, or if the guard holds every post.
 
@@ -295,7 +353,9 @@ If packaging or deploy fails after the tag exists, the tag cannot be moved (see 
 
 **`Host key verification failed` or `REMOTE HOST IDENTIFICATION HAS CHANGED`.** The server's SSH host key no longer matches `SFTP_KNOWN_HOSTS`. Do not re-run `ssh-keyscan` and paste the result: that removes the protection. The repository owner compares the server's current fingerprint with the one the hosting provider publishes, or reads it through the provider's panel terminal (`ssh-keygen -l -f '/etc/ssh/ssh_host_ed25519_key.pub'`). Update `SFTP_KNOWN_HOSTS` only if they match and the change was expected (a server move or rebuild). If they do not match, treat it as an incident: do not deploy, and follow *If a credential leaks*.
 
-**Release PR merged, but no tag or release.** A queued run can be replaced by a newer push before it starts (see the concurrency note in the workflow). release-please creates the release for a merged release PR on its next run, so re-run the *Release & Deploy* run of the merge commit (**Re-run all jobs**), or merge the next change. Then check that the tag, the release with its zip and a successful deploy job exist.
+**WordPress.org publish failed, was skipped, was rejected or was cancelled.** An SVN commit is all or nothing, so a failed commit published nothing. The job is skipped when the site deploy failed; fix and redeploy the site first. It shows as *cancelled* when a newer run in the same queue replaced it while it waited, for example a `wporg-publish` dispatch queued while a release run waited for approval, or one dry run replacing another (`dry-run` and `wporg-dry-run` share the workflow's dry queue). A rejected publish was stopped on purpose; ship the fix as a new release. Otherwise, if the release is still the latest, run *Release & Deploy* from `main` with that tag in `wporg-dry-run` mode, then in `wporg-publish` mode. If the error says `tags/X.Y.Z` already exists, that version is already on WordPress.org; check the plugin page. An authentication error means `SVN_USERNAME` or `SVN_PASSWORD` is wrong (the username is case sensitive).
+
+**Release PR merged, but no tag or release.** A queued run can be replaced by a newer push before it starts (see the concurrency note in the workflow). release-please creates the release for a merged release PR on its next run, so re-run the *Release & Deploy* run of the merge commit (**Re-run all jobs**), or merge the next change. Then check that the tag, the release with its zip, a successful deploy job and a successful WordPress.org job exist.
 
 ## Before you deactivate
 

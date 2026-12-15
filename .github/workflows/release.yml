@@ -1,6 +1,7 @@
 name: Release & Deploy
 
-# Production deploys happen only from a published release.
+# Production deploys happen only from a published release. There are two
+# targets: the owner's site (SFTP) and the WordPress.org plugin directory (SVN).
 #
 # 1. Every push to main runs release-please. It keeps one open release PR that
 #    bumps the version (plugin header, CQC_YO_VERSION, version.txt) and writes
@@ -8,7 +9,12 @@ name: Release & Deploy
 #    fix: -> patch; ci:, test:, docs: and chore: do not release).
 # 2. Merging that release PR creates the tag and the GitHub Release. In the same
 #    run, the plugin zip is built from .distignore and attached to the release,
-#    then the same files are synced to the host over SSH.
+#    then the same files are synced to the host over SSH. Only if that site
+#    deploy succeeds are the same files published to WordPress.org: trunk, a
+#    new tags/X.Y.Z and assets/ in one SVN commit. A successful deploy proves
+#    only that rsync copied the files, not that the site works, so the
+#    wordpress-org environment must have a required reviewer: the publish waits
+#    until a person has checked the site (docs/RELEASING.md).
 #
 # A release created with GITHUB_TOKEN does not trigger other workflows, which
 # is why packaging and deploy live in this run instead of an `on: release`
@@ -18,10 +24,16 @@ name: Release & Deploy
 # workflow_dispatch, run from main (the package and deploy jobs check the ref,
 # and the production environment allows main only), takes an existing release
 # tag and a mode:
-#   dry-run       rsync reports what would change; nothing is written on the host
-#   deploy        deploys the tag (an older tag is the rollback path)
-#   package-only  rebuilds the zip and replaces the release asset; no deploy
-# Dispatches in dry-run or deploy mode upload the zip only if the release has
+#   dry-run        rsync reports what would change; nothing is written on the host
+#   deploy         deploys the tag to the site (an older tag is the site's
+#                  rollback path)
+#   package-only   rebuilds the zip and replaces the release asset; no deploy
+#   wporg-dry-run  shows what an SVN commit would change; commits nothing
+#   wporg-publish  publishes the tag to WordPress.org (no site deploy)
+# The site modes never touch WordPress.org, and the wporg modes never run the
+# site deploy. WordPress.org has no downgrade, so only the latest release can
+# be published there, once; a bad version is fixed by a new patch release.
+# Dispatches in any mode but package-only upload the zip only if the release has
 # no cqc-ai-seo-optimizer.zip yet (releases before this folder change carry
 # cqc-yoast-optimizer.zip, and 1.7.0 and 1.8.0 also a hand-uploaded
 # cqc-ai-seo-optimizer-X.Y.Z.zip, so a dispatch of an older tag adds one).
@@ -35,13 +47,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing release tag (vX.Y.Z); an older tag rolls back'
+        description: 'Existing release tag (vX.Y.Z); an older tag rolls back the site (wporg modes take the latest release only)'
         required: true
         type: string
       mode:
-        description: 'dry-run: report only; deploy: deploy the tag; package-only: rebuild and replace the zip'
+        description: 'dry-run: report only; deploy: deploy the tag to the site; package-only: rebuild and replace the zip; wporg-dry-run: show the SVN changes; wporg-publish: publish to WordPress.org'
         type: choice
-        options: [dry-run, deploy, package-only]
+        options: [dry-run, deploy, package-only, wporg-dry-run, wporg-publish]
         default: dry-run
 
 permissions:
@@ -51,7 +63,7 @@ permissions:
 # runs are never cancelled. Dry and live runs use different groups, so a dry
 # run can never replace a pending live one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ inputs.mode == 'dry-run' && 'dry' || 'live' }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ (inputs.mode == 'dry-run' || inputs.mode == 'wporg-dry-run') && 'dry' || 'live' }}
   cancel-in-progress: false
 
 jobs:
@@ -258,3 +270,182 @@ jobs:
           MODE: ${{ inputs.mode || 'deploy' }}
         run: |
           echo "Mode ${MODE}, tag ${TAG}, commit ${SHA}" >> "$GITHUB_STEP_SUMMARY"
+
+  wporg:
+    name: Publish to WordPress.org (SVN)
+    needs: [package, deploy]
+    # On a push: only after a release was created (package ran) and the site
+    # deploy succeeded, so a release whose site deploy fails never reaches the
+    # directory. A green deploy does not show the site still works; that check
+    # is the required reviewer on the wordpress-org environment, who approves
+    # this job only after checking the site. On a dispatch: only the two wporg
+    # modes. The site deploy job is skipped for those, hence always() and the
+    # explicit result checks.
+    if: >-
+      always() && needs.package.result == 'success' && github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && needs.deploy.result == 'success') ||
+       (github.event_name == 'workflow_dispatch' && (inputs.mode == 'wporg-dry-run' || inputs.mode == 'wporg-publish')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Deployment branch policy: main only, and a required reviewer. The SVN
+    # credentials live in this environment, not in the repository, so no other
+    # job or ref can read them. Dry runs use the environment too (they check
+    # the credentials), so they also wait for an approval.
+    environment:
+      name: wordpress-org
+      url: https://wordpress.org/plugins/cqc-ai-seo-optimizer/
+    # One SVN commit at a time. Dry runs have their own group, so they never
+    # wait for, or replace, a pending publish. A newer publish run does replace
+    # a pending one (for example a release run still waiting for approval);
+    # docs/RELEASING.md says how to recover a cancelled publish.
+    concurrency:
+      group: wporg-${{ inputs.mode == 'wporg-dry-run' && 'dry' || 'live' }}
+      cancel-in-progress: false
+    env:
+      SVN_URL: https://plugins.svn.wordpress.org/cqc-ai-seo-optimizer
+      TAG: ${{ needs.package.outputs.tag }}
+      DRY_RUN: ${{ inputs.mode == 'wporg-dry-run' }}
+    # No third-party action runs in this job: the SVN steps are plain shell,
+    # so only GitHub's checkout action and this file see the password.
+    steps:
+      # Checked first, in dry runs too, so a dry run also proves the
+      # environment is set up. Neither value is printed.
+      - name: Check the SVN credentials are set
+        env:
+          SVN_USERNAME: ${{ vars.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+        run: |
+          case "$SVN_USERNAME" in
+            '') echo "::error::Variable SVN_USERNAME is missing or empty in the wordpress-org environment"; exit 1 ;;
+            *[[:space:]]*) echo "::error::Variable SVN_USERNAME must not contain whitespace"; exit 1 ;;
+          esac
+          if [ -z "$SVN_PASSWORD" ]; then
+            echo "::error::Secret SVN_PASSWORD is missing or empty in the wordpress-org environment"; exit 1
+          fi
+
+      # WordPress.org offers sites only a higher version, so publishing an older
+      # tag cannot roll sites back; it would only move trunk backwards. A bad
+      # version is fixed with a new patch release.
+      - name: Refuse a tag that is not the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          if [ "$TAG" != "$latest" ]; then
+            echo "::error::$TAG is not the latest release ($latest). WordPress.org has no downgrade: fix a bad version with a new patch release."; exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.package.outputs.sha }}
+          persist-credentials: false
+
+      # The runner image does not list subversion, so install it when missing.
+      # The packages are not version-pinned; the trust anchor is Ubuntu's signed
+      # apt archive. The installed versions are printed for the audit trail.
+      - name: Install subversion
+        run: |
+          if ! command -v svn > /dev/null || ! command -v rsync > /dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends subversion rsync
+          fi
+          svn --version --quiet
+          dpkg-query -W -f='${Package} ${Version}\n' subversion rsync || true
+
+      # Same command, same .distignore and same commit as the zip in the
+      # package job, so trunk holds exactly the files in the release zip.
+      # The directory reads the listing from tags/<Stable tag>/readme.txt, so
+      # Stable tag must name this version.
+      - name: Build the trunk tree from .distignore
+        run: |
+          set -euo pipefail
+          mkdir -p dist/cqc-ai-seo-optimizer
+          rsync -a --exclude-from=.distignore ./ dist/cqc-ai-seo-optimizer/
+          stable="$(sed -nE 's/^Stable tag:[[:space:]]*([^[:space:]]+).*/\1/p' dist/cqc-ai-seo-optimizer/readme.txt | head -n1)"
+          if [ "$stable" != "${TAG#v}" ]; then
+            echo "::error::readme.txt Stable tag '$stable' does not match ${TAG#v}"; exit 1
+          fi
+
+      # Anonymous, read-only checkout: no credentials in this step. Sparse:
+      # trunk and assets in full, tags one level deep (enough to see whether
+      # this version exists). Nothing here writes to WordPress.org.
+      - name: Stage the release in an SVN working copy
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          svn checkout --quiet --non-interactive --depth immediates "$SVN_URL" "$RUNNER_TEMP/svn"
+          cd "$RUNNER_TEMP/svn"
+          svn update --quiet --non-interactive --set-depth infinity trunk assets
+          svn update --quiet --non-interactive --set-depth immediates tags
+          if [ -e "tags/$version" ]; then
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "::warning::tags/$version already exists on WordPress.org, so wporg-publish would refuse this tag. Showing the trunk and assets changes only."
+            else
+              echo "::error::tags/$version already exists on WordPress.org and cannot be replaced. Ship the fix as a new patch release."; exit 1
+            fi
+          fi
+          # Never move trunk to a lower version than it already has.
+          current=""
+          if [ -f trunk/readme.txt ]; then
+            current="$(sed -nE 's/^Stable tag:[[:space:]]*([^[:space:]]+).*/\1/p' trunk/readme.txt | head -n1)"
+          fi
+          if [ -n "$current" ] && [ "$(printf '%s\n%s\n' "$current" "$version" | sort -V | tail -n1)" != "$version" ]; then
+            echo "::error::trunk is already at Stable tag $current, higher than $version"; exit 1
+          fi
+          # Mirror the build into trunk and .wordpress-org into assets. --delete
+          # drops files the release no longer has; -c compares content, because
+          # a checkout gives every file a new modification time.
+          rsync -rc --delete "$GITHUB_WORKSPACE/dist/cqc-ai-seo-optimizer/" trunk/
+          rsync -rc --delete "$GITHUB_WORKSPACE/.wordpress-org/" assets/
+          # Schedule new files (--no-ignore, so svn's default ignore list cannot
+          # drop a shipped file) and removed ones. The trailing @ stops svn
+          # reading an @ in a file name as a peg revision.
+          svn add --force --no-ignore --quiet trunk assets
+          svn status | awk '/^!/ { print substr($0, 9) }' | while IFS= read -r path; do
+            svn rm --force --quiet "$path@"
+          done
+          # Without an image type, browsers download listing images instead of
+          # showing them.
+          for f in assets/*; do
+            [ -f "$f" ] || continue
+            case "$f" in
+              *.png) type=image/png ;;
+              *.jpg|*.jpeg) type=image/jpeg ;;
+              *.gif) type=image/gif ;;
+              *.svg) type=image/svg+xml ;;
+              *) continue ;;
+            esac
+            svn propset --quiet svn:mime-type "$type" "$f@"
+          done
+          if [ ! -e "tags/$version" ]; then
+            svn copy --quiet trunk "tags/$version"
+          fi
+          svn status
+          echo "$(svn status | wc -l) changed paths staged for $TAG"
+
+      # One commit per release: WordPress.org asks for few commits, because
+      # each one rebuilds the plugin's zips. The password goes in on stdin
+      # (printf is a shell builtin), so it is never on a command line or in the
+      # process list, and --no-auth-cache keeps svn from saving it. An svn
+      # commit is atomic: if it fails, nothing was published.
+      - name: Commit to WordPress.org
+        if: inputs.mode != 'wporg-dry-run'
+        env:
+          SVN_USERNAME: ${{ vars.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+          SHA: ${{ needs.package.outputs.sha }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/svn"
+          printf '%s' "$SVN_PASSWORD" | svn commit --non-interactive --no-auth-cache \
+            --username "$SVN_USERNAME" --password-from-stdin \
+            -m "Release ${TAG#v} (GitHub tag $TAG, commit $SHA)"
+
+      - name: Record what was published
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "WordPress.org dry run for ${TAG}: nothing committed." >> "$GITHUB_STEP_SUMMARY"
+          else
+            rev="$(svn info --non-interactive --show-item last-changed-revision "$SVN_URL/tags/${TAG#v}")"
+            echo "WordPress.org: ${TAG} published as tags/${TAG#v} (SVN r${rev}). The plugin page can take up to 6 hours to show it." >> "$GITHUB_STEP_SUMMARY"
+          fi
