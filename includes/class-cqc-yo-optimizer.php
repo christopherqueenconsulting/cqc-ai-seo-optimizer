@@ -27,6 +27,13 @@ class CQC_YO_Optimizer {
 	const PENDING_META = '_cqc_yo_pending';
 
 	/**
+	 * Key in the pending change set that holds the content hash of the post the
+	 * changes were generated from. Apply refuses the changes when the post has
+	 * changed since.
+	 */
+	const PENDING_HASH_KEY = '_base_hash';
+
+	/**
 	 * Message for a post that is not sent to the LLM (see is_sendable()).
 	 */
 	const NOT_SENDABLE_MESSAGE = 'Skipped: only published, public posts without a password are sent to the LLM.';
@@ -264,7 +271,7 @@ class CQC_YO_Optimizer {
 			// Never write flagged text live automatically; a person reviews it first.
 			$mode = 'draft';
 		}
-		$apply = $this->apply_changes( $post, $changes, $mode );
+		$apply = $this->apply_changes( $post, $changes, $mode, $hash );
 		if ( ! empty( $apply['failed'] ) ) {
 			CQC_YO_DB::upsert(
 				$post_id,
@@ -754,26 +761,34 @@ class CQC_YO_Optimizer {
 	 * @param WP_Post $post    Post.
 	 * @param array   $changes Change set.
 	 * @param string  $mode    draft|auto.
+	 * @param string  $base_hash Optional. Content hash of the post the changes were
+	 *                           generated from, stored with a draft.
 	 * @return array{message: string, revision_id?: int}
 	 */
-	public function apply_changes( $post, array $changes, $mode ) {
+	public function apply_changes( $post, array $changes, $mode, $base_hash = null ) {
 		if ( 'auto' === $mode ) {
 			return $this->apply_live( $post, $changes );
 		}
-		return $this->apply_as_draft( $post, $changes );
+		return $this->apply_as_draft( $post, $changes, $base_hash );
 	}
 
 	/**
 	 * Draft mode: do not touch the live post. Store meta/alt changes as pending,
 	 * and write the improved body as a WordPress revision the user can restore.
 	 *
-	 * @param WP_Post $post    Post being optimized.
-	 * @param array   $changes Change set to stage.
+	 * @param WP_Post     $post      Post being optimized.
+	 * @param array       $changes   Change set to stage.
+	 * @param string|null $base_hash Content hash of the post the changes were built from.
 	 * @return array{message: string, revision_id: int}
 	 */
-	private function apply_as_draft( $post, array $changes ) {
-		// Store pending meta/alt/body so the review screen can apply later.
-		update_post_meta( $post->ID, self::PENDING_META, wp_slash( $changes ) );
+	private function apply_as_draft( $post, array $changes, $base_hash = null ) {
+		// Store pending meta/alt/body so the review screen can apply later, with
+		// the hash of the post they were built from so Apply can detect later edits.
+		$pending = $changes;
+		if ( null !== $base_hash ) {
+			$pending[ self::PENDING_HASH_KEY ] = $base_hash;
+		}
+		update_post_meta( $post->ID, self::PENDING_META, wp_slash( $pending ) );
 
 		$revision_id = 0;
 		if ( ! empty( $changes['body_html'] ) && function_exists( '_wp_put_post_revision' ) ) {
@@ -977,7 +992,7 @@ class CQC_YO_Optimizer {
 	 * @param bool $skip_flagged Leave the changes pending when they carry AI-style
 	 *                           phrase flags (used by the bulk "Apply all" run).
 	 *                           Only while the guard is switched on.
-	 * @return array{ok: bool, message: string, skipped?: bool}
+	 * @return array{ok: bool, message: string, skipped?: bool, nochange?: bool}
 	 */
 	public function apply_pending( $post_id, $skip_flagged = false ) {
 		$post = get_post( $post_id );
@@ -1013,6 +1028,26 @@ class CQC_YO_Optimizer {
 			);
 		}
 
+		// The changes were built from the post as it was at the Draft run. If it
+		// has been edited since, writing them would overwrite those edits.
+		$base_hash = isset( $changes[ self::PENDING_HASH_KEY ] ) ? (string) $changes[ self::PENDING_HASH_KEY ] : null;
+		unset( $changes[ self::PENDING_HASH_KEY ] );
+		if ( null === $base_hash ) {
+			// Saved before the hash was stored with the changes: the Draft run's
+			// tracking row holds it.
+			$row = CQC_YO_DB::get_record( $post_id );
+			if ( $row && CQC_YO_DB::STATUS_OPTIMIZED === $row['status'] && ! empty( $row['content_hash'] ) ) {
+				$base_hash = (string) $row['content_hash'];
+			}
+		}
+		if ( null !== $base_hash && $this->current_hash( $post_id ) !== $base_hash ) {
+			return array(
+				'ok'      => false,
+				'skipped' => true,
+				'message' => __( 'Not applied: the post has changed since these changes were generated, and applying them would overwrite those edits. Discard them and optimize the post again.', 'cqc-ai-seo-optimizer' ),
+			);
+		}
+
 		// Rows saved before the long-post fix can hold a cut model body. Only the
 		// alt-only rewrite of the full body is safe to write for a long post.
 		$body_dropped = false;
@@ -1022,6 +1057,28 @@ class CQC_YO_Optimizer {
 				unset( $changes['body_html'] );
 				$body_dropped = true;
 			}
+		}
+
+		// Nothing the live write can store is left (for example, the only change
+		// was a body that was just dropped): do not save a revision, rewrite the
+		// score or fire the update hooks.
+		if ( ! array_intersect( array_keys( $changes ), array( 'body_html', 'meta_description', 'seo_title', 'focus_keyphrase' ) ) ) {
+			$message = $body_dropped
+				? __( 'Nothing applied: the only change was to the body, which was dropped because the post is longer than the limit.', 'cqc-ai-seo-optimizer' )
+				: __( 'Nothing applied: the pending changes hold nothing that can be written.', 'cqc-ai-seo-optimizer' );
+			delete_post_meta( $post_id, self::PENDING_META );
+			CQC_YO_DB::upsert(
+				$post_id,
+				array(
+					'status'  => CQC_YO_DB::STATUS_NOCHANGE,
+					'message' => $message,
+				)
+			);
+			return array(
+				'ok'       => true,
+				'nochange' => true,
+				'message'  => $message,
+			);
 		}
 
 		$applied = $this->apply_live( $post, $changes );

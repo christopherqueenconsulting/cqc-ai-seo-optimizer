@@ -278,7 +278,7 @@ class CQC_YO_Queue {
 				$run['message'] = sprintf( __( 'Completed — %d processed.', 'cqc-ai-seo-optimizer' ), (int) $run['counts']['processed'] );
 				if ( self::TYPE_APPLY === $run['type'] && ! empty( $run['counts']['skipped'] ) ) {
 					/* translators: %d: number of skipped items. */
-					$run['message'] .= sprintf( __( ' %d skipped (AI-style phrases, or the post is no longer public); review those one by one.', 'cqc-ai-seo-optimizer' ), (int) $run['counts']['skipped'] );
+					$run['message'] .= sprintf( __( ' %d skipped (AI-style phrases, the post is no longer public, or it changed since the draft); review those one by one.', 'cqc-ai-seo-optimizer' ), (int) $run['counts']['skipped'] );
 				}
 			}
 
@@ -335,6 +335,9 @@ class CQC_YO_Queue {
 				$res = $this->optimizer->apply_pending( $id, true );
 				if ( ! empty( $res['skipped'] ) ) {
 					return 'skipped';
+				}
+				if ( ! empty( $res['nochange'] ) ) {
+					return 'nochange';
 				}
 				return ! empty( $res['ok'] ) ? 'applied' : 'error';
 
