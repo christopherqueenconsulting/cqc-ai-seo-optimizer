@@ -27,7 +27,7 @@ Merging the release PR deploys to the site and publishes to WordPress.org in the
    This uses GNU `find`. Expect `folder writable` and no other output. Dry runs do not test write access.
 4. For 1.6.0, list the posts an earlier version may have cut, while the 1.5.x Dashboard rows still exist. On the Dashboard, open the **View** or **Review** block of rows with status "optimized" or "applied", and list the posts whose block shows "Body content" and that were over 18,000 bytes before the change. Do this before you merge: the first sweep after the upgrade (and the **Run now** pass in *After a deploy, check*) re-processes these posts and overwrites their Dashboard row. You restore them after the deploy (item 8 below), not on 1.5.x, where another Auto run could cut them again.
 5. Write the `readme.txt` entries for the new version: a `= X.Y.Z =` block under `== Changelog ==` (the user-facing lines from the release PR's `CHANGELOG.md`) and one under `== Upgrade Notice ==` (one or two sentences on what a site owner must know before updating). Land them in a `docs:` PR to `main` before you merge the release PR (a `docs:` commit does not release). Then check that the release PR's diff changes `Stable tag` in `readme.txt` to the new version.
-6. Whoever merges watches the *Release & Deploy* run that the merge starts, to the end of the *Publish to WordPress.org (SVN)* job, and does the checks in *After a deploy, check* below. GitHub notifies only the person who triggered a run, and only if they have Actions notifications on.
+6. Whoever merges watches the *Release & Deploy* run that the merge starts. When the site deploy job is green, the *Publish to WordPress.org (SVN)* job waits for approval (the required reviewer on `wordpress-org`, see *WordPress.org > One-time setup*). Do items 2 to 5 of *After a deploy, check* on the owner's site first. Approve the WordPress.org job only if they pass; otherwise reject it, roll the site back (*Manual deploy or rollback*) and ship a fix release. Then do the rest of the checks. GitHub notifies only the person who triggered a run, and only if they have Actions notifications on; required reviewers are notified of the pending approval.
 
 ## WordPress.org
 
@@ -35,16 +35,17 @@ WordPress.org approved the plugin on 2026-12-15. The listing is <https://wordpre
 
 ### One-time setup (repository owner)
 
-1. In *Settings > Environments*, create the environment `wordpress-org`. Under *Deployment branches and tags*, choose *Selected branches and tags* and add `main`.
-2. In that environment, add the **variable** `SVN_USERNAME` with the value `frostbyte07`. It is case sensitive. It is not a secret.
-3. On wordpress.org, open the `frostbyte07` profile, then *Account & Security*, and generate an SVN password. Add it to the same environment as the **secret** `SVN_PASSWORD`, in the GitHub web form. Use the SVN password, not the account password.
-4. Optional: add a required reviewer on `wordpress-org`, so each publish waits for an approval.
+1. In *Settings > Environments*, create the environment `wordpress-org`, or open it if it already exists. GitHub creates a missing environment, with no rules, the first time a run uses it, so it may already be there. Under *Deployment branches and tags*, choose *Selected branches and tags* and add `main`. Confirm this rule is in place before you add the secret in step 4.
+2. In that environment, turn on **Required reviewers** and add the repository owner. This is required, not optional: it is the gate that holds a release's WordPress.org publish until a person has checked the owner's site (see *How a release reaches WordPress.org*). Leave **Prevent self-review** off while the owner is the only reviewer, or nobody can approve their own release merge.
+3. In that environment, add the **variable** `SVN_USERNAME` with the value `frostbyte07`. It is case sensitive. It is not a secret.
+4. On wordpress.org, open the `frostbyte07` profile, then *Account & Security*, and generate an SVN password. Add it to the same environment as the **secret** `SVN_PASSWORD`, in the GitHub web form. Use the SVN password, not the account password.
+5. On wordpress.org, signed in as `frostbyte07`, open the plugin's *Advanced* view and check whether **Release Confirmation** is on. If it is, every SVN commit that adds a tag also has to be confirmed in the plugin's release management screen before sites are offered it; add that confirmation after the commit in *First publish* and in each release.
 
-Until both values exist, the job stops at its first step with an error that names the missing one, and nothing is sent.
+Until both values exist, the job stops at its first step with an error that names the missing one, and nothing is sent. With the required reviewer set, every WordPress.org run waits for an approval, dry runs included: the environment applies to the job in every mode. If a `wporg-dry-run` dispatch starts its steps without waiting, the reviewer is not set; finish step 2 before any publish.
 
 ### How a release reaches WordPress.org
 
-On a release merge, the *Publish to WordPress.org (SVN)* job runs after the site deploy, and only if the site deploy succeeded. The owner's site is the canary: a release whose deploy fails never reaches the directory. The job:
+On a release merge, the *Publish to WordPress.org (SVN)* job runs after the site deploy, and only if the site deploy succeeded: a release whose site deploy fails never reaches the directory. A green deploy proves only that the files were copied, not that the site works. So the job then waits for the required reviewer, who approves it only after checking the owner's site (*Before you merge a release PR*, step 6). That approval is what makes the owner's site a test before the directory; without it, a release that breaks the site would still be published seconds after the deploy. The job:
 
 - refuses a tag that is not the latest GitHub release, and refuses a version whose `tags/X.Y.Z` already exists in SVN;
 - builds the plugin tree from `.distignore` at the tagged commit (the same files as the release zip) and checks that the `readme.txt` `Stable tag` is that version;
@@ -55,18 +56,23 @@ The run summary names the tag and the SVN revision. The plugin page, search resu
 
 ### Dry run
 
-Run *Release & Deploy* from `main` with the tag and mode `wporg-dry-run`. The job checks out SVN, stages the release and prints `svn status` (`A` added, `D` deleted, `M` changed). It commits nothing. The credentials must already be set, because the first step checks them. If `tags/X.Y.Z` already exists, the dry run warns instead of failing.
+Run *Release & Deploy* from `main` with the tag and mode `wporg-dry-run`. The job checks out SVN, stages the release and prints `svn status` (`A` added, `D` deleted, `M` changed). It commits nothing. The credentials must already be set, because the first step checks them. That step reads `SVN_PASSWORD` only to check it is not empty; it runs no third-party code and GitHub masks the value. This is a deliberate trade-off, so that a dry run proves the setup before the first real publish. A dry run also waits for the required reviewer. If `tags/X.Y.Z` already exists, the dry run warns instead of failing.
 
 ### First publish: 1.8.1
 
 1.8.1 was released before this job existed, so publish it by dispatch once:
 
-1. Finish the one-time setup above.
-2. Run *Release & Deploy* from `main` with tag `v1.8.1` and mode `wporg-dry-run`. Expect 49 added paths: 21 under `trunk/` (18 files, 3 folders), 22 for `tags/1.8.1` (the same plus the folder itself), and `assets/screenshot-1.png` to `assets/screenshot-6.png`. Stop if anything else appears, such as `tests/`, `docs/`, `vendor/`, dotfiles or zips.
-3. Run it again with mode `wporg-publish`.
-4. Within 6 hours, <https://wordpress.org/plugins/cqc-ai-seo-optimizer/> is a live plugin page at version 1.8.1 that lists **Contributors** `frostbyte07`. Record the run and the SVN revision on the tracking issue.
+1. Finish the one-time setup above, including the required reviewer.
+2. Paste the `readme.txt` of `v1.8.1` into the [readme validator](https://wordpress.org/plugins/developers/readme-validator/). Expect no errors. The two `Release-please:` lines around `Stable tag` are markers for release-please; if the validator flags them, do not publish: move the markers out of the header in a `fix:` commit, which cuts a new patch release, and publish that release instead.
+3. Run *Release & Deploy* from `main` with tag `v1.8.1` and mode `wporg-dry-run`, and approve it. Expect 49 added paths: 21 under `trunk/` (18 files, 3 folders), 22 for `tags/1.8.1` (the same plus the folder itself), and `assets/screenshot-1.png` to `assets/screenshot-6.png`. Stop if anything else appears, such as `tests/`, `docs/`, `vendor/`, dotfiles or zips.
+4. Run it again with mode `wporg-publish`, and approve it. The site already runs 1.8.1, so there is no new site check to do first.
+5. If the *Commit to WordPress.org* step fails with an authentication error, nothing was published (an SVN commit is all or nothing). Check `SVN_USERNAME` (`frostbyte07`, case sensitive) and `SVN_PASSWORD` (the SVN password from *Account & Security*, not the account password), then repeat step 4. This first publish is the first real use of the credentials.
+6. If Release Confirmation is on (one-time setup, step 5), confirm the 1.8.1 release.
+7. Within 6 hours, <https://wordpress.org/plugins/cqc-ai-seo-optimizer/> is a live plugin page at version 1.8.1 that lists **Contributors** `frostbyte07`. Record the run and the SVN revision on the tracking issue.
 
-Later releases publish by themselves on the release merge. Use `wporg-publish` again only when a release did not reach WordPress.org (its site deploy or its SVN commit failed) and it is still the latest release.
+For the first later release that drops a file, check the `svn status` list in that run's log: the dropped path shows `D` under `trunk/` and does not appear under `tags/X.Y.Z`.
+
+Later releases publish on the release merge, once the reviewer approves. Use `wporg-publish` again only when a release did not reach WordPress.org (its site deploy or its SVN commit failed, its publish was rejected or cancelled) and it is still the latest release.
 
 ### Fixing a bad release
 
@@ -96,7 +102,7 @@ mkdir -p dist/cqc-ai-seo-optimizer && rsync -a --exclude-from=.distignore ./ dis
 
 ### A site this repository deploys
 
-The release deploy and the directory copy use the same folder, `cqc-ai-seo-optimizer`, so WordPress sees one plugin, not two. The owner's site stays on CI deploys, because it is the canary for every WordPress.org publish. After each release it already runs the version the directory serves. Keep **Enable auto-updates** off there; see *Directory updates on a CI-deployed site* below.
+The release deploy and the directory copy use the same folder, `cqc-ai-seo-optimizer`, so WordPress sees one plugin, not two. The owner's site stays on CI deploys, because the reviewer checks it before approving each release's WordPress.org publish. After each release it already runs the version the directory serves. Keep **Enable auto-updates** off there; see *Directory updates on a CI-deployed site* below.
 
 To hand such a site to WordPress.org updates instead:
 
@@ -347,7 +353,7 @@ If packaging or deploy fails after the tag exists, the tag cannot be moved (see 
 
 **`Host key verification failed` or `REMOTE HOST IDENTIFICATION HAS CHANGED`.** The server's SSH host key no longer matches `SFTP_KNOWN_HOSTS`. Do not re-run `ssh-keyscan` and paste the result: that removes the protection. The repository owner compares the server's current fingerprint with the one the hosting provider publishes, or reads it through the provider's panel terminal (`ssh-keygen -l -f '/etc/ssh/ssh_host_ed25519_key.pub'`). Update `SFTP_KNOWN_HOSTS` only if they match and the change was expected (a server move or rebuild). If they do not match, treat it as an incident: do not deploy, and follow *If a credential leaks*.
 
-**WordPress.org publish failed or was skipped.** An SVN commit is all or nothing, so a failed commit published nothing. The job is skipped when the site deploy failed; fix and redeploy the site first. Then, if the release is still the latest, run *Release & Deploy* from `main` with that tag in `wporg-dry-run` mode, then in `wporg-publish` mode. If the error says `tags/X.Y.Z` already exists, that version is already on WordPress.org; check the plugin page. An authentication error means `SVN_USERNAME` or `SVN_PASSWORD` is wrong (the username is case sensitive).
+**WordPress.org publish failed, was skipped, was rejected or was cancelled.** An SVN commit is all or nothing, so a failed commit published nothing. The job is skipped when the site deploy failed; fix and redeploy the site first. It shows as *cancelled* when a newer run in the same queue replaced it while it waited, for example a `wporg-publish` dispatch queued while a release run waited for approval, or one dry run replacing another (`dry-run` and `wporg-dry-run` share the workflow's dry queue). A rejected publish was stopped on purpose; ship the fix as a new release. Otherwise, if the release is still the latest, run *Release & Deploy* from `main` with that tag in `wporg-dry-run` mode, then in `wporg-publish` mode. If the error says `tags/X.Y.Z` already exists, that version is already on WordPress.org; check the plugin page. An authentication error means `SVN_USERNAME` or `SVN_PASSWORD` is wrong (the username is case sensitive).
 
 **Release PR merged, but no tag or release.** A queued run can be replaced by a newer push before it starts (see the concurrency note in the workflow). release-please creates the release for a merged release PR on its next run, so re-run the *Release & Deploy* run of the merge commit (**Re-run all jobs**), or merge the next change. Then check that the tag, the release with its zip, a successful deploy job and a successful WordPress.org job exist.
 

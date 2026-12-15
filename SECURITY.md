@@ -61,8 +61,10 @@ WordPress.org plugin directory over SVN, both from
 
 - The SVN password is a secret of the `wordpress-org` environment, which
   accepts runs from `main` only. No other job and no pull request can read it.
-- Only the latest GitHub release can be published, only once per version, and
-  on a release merge only after the site deploy succeeded.
+- That environment has a required reviewer. On a release merge the publish
+  waits until the site deploy succeeded and the reviewer has checked the
+  owner's site and approved it.
+- Only the latest GitHub release can be published, and only once per version.
 - No third-party action runs in that job. The password reaches `svn` on stdin,
   never on a command line.
 
