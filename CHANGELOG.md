@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.8.2](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/compare/v1.8.1...v1.8.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* harden live writes, error retries, run controls and admin AJAX ([#51](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/issues/51)) ([0a8a129](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/commit/0a8a12992370c04fbad22982a67379a8b9d7c3d4))
+* keep the batch lock for the whole batch when posts are slow ([#49](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/issues/49)) ([409d16f](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/commit/409d16fff305b0cdcbcc27b445b393e441d619f1)), closes [#13](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/issues/13)
+* refuse a pending change when the post was edited after the draft ([#50](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/issues/50)) ([2483af5](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/commit/2483af5e8e409da21f223e3c1e89f004c46dc43c)), closes [#18](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/issues/18)
+
 ## [1.8.1](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/compare/v1.8.0...v1.8.1) (2026-12-05)
 
 
