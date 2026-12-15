@@ -32,6 +32,13 @@ class CQC_YO_Queue {
 	const LOCK_KEY    = 'cqc_yo_batch_lock';
 	const AS_GROUP    = 'cqc-yo';
 
+	/**
+	 * Batch lock lifetime in seconds. One post can make two LLM calls of up to
+	 * 60 s each (a guard retry), so the lock must outlive one post with room to
+	 * spare; it is renewed after every post.
+	 */
+	const LOCK_TTL = 300;
+
 	// Run types.
 	const TYPE_OPTIMIZE = 'optimize';
 	const TYPE_APPLY    = 'apply_pending';
@@ -240,7 +247,7 @@ class CQC_YO_Queue {
 		if ( get_transient( self::LOCK_KEY ) ) {
 			return;
 		}
-		set_transient( self::LOCK_KEY, 1, 2 * MINUTE_IN_SECONDS );
+		set_transient( self::LOCK_KEY, 1, self::LOCK_TTL );
 
 		$batch_size = (int) apply_filters( 'cqc_yo_run_batch_size', 5 );
 		$budget     = (float) apply_filters( 'cqc_yo_run_time_budget', 20.0 );
@@ -270,6 +277,9 @@ class CQC_YO_Queue {
 				}
 				++$run['cursor'];
 				++$n;
+
+				// Renew the lock so a long batch keeps it until the finally below.
+				set_transient( self::LOCK_KEY, 1, self::LOCK_TTL );
 			}
 
 			if ( $run['cursor'] >= $total && self::STATE_RUNNING === $run['state'] ) {
