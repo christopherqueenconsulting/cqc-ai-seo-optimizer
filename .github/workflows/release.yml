@@ -344,6 +344,9 @@ jobs:
         run: |
           latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
           if [ "$TAG" != "$latest" ]; then
+            if [ "$ASSETS_ONLY" = "true" ]; then
+              echo "::error::$TAG is not the latest release ($latest). Run the listing-image modes with tag $latest."; exit 1
+            fi
             echo "::error::$TAG is not the latest release ($latest). WordPress.org has no downgrade: fix a bad version with a new patch release."; exit 1
           fi
 
@@ -387,9 +390,14 @@ jobs:
           set -euo pipefail
           version="${TAG#v}"
           # assets/ is mirrored with --delete, so an empty or missing folder
-          # would remove every listing image. Refuse that.
-          if [ -z "$(find "$GITHUB_WORKSPACE/.wordpress-org" -maxdepth 1 -type f -name '*.png' 2>/dev/null)" ]; then
-            echo "::error::.wordpress-org/ has no PNG files; refusing to empty the listing assets"; exit 1
+          # would remove every listing image. Refuse that. Only image files may
+          # be listing assets, so refuse anything else (for example an .html).
+          if [ -z "$(find "$GITHUB_WORKSPACE/.wordpress-org" -maxdepth 1 -type f \( -name '*.png' -o -name '*.jpg' \) 2>/dev/null)" ]; then
+            echo "::error::.wordpress-org/ has no PNG or JPG files; refusing to empty the listing assets"; exit 1
+          fi
+          other="$(find "$GITHUB_WORKSPACE/.wordpress-org" -mindepth 1 ! \( -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' -o -name '*.gif' -o -name '*.svg' \) \) -print -quit)"
+          if [ -n "$other" ]; then
+            echo "::error::.wordpress-org/ may hold only .png, .jpg, .jpeg, .gif or .svg files (found ${other#"$GITHUB_WORKSPACE"/})"; exit 1
           fi
           svn checkout --quiet --non-interactive --depth immediates "$SVN_URL" "$RUNNER_TEMP/svn"
           cd "$RUNNER_TEMP/svn"
@@ -478,7 +486,8 @@ jobs:
           cd "$RUNNER_TEMP/svn"
           if [ "$ASSETS_ONLY" = "true" ]; then
             if [ -z "$(svn status)" ]; then
-              echo "Listing images already match main; nothing to commit."; exit 0
+              echo "Listing images already match main; nothing to commit."
+              touch "$RUNNER_TEMP/nothing-committed"; exit 0
             fi
             msg="Update listing images (GitHub commit $SOURCE_SHA)"
           else
@@ -492,6 +501,8 @@ jobs:
           if [ "$DRY_RUN" = "true" ]; then
             if [ "$ASSETS_ONLY" = "true" ]; then scope="listing images from main commit ${SOURCE_SHA}"; else scope="${TAG}"; fi
             echo "WordPress.org dry run for ${scope}: nothing committed." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$ASSETS_ONLY" = "true" ] && [ -e "$RUNNER_TEMP/nothing-committed" ]; then
+            echo "WordPress.org: listing images already matched main commit ${SOURCE_SHA}; nothing committed." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$ASSETS_ONLY" = "true" ]; then
             rev="$(svn info --non-interactive --show-item last-changed-revision "$SVN_URL/assets")"
             echo "WordPress.org: listing images from main commit ${SOURCE_SHA} are in assets/ (SVN r${rev}). The plugin page can take a few hours to show them." >> "$GITHUB_STEP_SUMMARY"
