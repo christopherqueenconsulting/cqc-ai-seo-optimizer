@@ -282,6 +282,17 @@ class CQC_YO_Queue {
 				set_transient( self::LOCK_KEY, 1, self::LOCK_TTL );
 			}
 
+			// A pause or cancel can arrive while the last post of the batch is
+			// processing. Re-read the stored state so saving our copy does not undo it.
+			$fresh = $this->get_run();
+			if ( ! $fresh || $fresh['id'] !== $run['id'] ) {
+				return;
+			}
+			if ( self::STATE_RUNNING === $run['state'] && in_array( $fresh['state'], array( self::STATE_PAUSED, self::STATE_CANCELED ), true ) ) {
+				$run['state']   = $fresh['state'];
+				$run['message'] = $fresh['message'];
+			}
+
 			if ( $run['cursor'] >= $total && self::STATE_RUNNING === $run['state'] ) {
 				$run['state'] = self::STATE_DONE;
 				/* translators: %d: number of processed items. */

@@ -25,6 +25,7 @@ define( 'ABSPATH', $cqc_yo_wp_root );
 
 // WordPress time constants used by the plugin.
 define( 'MINUTE_IN_SECONDS', 60 );
+define( 'HOUR_IN_SECONDS', 3600 );
 define( 'ARRAY_A', 'ARRAY_A' );
 
 // Constants normally defined by the main plugin file. The main file itself is

@@ -49,13 +49,16 @@ The full disclosure, with provider endpoints, terms and privacy links, is in the
 
 Every assessed post gets one row in `{prefix}cqc_yo_tracking`:
 
-`post_id`, `status` (pending, skipped, optimized, no_change, applied, error), `seo_score_before`, `readability_score_before`, `content_hash`, `focus_keyphrase`, `issues_json`, `changes_json`, `revision_id`, `provider`, `model`, `message`, `assessed_at`, `updated_at`.
+`post_id`, `status` (pending, skipped, optimized, no_change, applied, error), `seo_score_before`, `readability_score_before`, `content_hash`, `focus_keyphrase`, `issues_json`, `changes_json`, `revision_id`, `provider`, `model`, `message`, `attempts`, `assessed_at`, `updated_at`.
 
 `content_hash` is a fingerprint of the post body, title, focus keyphrase, meta description and SEO title. A post is skipped when its row has a finished status (skipped, optimized, no_change or applied) and that fingerprint is unchanged.
 
 - A change to the body, title or any of those three SEO fields makes the post eligible again.
 - After the plugin's own live write, the row stores the fingerprint of the post as written. So the next sweep does not send it again unless something changes.
-- Rows that ended in an error, and forced runs, are processed again regardless. An error row is retried on every sweep, at the cost of one or two model calls each time.
+- Forced runs process every post regardless.
+- A row that ended in an error is retried with a backoff. `attempts` counts failures at the same content. After the first failure the post waits 1 hour, then 2, 4 and 8 hours. After 5 failures it is not retried until its content changes or a forced run picks it up. Each retry costs one or two model calls.
+- A post whose pending changes failed to apply keeps them: the sweep does not ask the model again until you apply or discard them.
+- If another plugin's save hook throws while the plugin writes a post, the row is set to error. If the body was already saved, the row stores the fingerprint of the post as written.
 
 ## What it costs to run
 
