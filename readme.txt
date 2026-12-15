@@ -175,6 +175,7 @@ Changes already written to your posts, Yoast fields (including any estimated sco
 * Fix: posts that keep failing are retried with a growing delay and stop after 5 tries at the same content.
 * Fix: a Cancel or Pause during the last post of a batch is no longer lost.
 * Change: per-post actions also check that the user can edit that post.
+* Change: the tracking table gains an attempts column, added on the first request after the update.
 
 = 1.8.1 =
 
@@ -206,7 +207,7 @@ Changes already written to your posts, Yoast fields (including any estimated sco
 
 = 1.8.2 =
 
-Adds an attempts column to the plugin's tracking table on the first request after the update. If the database user cannot alter tables, see the upgrading notes in the plugin repository. Pending changes for posts edited since they were drafted are refused on Apply; optimize those posts again.
+Adds an attempts column to the tracking table on the first request after updating. If your database user cannot alter tables, see docs/UPGRADING.md at https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer . Apply now refuses pending changes for posts edited since; optimize them again.
 
 = 1.8.1 =
 
