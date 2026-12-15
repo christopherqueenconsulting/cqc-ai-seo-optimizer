@@ -15,7 +15,7 @@ Built and maintained by Christopher Queen, [Christopher Queen Consulting](https:
 
 *Demo site with made-up posts and a stubbed model reply. No real site data. More in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).*
 
-**WordPress.org:** submitted on 2026-12-05 and awaiting review. Until it is listed, install it from GitHub Releases.
+**WordPress.org:** approved on 2026-12-15 under the slug `cqc-ai-seo-optimizer`. The listing goes live when the first release is published there. Until then, install it from GitHub Releases.
 
 ## The problem
 

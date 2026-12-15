@@ -1,8 +1,9 @@
 name: CI
 
 # Checks for every pull request and every push to main: PHP lint, coding
-# standards, and the PHPUnit suite with coverage. Deploys are not done here:
-# they run from .github/workflows/release.yml when a release is published.
+# standards, and the PHPUnit suite with coverage. Deploys (to the site and to
+# WordPress.org) are not done here: they run from
+# .github/workflows/release.yml when a release is published.
 on:
   push:
     branches: [main]

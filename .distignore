@@ -1,5 +1,6 @@
 # Paths excluded from the deployed plugin artifact.
-# The release zip and the deploy rsync both read this file directly.
+# The release zip, the site deploy rsync and the WordPress.org trunk build
+# all read this file directly.
 .git
 .github
 .claude

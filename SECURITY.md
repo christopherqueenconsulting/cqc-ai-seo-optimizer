@@ -46,11 +46,28 @@ Notes for whoever maintains this repository:
 
 1. Revoke or rotate the credential at its provider first. Removing it from git
    does not make it safe; assume it is compromised, and assume it may already
-   be in a published release.
+   be in a published release. Releases are also published to the WordPress.org
+   SVN repository, whose history the owner cannot rewrite.
 2. Remove it from the working tree in a normal PR.
 3. Decide separately whether the git history needs a rewrite. That is a
    destructive change and needs the repository owner's approval.
 4. Resolve the GitGuardian incident with a note of what was rotated.
+
+## Release targets
+
+A release is deployed to the owner's site over SSH and published to the
+WordPress.org plugin directory over SVN, both from
+`.github/workflows/release.yml`. What protects the WordPress.org publish:
+
+- The SVN password is a secret of the `wordpress-org` environment, which
+  accepts runs from `main` only. No other job and no pull request can read it.
+- Only the latest GitHub release can be published, only once per version, and
+  on a release merge only after the site deploy succeeded.
+- No third-party action runs in that job. The password reaches `svn` on stdin,
+  never on a command line.
+
+How to rotate these credentials: *If a credential leaks* in
+[docs/RELEASING.md](docs/RELEASING.md#if-a-credential-leaks).
 
 ## Maintaining denylist.sha256
 
