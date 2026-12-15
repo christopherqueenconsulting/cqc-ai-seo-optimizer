@@ -87,6 +87,23 @@ class CQC_YO_Optimizer {
 	}
 
 	/**
+	 * Write an exception from another plugin's hook to the PHP error log, when
+	 * logging is switched on in Settings.
+	 *
+	 * @param string     $where Hook or function that raised it.
+	 * @param \Throwable $e     The exception.
+	 * @return void
+	 */
+	private static function log_exception( $where, $e ) {
+		$settings = CQC_YO_Settings::get();
+		if ( empty( $settings['enable_logging'] ) ) {
+			return;
+		}
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Opt-in diagnostics (Settings > logging) for failures in other plugins' hooks.
+		error_log( sprintf( 'CQC AI SEO Optimizer: %s raised %s: %s', $where, get_class( $e ), $e->getMessage() ) );
+	}
+
+	/**
 	 * Hash of the post as it is stored right now (re-read, not the object in hand).
 	 *
 	 * Used after a live write, because WordPress may filter the saved content.
@@ -160,6 +177,15 @@ class CQC_YO_Optimizer {
 		// Skip if unchanged and already handled.
 		if ( ! $force && CQC_YO_DB::already_handled( $post_id, $hash ) ) {
 			return $this->result( CQC_YO_DB::STATUS_SKIPPED, 'Already handled and unchanged since last run.' );
+		}
+
+		// An apply of reviewed changes failed: keep them for the admin to retry or
+		// discard, rather than replacing them with a new model answer.
+		if ( ! $force && get_post_meta( $post_id, self::PENDING_META, true ) ) {
+			$record = CQC_YO_DB::get_record( $post_id );
+			if ( $record && CQC_YO_DB::STATUS_ERROR === $record['status'] ) {
+				return $this->result( CQC_YO_DB::STATUS_SKIPPED, __( 'Skipped: pending changes are waiting for review. Apply or discard them first.', 'cqc-ai-seo-optimizer' ) );
+			}
 		}
 
 		// Is it an "ok" candidate?
@@ -273,6 +299,14 @@ class CQC_YO_Optimizer {
 		}
 		$apply = $this->apply_changes( $post, $changes, $mode, $hash );
 		if ( ! empty( $apply['failed'] ) ) {
+			if ( ! empty( $apply['written'] ) ) {
+				// The body was saved before the write failed. Track the post as it
+				// is now, so the next sweep does not take our own write for an edit.
+				$written = $this->current_hash( $post_id );
+				if ( null !== $written ) {
+					$hash = $written;
+				}
+			}
 			CQC_YO_DB::upsert(
 				$post_id,
 				array(
@@ -843,7 +877,7 @@ class CQC_YO_Optimizer {
 	 *
 	 * @param WP_Post $post    Post being optimized.
 	 * @param array   $changes Change set to apply.
-	 * @return array{message: string, revision_id: int, hook_error?: string, failed?: bool}
+	 * @return array{message: string, revision_id: int, hook_error?: string, failed?: bool, written?: bool}
 	 */
 	private function do_apply_live( $post, array $changes ) {
 		// Save a revision of the current state first so there is an undo point.
@@ -876,6 +910,23 @@ class CQC_YO_Optimizer {
 						'post_content' => wp_slash( $changes['body_html'] ),
 					),
 					true
+				);
+			} catch ( \Throwable $e ) {
+				// Another plugin's save_post or wp_insert_post listener threw. The
+				// body may already be saved; report the failure so the post is
+				// tracked and the run moves on instead of stopping here.
+				self::log_exception( 'wp_update_post', $e );
+				$fresh   = get_post( $post->ID );
+				$written = $fresh && $fresh->post_content !== $post->post_content;
+				return array(
+					'message'     => sprintf(
+						/* translators: %s: PHP exception class name. */
+						__( 'Writing the post failed: a save hook raised %s.', 'cqc-ai-seo-optimizer' ),
+						get_class( $e )
+					) . ( $written ? ' ' . __( 'The body was saved; the SEO fields were not.', 'cqc-ai-seo-optimizer' ) : '' ),
+					'revision_id' => 0,
+					'failed'      => true,
+					'written'     => $written,
 				);
 			} finally {
 				remove_filter( 'wp_insert_post_data', $preserve_dates, 99 );
@@ -943,18 +994,25 @@ class CQC_YO_Optimizer {
 			 * @param int   $post_id Source post ID.
 			 * @param array $changes The change set that was applied.
 			 */
+			$hook = 'cqc_yo_post_updated_live';
 			try {
 				do_action( 'cqc_yo_post_updated_live', $post->ID, $changes );
+				$hook = 'cq_afi_retranslate_post';
 				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Intentional cross-plugin integration hook consumed by cq-auto-featured-image-ai-translate.
 				do_action( 'cq_afi_retranslate_post', $post->ID );
 			} catch ( \Throwable $e ) {
 				// The post is already written. A broken listener must not stop it
 				// being tracked, or the next sweep would rewrite it.
+				self::log_exception( $hook, $e );
 				$hook_error = sprintf(
-					/* translators: %s: PHP exception class name. */
-					__( ' A post-update hook failed: %s', 'cqc-ai-seo-optimizer' ),
-					get_class( $e )
+					/* translators: 1: PHP exception class name, 2: hook name. */
+					__( ' A post-update hook failed: %1$s in %2$s.', 'cqc-ai-seo-optimizer' ),
+					get_class( $e ),
+					$hook
 				);
+				if ( 'cqc_yo_post_updated_live' === $hook ) {
+					$hook_error .= ' ' . __( 'The cq_afi_retranslate_post hook was skipped.', 'cqc-ai-seo-optimizer' );
+				}
 			}
 		}
 
@@ -1084,13 +1142,18 @@ class CQC_YO_Optimizer {
 		$applied = $this->apply_live( $post, $changes );
 		if ( ! empty( $applied['failed'] ) ) {
 			// Pending meta is untouched, so the human can retry.
-			CQC_YO_DB::upsert(
-				$post_id,
-				array(
-					'status'  => CQC_YO_DB::STATUS_ERROR,
-					'message' => $applied['message'],
-				)
+			$row = array(
+				'status'  => CQC_YO_DB::STATUS_ERROR,
+				'message' => $applied['message'],
 			);
+			if ( ! empty( $applied['written'] ) ) {
+				// The body was saved before the failure: track the post as written.
+				$written = $this->current_hash( $post_id );
+				if ( null !== $written ) {
+					$row['content_hash'] = $written;
+				}
+			}
+			CQC_YO_DB::upsert( $post_id, $row );
 			return array(
 				'ok'      => false,
 				'message' => $applied['message'],

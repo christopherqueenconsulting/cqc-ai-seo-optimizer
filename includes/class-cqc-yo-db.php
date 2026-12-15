@@ -20,7 +20,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 class CQC_YO_DB {
 
 	const DB_VERSION_OPTION = 'cqc_yo_db_version';
-	const DB_VERSION        = '1.0.0';
+	const DB_VERSION        = '1.1.0';
+
+	/**
+	 * Failed attempts at the same content after which an error row is no longer
+	 * retried automatically (a content change or a forced run still retries it).
+	 */
+	const MAX_ERROR_ATTEMPTS = 5;
 
 	// Status values stored in the `status` column.
 	const STATUS_PENDING   = 'pending';   // Queued, not yet processed.
@@ -65,6 +71,7 @@ class CQC_YO_DB {
 			provider VARCHAR(20) NULL,
 			model VARCHAR(100) NULL,
 			message TEXT NULL,
+			attempts SMALLINT UNSIGNED NOT NULL DEFAULT 0,
 			assessed_at DATETIME NULL,
 			updated_at DATETIME NULL,
 			PRIMARY KEY  (id),
@@ -73,6 +80,16 @@ class CQC_YO_DB {
 		) {$charset_collate};";
 
 		dbDelta( $sql );
+
+		// Record the new version only once the newest column exists, so a failed
+		// ALTER (for example a database user without ALTER rights) is retried on
+		// the next request instead of being taken for done.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Schema check on the plugin's own table; not cacheable. Table name is a trusted $wpdb identifier.
+		if ( ! $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM {$table} LIKE %s", 'attempts' ) ) ) {
+			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- A failed schema upgrade must leave a trace for the site owner.
+			error_log( sprintf( 'CQC AI SEO Optimizer: could not add the attempts column to %s; the upgrade is retried on the next request.', $table ) );
+			return;
+		}
 		update_option( self::DB_VERSION_OPTION, self::DB_VERSION );
 	}
 
@@ -126,18 +143,43 @@ class CQC_YO_DB {
 
 		$existing = self::get_record( $post_id );
 
+		// Count failed attempts at the same content; any other outcome resets it.
+		// Until the table upgrade has run, the column is missing: write without it.
+		if ( isset( $data['status'] ) && self::DB_VERSION === get_option( self::DB_VERSION_OPTION ) ) {
+			$data['attempts'] = 0;
+			if ( self::STATUS_ERROR === $data['status'] ) {
+				$same_error       = $existing
+					&& self::STATUS_ERROR === $existing['status']
+					&& ( ! isset( $data['content_hash'] ) || $data['content_hash'] === $existing['content_hash'] );
+				$data['attempts'] = $same_error ? (int) ( isset( $existing['attempts'] ) ? $existing['attempts'] : 0 ) + 1 : 1;
+			}
+		}
+
 		if ( $existing ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Direct query on the plugin's own custom table; not cacheable.
-			$wpdb->update( $table, $data, array( 'post_id' => $post_id ) );
-			return true;
+			$ok = $wpdb->update( $table, $data, array( 'post_id' => $post_id ) );
+			return false === $ok ? self::write_failed( $table ) : true;
 		}
 
 		if ( empty( $data['assessed_at'] ) ) {
 			$data['assessed_at'] = current_time( 'mysql' );
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Direct query on the plugin's own custom table; not cacheable.
-		$wpdb->insert( $table, $data );
-		return $wpdb->insert_id;
+		$ok = $wpdb->insert( $table, $data );
+		return false === $ok ? self::write_failed( $table ) : $wpdb->insert_id;
+	}
+
+	/**
+	 * Log a failed write to the tracking table.
+	 *
+	 * @param string $table Table name.
+	 * @return false
+	 */
+	private static function write_failed( $table ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- A lost tracking row means repeated model calls; it must leave a trace.
+		error_log( sprintf( 'CQC AI SEO Optimizer: writing to %s failed: %s', $table, $wpdb->last_error ) );
+		return false;
 	}
 
 	/**
@@ -145,7 +187,9 @@ class CQC_YO_DB {
 	 *
 	 * Returns true when we have a row whose content_hash matches the supplied
 	 * hash AND whose status is a "done" state. That means the post has not
-	 * changed since we last acted, so we can safely skip it.
+	 * changed since we last acted, so we can safely skip it. An error row at the
+	 * same hash counts as handled while it waits out its retry backoff, and for
+	 * good once it has failed MAX_ERROR_ATTEMPTS times.
 	 *
 	 * @param int    $post_id Post ID.
 	 * @param string $hash    Current content hash.
@@ -156,8 +200,39 @@ class CQC_YO_DB {
 		if ( ! $row ) {
 			return false;
 		}
+		if ( $row['content_hash'] !== $hash ) {
+			return false;
+		}
+		if ( self::STATUS_ERROR === $row['status'] ) {
+			return ! self::retry_due( $row );
+		}
 		$done = array( self::STATUS_OPTIMIZED, self::STATUS_NOCHANGE, self::STATUS_SKIPPED, self::STATUS_APPLIED );
-		return in_array( $row['status'], $done, true ) && $row['content_hash'] === $hash;
+		return in_array( $row['status'], $done, true );
+	}
+
+	/**
+	 * Is an error row due for another automatic attempt?
+	 *
+	 * Backoff after the Nth failure at the same content: 2^(N-1) hours (1, 2, 4,
+	 * 8). After MAX_ERROR_ATTEMPTS failures it is not retried automatically.
+	 *
+	 * @param array $row Tracking row.
+	 * @return bool
+	 */
+	private static function retry_due( array $row ) {
+		$attempts = isset( $row['attempts'] ) ? (int) $row['attempts'] : 0;
+		if ( $attempts < 1 ) {
+			return true;
+		}
+		if ( $attempts >= self::MAX_ERROR_ATTEMPTS ) {
+			return false;
+		}
+		$last = empty( $row['updated_at'] ) ? false : strtotime( $row['updated_at'] );
+		if ( false === $last ) {
+			return true;
+		}
+		$wait = HOUR_IN_SECONDS * ( 2 ** ( $attempts - 1 ) );
+		return strtotime( current_time( 'mysql' ) ) - $last >= $wait;
 	}
 
 	/**

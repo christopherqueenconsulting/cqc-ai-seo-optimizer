@@ -868,7 +868,7 @@ class CQC_YO_Admin {
 					</tr>
 					<tr>
 						<th scope="row"><?php esc_html_e( 'Logging', 'cqc-ai-seo-optimizer' ); ?></th>
-						<td><label><input type="checkbox" name="enable_logging" value="1" <?php checked( $s['enable_logging'] ); ?>> <?php esc_html_e( 'Record cron run summaries', 'cqc-ai-seo-optimizer' ); ?></label></td>
+						<td><label><input type="checkbox" name="enable_logging" value="1" <?php checked( $s['enable_logging'] ); ?>> <?php esc_html_e( 'Record cron run summaries, and write errors raised by other plugins\' save and update hooks to the PHP error log', 'cqc-ai-seo-optimizer' ); ?></label></td>
 					</tr>
 				</table>
 
@@ -901,6 +901,18 @@ class CQC_YO_Admin {
 			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'cqc-ai-seo-optimizer' ) ), 403 );
 		}
 		check_ajax_referer( self::NONCE, 'nonce' );
+	}
+
+	/**
+	 * Guard a per-post AJAX request: the user must also be allowed to edit the post.
+	 *
+	 * @param int $post_id Post ID (0 is left to the endpoint's own check).
+	 * @return void
+	 */
+	private function verify_can_edit( $post_id ) {
+		if ( $post_id && ! current_user_can( 'edit_post', $post_id ) ) {
+			wp_send_json_error( array( 'message' => __( 'You are not allowed to edit this post.', 'cqc-ai-seo-optimizer' ) ), 403 );
+		}
 	}
 
 	/**
@@ -956,6 +968,7 @@ class CQC_YO_Admin {
 		if ( ! $post_id ) {
 			wp_send_json_error( array( 'message' => __( 'Missing post_id.', 'cqc-ai-seo-optimizer' ) ) );
 		}
+		$this->verify_can_edit( $post_id );
 		$res = $this->optimizer->process_post( $post_id, $force, $apply_mode );
 		// Plain text for the bulk log: tags stripped, entities decoded, so the browser shows it with .text().
 		$title = html_entity_decode( wp_strip_all_tags( get_the_title( $post_id ) ), ENT_QUOTES, 'UTF-8' );
@@ -982,11 +995,14 @@ class CQC_YO_Admin {
 		if ( ! $post_id ) {
 			wp_send_json_error( array( 'message' => __( 'Choose a post (or enter a post ID) to preview.', 'cqc-ai-seo-optimizer' ) ) );
 		}
+		$this->verify_can_edit( $post_id );
 		$res = $this->optimizer->preview_post( $post_id );
 		if ( empty( $res['ok'] ) ) {
 			wp_send_json_error( $res );
 		}
-		$res['title'] = get_the_title( $post_id ) ? get_the_title( $post_id ) : '#' . $post_id;
+		// Plain text, like the bulk log: tags stripped, entities decoded.
+		$title        = html_entity_decode( wp_strip_all_tags( get_the_title( $post_id ) ), ENT_QUOTES, 'UTF-8' );
+		$res['title'] = '' !== $title ? $title : '#' . $post_id;
 		$res['edit']  = get_edit_post_link( $post_id, '' );
 		$res['html']  = $this->render_preview_html( $post_id, $res );
 		wp_send_json_success( $res );
@@ -1090,7 +1106,8 @@ class CQC_YO_Admin {
 		$this->verify_ajax();
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in verify_ajax() before this point.
 		$post_id = isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : 0;
-		$res     = $this->optimizer->apply_pending( $post_id );
+		$this->verify_can_edit( $post_id );
+		$res = $this->optimizer->apply_pending( $post_id );
 		$res['ok'] ? wp_send_json_success( $res ) : wp_send_json_error( $res );
 	}
 
@@ -1103,7 +1120,8 @@ class CQC_YO_Admin {
 		$this->verify_ajax();
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in verify_ajax() before this point.
 		$post_id = isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : 0;
-		$res     = $this->optimizer->discard_pending( $post_id );
+		$this->verify_can_edit( $post_id );
+		$res = $this->optimizer->discard_pending( $post_id );
 		$res['ok'] ? wp_send_json_success( $res ) : wp_send_json_error( $res );
 	}
 

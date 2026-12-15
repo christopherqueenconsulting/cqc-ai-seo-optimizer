@@ -43,6 +43,13 @@ class AdminAjaxTest extends CQC_YO_TestCase {
 	private $can = true;
 
 	/**
+	 * Whether the current user may edit the post in the request.
+	 *
+	 * @var bool
+	 */
+	private $can_edit = true;
+
+	/**
 	 * Nonce checks performed: [ action, query_arg ].
 	 *
 	 * @var array
@@ -55,12 +62,13 @@ class AdminAjaxTest extends CQC_YO_TestCase {
 		$this->queue        = Mockery::mock( CQC_YO_Queue::class );
 		$this->admin        = new CQC_YO_Admin( $this->optimizer, $this->queue );
 		$this->can          = true;
+		$this->can_edit     = true;
 		$this->nonce_checks = array();
 		$_POST              = array();
 
 		Functions\when( 'current_user_can' )->alias(
-			function () {
-				return $this->can;
+			function ( $cap ) {
+				return 'edit_post' === $cap ? $this->can_edit : $this->can;
 			}
 		);
 		Functions\when( 'check_ajax_referer' )->alias(
@@ -304,6 +312,73 @@ class AdminAjaxTest extends CQC_YO_TestCase {
 		$this->assertStringContainsString( 'not in the default language', $html );
 		$this->assertStringContainsString( 'nothing was written', $html );
 		$this->assertStringContainsString( 'because', $html );
+	}
+
+	/**
+	 * @return array
+	 */
+	public function per_post_endpoint_provider() {
+		return array(
+			'process'  => array( 'ajax_process_one' ),
+			'preview'  => array( 'ajax_preview_one' ),
+			'apply'    => array( 'ajax_apply_pending' ),
+			'discard'  => array( 'ajax_discard_pending' ),
+		);
+	}
+
+	/**
+	 * @dataProvider per_post_endpoint_provider
+	 *
+	 * @param string $method Endpoint.
+	 */
+	public function test_per_post_endpoints_require_edit_post_on_that_post( $method ) {
+		$this->can_edit = false;
+		$this->optimizer->shouldReceive( Mockery::any() )->never();
+		$_POST = array( 'post_id' => '5' );
+
+		$res = $this->call( $method );
+
+		$this->assertFalse( $res->success );
+		$this->assertSame( 403, $res->status );
+		$this->assertSame( 'You are not allowed to edit this post.', $res->data['message'] );
+	}
+
+	public function test_preview_one_returns_the_title_as_plain_text() {
+		$this->make_post( array( 'ID' => 14, 'post_title' => '<img src=x onerror=alert(1)>Tom &amp; <b>Jerry</b>' ) );
+		$this->optimizer->shouldReceive( 'preview_post' )->once()->with( 14 )->andReturn( array( 'ok' => true, 'changes' => array(), 'issues' => array() ) );
+		$_POST = array( 'post_id' => '14' );
+
+		$this->assertSame( 'Tom & Jerry', $this->call( 'ajax_preview_one' )->data['title'] );
+	}
+
+	public function test_preview_html_escapes_markup_in_every_field() {
+		Functions\stubEscapeFunctions();
+		$x = '<img src=x onerror=1>';
+		$this->optimizer->shouldReceive( 'preview_post' )->once()->with( 5 )->andReturn(
+			array(
+				'ok'      => true,
+				'rank'    => $x,
+				'score'   => 55,
+				'issues'  => array( array( 'message' => $x ) ),
+				'meta'    => array( 'seo_title' => $x, 'meta_description' => $x, 'focus_keyphrase' => $x ),
+				'changes' => array(
+					'seo_title'                  => $x,
+					'meta_description'           => $x,
+					'focus_keyphrase'            => $x,
+					'image_alts'                 => array( '/a/' . $x => $x ),
+					'body_html'                  => '<p>' . $x . 'Body</p>',
+					'notes'                      => $x,
+					CQC_YO_Slop_Guard::FLAGS_KEY => array( 'seo_title' => array( $x ) ),
+				),
+			)
+		);
+		$_POST = array( 'post_id' => '5' );
+
+		$html = $this->call( 'ajax_preview_one' )->data['html'];
+
+		$this->assertStringNotContainsString( '<img', $html );
+		$this->assertStringNotContainsString( 'onerror=1>', $html );
+		$this->assertGreaterThanOrEqual( 9, substr_count( $html, '&lt;img src=x onerror=1&gt;' ) );
 	}
 
 	public function test_preview_one_without_changes_says_so() {
