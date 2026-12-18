@@ -2,7 +2,7 @@
 
 Finds posts Yoast SEO rates "ok" and drafts SEO fixes with an AI model (LLM). By default, changes wait as drafts for your review.
 
-Published in the WordPress.org plugin directory on 2026-12-15. Built and maintained by [Christopher Queen Consulting](https://christopherqueenconsulting.com/); Christopher Queen is the sole developer.
+Built and maintained by [Christopher Queen Consulting](https://christopherqueenconsulting.com/); Christopher Queen is the sole developer.
 
 [![CI](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/actions/workflows/ci.yml/badge.svg)](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/christopherqueenconsulting/cqc-ai-seo-optimizer?color=0F1B2D)](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases)
@@ -13,9 +13,9 @@ Published in the WordPress.org plugin directory on 2026-12-15. Built and maintai
 
 Costs and risk: the plugin has no spending cap, and sending starts on your first save. Set a budget limit at your AI provider first. See [what it costs to run](docs/HOW-IT-WORKS.md#what-it-costs-to-run).
 
-<img src="docs/screenshots/preview-one-post.png" width="900" alt="Preview of one post: the detected issues, then the proposed SEO title, meta description and image alt text, each shown before and after">
+<img src="docs/screenshots/preview-one-post.png" width="750" alt="Preview of one post: the SEO title shown before (empty) and after (How to Dial In Espresso at Home: A Simple Method)">
 
-*Cropped from a demo site with made-up posts and a stubbed model reply. No real site data. Full screenshot and more in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).*
+*Cropped from a demo site with made-up posts and a stubbed model reply. No real site data. The full preview (detected issues, meta description, image alt text) and more are in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).*
 
 ## The problem
 
@@ -168,6 +168,4 @@ This is an independent plugin by Christopher Queen Consulting. It is not affilia
 
 ## License
 
-GPL-2.0-or-later, by Christopher Queen Consulting. See [LICENSE](LICENSE).
-
-Built and maintained by [Christopher Queen Consulting](https://christopherqueenconsulting.com/?utm_source=github&utm_medium=repo&utm_campaign=cqc-ai-seo-optimizer).
+GPL-2.0-or-later, by [Christopher Queen Consulting](https://christopherqueenconsulting.com/?utm_source=github&utm_medium=repo&utm_campaign=cqc-ai-seo-optimizer). See [LICENSE](LICENSE).
