@@ -72,7 +72,7 @@ Which checks it runs, and where they differ from Yoast: [docs/HOW-IT-WORKS.md](d
 3. If a copy in the old `cqc-yoast-optimizer` folder is active, do not activate yet. Follow [Moving a site from the old folder](docs/UPGRADING.md#moving-a-site-from-the-old-cqc-yoast-optimizer-folder) instead.
 4. Otherwise, activate **CQC AI SEO Optimizer**. This creates the tracking table and schedules the daily sweep.
 
-**Back up the database before you install or update.** The plugin adds a tracking table, and a release can change its structure (see [the `attempts` column note](docs/UPGRADING.md#upgrading-past-181-the-tracking-table-gets-an-attempts-column)).
+**Back up the database before you install or update.** The plugin adds a tracking table, and a release can change its structure (see [the `attempts` column note](docs/UPGRADING.md#upgrading-to-182-the-tracking-table-gets-an-attempts-column)).
 
 To update a GitHub install, follow [Updating a GitHub install](docs/UPGRADING.md#updating-a-github-install). A WordPress.org install updates from the **Plugins** screen. To switch between the two, see [Moving from the GitHub copy to the WordPress.org copy](docs/UPGRADING.md#moving-from-the-github-copy-to-the-wordpressorg-copy).
 
