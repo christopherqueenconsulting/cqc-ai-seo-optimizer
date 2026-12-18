@@ -2,22 +2,20 @@
 
 Finds posts Yoast SEO rates "ok" and drafts SEO fixes with an AI model (LLM). By default, changes wait as drafts for your review.
 
-Outcome: a working plugin, published in the WordPress.org plugin directory on 2026-12-15. Christopher Queen is the sole developer and maintainer ([Christopher Queen Consulting](https://christopherqueenconsulting.com/)). Latest release: see the [Releases page](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases/latest) (v1.8.2 as of 2026-12-15). Status: active.
+Published in the WordPress.org plugin directory on 2026-12-15. Built and maintained by [Christopher Queen Consulting](https://christopherqueenconsulting.com/); Christopher Queen is the sole developer.
 
 [![CI](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/actions/workflows/ci.yml/badge.svg)](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/christopherqueenconsulting/cqc-ai-seo-optimizer)](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases)
-[![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/christopherqueenconsulting/cqc-ai-seo-optimizer?color=0F1B2D)](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases)
+[![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-0F1B2D)](LICENSE)
 [![codecov](https://codecov.io/gh/christopherqueenconsulting/cqc-ai-seo-optimizer/graph/badge.svg)](https://codecov.io/gh/christopherqueenconsulting/cqc-ai-seo-optimizer)
 
-<img src=".wordpress-org/screenshot-3.png" width="760" alt="Preview of one post: the detected issues, then the proposed SEO title, meta description, image alt text and body shown before and after">
+**[Install from WordPress.org](https://wordpress.org/plugins/cqc-ai-seo-optimizer/)** (published 2026-12-15). GitHub Releases is the alternative route. Code and tests: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-*Demo site with made-up posts and a stubbed model reply. No real site data. More in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).*
+Costs and risk: the plugin has no spending cap, and sending starts on your first save. Set a budget limit at your AI provider first. See [what it costs to run](docs/HOW-IT-WORKS.md#what-it-costs-to-run).
 
-**WordPress.org:** published on 2026-12-15 at <https://wordpress.org/plugins/cqc-ai-seo-optimizer/>. GitHub Releases is the alternative install route.
+<img src="docs/screenshots/preview-one-post.png" width="900" alt="Preview of one post: the detected issues, then the proposed SEO title, meta description and image alt text, each shown before and after">
 
-**Code and tests:** [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
-
-**Costs and risk:** the plugin has no spending cap, and sending starts on your first save. Set a budget limit at your AI provider first. See [what it costs to run](docs/HOW-IT-WORKS.md#what-it-costs-to-run).
+*Cropped from a demo site with made-up posts and a stubbed model reply. No real site data. Full screenshot and more in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).*
 
 ## The problem
 
