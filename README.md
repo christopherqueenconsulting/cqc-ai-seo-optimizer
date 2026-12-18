@@ -2,9 +2,7 @@
 
 Finds posts Yoast SEO rates "ok" and drafts SEO fixes with an AI model (LLM). By default, changes wait as drafts for your review.
 
-Status (2026-12-08): active. Latest release is v1.8.1, published 2026-12-05.
-
-Built and maintained by Christopher Queen, [Christopher Queen Consulting](https://christopherqueenconsulting.com/).
+Outcome: a working plugin, published in the WordPress.org plugin directory on 2026-12-15. Christopher Queen is the sole developer and maintainer ([Christopher Queen Consulting](https://christopherqueenconsulting.com/)). Latest release: see the [Releases page](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases/latest) (v1.8.2 as of 2026-12-15). Status: active.
 
 [![CI](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/actions/workflows/ci.yml/badge.svg)](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/christopherqueenconsulting/cqc-ai-seo-optimizer)](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases)
@@ -15,7 +13,11 @@ Built and maintained by Christopher Queen, [Christopher Queen Consulting](https:
 
 *Demo site with made-up posts and a stubbed model reply. No real site data. More in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).*
 
-**WordPress.org:** approved on 2026-12-15 under the slug `cqc-ai-seo-optimizer`. The listing goes live when the first release is published there. Until then, install it from GitHub Releases.
+**WordPress.org:** published on 2026-12-15 at <https://wordpress.org/plugins/cqc-ai-seo-optimizer/>. GitHub Releases is the alternative install route.
+
+**Code and tests:** [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+**Costs and risk:** the plugin has no spending cap, and sending starts on your first save. Set a budget limit at your AI provider first. See [what it costs to run](docs/HOW-IT-WORKS.md#what-it-costs-to-run).
 
 ## The problem
 
@@ -61,19 +63,18 @@ Which checks it runs, and where they differ from Yoast: [docs/HOW-IT-WORKS.md](d
 
 ## Install
 
-**From GitHub Releases (now):**
+**From WordPress.org:** search for the plugin under **Plugins > Add New**, or open <https://wordpress.org/plugins/cqc-ai-seo-optimizer/>. Install it only from a listing that names `frostbyte07` under Contributors.
+
+**From GitHub Releases (alternative):**
 
 1. Download `cqc-ai-seo-optimizer.zip` from the [latest release](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/releases/latest).
 2. In WordPress, go to **Plugins > Add New > Upload Plugin** (on multisite, in **Network Admin**) and upload the zip. Or unzip it into `wp-content/plugins/`. It installs in the folder `cqc-ai-seo-optimizer`.
 3. If a copy in the old `cqc-yoast-optimizer` folder is active, do not activate yet. Follow [Moving a site from the old folder](docs/UPGRADING.md#moving-a-site-from-the-old-cqc-yoast-optimizer-folder) instead.
 4. Otherwise, activate **CQC AI SEO Optimizer**. This creates the tracking table and schedules the daily sweep.
 
-> [!IMPORTANT]
-> Until <https://wordpress.org/plugins/cqc-ai-seo-optimizer/> is a live listing that names `frostbyte07` (the author's WordPress.org account), keep **Enable auto-updates** off for this plugin. On multisite, that is in **Network Admin > Plugins**. Do not install any update WordPress offers for it. The folder name matches a WordPress.org slug that is not listed yet, and the plugin has no Update URI, so that slug decides what an update installs. See [Moving from the GitHub copy to the WordPress.org copy](docs/UPGRADING.md#moving-from-the-github-copy-to-the-wordpressorg-copy).
+**Back up the database before you install or update.** The plugin adds a tracking table, and a release can change its structure (see [the `attempts` column note](docs/UPGRADING.md#upgrading-past-181-the-tracking-table-gets-an-attempts-column)).
 
-To update a GitHub install, follow [Updating a GitHub install](docs/UPGRADING.md#updating-a-github-install).
-
-**From WordPress.org (once listed):** search for the plugin under **Plugins > Add New**. Install it only from a listing that names `frostbyte07` under Contributors.
+To update a GitHub install, follow [Updating a GitHub install](docs/UPGRADING.md#updating-a-github-install). A WordPress.org install updates from the **Plugins** screen. To switch between the two, see [Moving from the GitHub copy to the WordPress.org copy](docs/UPGRADING.md#moving-from-the-github-copy-to-the-wordpressorg-copy).
 
 A git clone is a development build. Use the release zip on a live site.
 
@@ -94,6 +95,13 @@ Older release assets are listed in [docs/UPGRADING.md](docs/UPGRADING.md#install
 6. On **CQC AI SEO > Bulk Update**, use **Preview a single post**. Check the result before you run a bulk update.
 
 Every setting, the background queue and its filters: [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+
+## Troubleshooting and emergency stop
+
+- **Where errors go:** the PHP error log, or `wp-content/debug.log` when `WP_DEBUG_LOG` is on.
+- **What healthy looks like:** the Dashboard lists rows for processed posts, and a background run shows its progress on **CQC AI SEO > Bulk Update**. See [Dashboard](docs/CONFIGURATION.md#dashboard) and [Bulk Update screen](docs/CONFIGURATION.md#bulk-update-screen).
+- **Emergency stop:** **Cancel** on **CQC AI SEO > Bulk Update** stops a running queue. Deactivate the plugin to stop the daily sweep and on-save checks. Never use **Delete**: it erases settings, API keys and history.
+- **Roll back a bad update:** see [The way back](docs/UPGRADING.md#updating-a-github-install).
 
 ## Apply modes
 
@@ -142,6 +150,7 @@ Deleting the plugin in Network Admin removes the main site's data only. Other si
 
 - Bugs and feature requests: [GitHub issues](https://github.com/christopherqueenconsulting/cqc-ai-seo-optimizer/issues).
 - Want help running it on your site? [Book a free 30-minute call](https://christopherqueenconsulting.com/schedule/) with Christopher Queen Consulting.
+- A paid engagement can cover install, provider and budget setup, a supervised first batch with your review, and a handoff note. Scope and price are agreed with you in writing before work starts. After handoff the site and its settings are yours. The plugin itself is free, GPL-licensed software with no support commitment beyond GitHub issues.
 
 ## Security
 
