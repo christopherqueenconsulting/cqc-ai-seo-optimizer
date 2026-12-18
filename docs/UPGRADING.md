@@ -20,7 +20,7 @@ A site still in the old `cqc-yoast-optimizer` folder moves once. If you installe
 
 ## Updating a GitHub install
 
-Once the WordPress.org listing is live, update from the **Plugins** screen instead; see [Moving from the GitHub copy to the WordPress.org copy](#moving-from-the-github-copy-to-the-wordpressorg-copy). Use these steps when your copy is in the `cqc-ai-seo-optimizer` folder and you keep installing from GitHub. If it is in the old `cqc-yoast-optimizer` folder, follow [Moving a site from the old cqc-yoast-optimizer folder](#moving-a-site-from-the-old-cqc-yoast-optimizer-folder) instead.
+If you installed from WordPress.org, update from the **Plugins** screen instead; see [Moving from the GitHub copy to the WordPress.org copy](#moving-from-the-github-copy-to-the-wordpressorg-copy). Use these steps when your copy is in the `cqc-ai-seo-optimizer` folder and you keep installing from GitHub. If it is in the old `cqc-yoast-optimizer` folder, follow [Moving a site from the old cqc-yoast-optimizer folder](#moving-a-site-from-the-old-cqc-yoast-optimizer-folder) instead.
 
 1. Read the notes below for every version between yours and the new one. On 1.5.x, make the list in [Long posts cut by earlier versions](#long-posts-cut-by-earlier-versions) before you update.
 2. Cancel any background run: **CQC AI SEO > Bulk Update**, then **Cancel**.
@@ -36,9 +36,9 @@ Once the WordPress.org listing is live, update from the **Plugins** screen inste
 1. Download that version's zip that installs in `cqc-ai-seo-optimizer`: `cqc-ai-seo-optimizer.zip` from its release, or `cqc-ai-seo-optimizer-1.7.0.zip` or `cqc-ai-seo-optimizer-1.8.0.zip` for those two versions. Never use `cqc-yoast-optimizer.zip` for this: it installs a second copy in the old folder.
 2. Upload it the same way as step 4 and choose **Replace current with uploaded**.
 3. If wp-admin does not load after an update, rename the `cqc-ai-seo-optimizer` folder over SFTP (for example to `cqc-ai-seo-optimizer-off`) so WordPress stops loading it, then put the previous version's files back in a folder named `cqc-ai-seo-optimizer`. The error is in the PHP error log, or in `wp-content/debug.log` when `WP_DEBUG_LOG` is on. Then remove the `cqc-ai-seo-optimizer-off` folder over SFTP. Never use **Delete** on its Plugins entry: Delete runs `uninstall.php`, which erases the settings, API keys and tracking table. Last, open **Plugins** and check that CQC AI SEO Optimizer is active (network-active on multisite if it was before). If WordPress deactivated it while the folder was missing, activate it again.
-4. Going back does not undo a change to the tracking table's structure. The table version (`CQC_YO_DB::DB_VERSION`) was `1.0.0` from 1.5.0 to 1.8.1. The next release after 1.8.1 sets it to `1.1.0` and adds an `attempts` column. An older version ignores that column, so going back needs no database step.
+4. Going back does not undo a change to the tracking table's structure. The table version (`CQC_YO_DB::DB_VERSION`) was `1.0.0` from 1.5.0 to 1.8.1. Version 1.8.2 set it to `1.1.0` and added an `attempts` column. An older version ignores that column, so going back needs no database step.
 
-Before the WordPress.org listing is live, keep **Enable auto-updates** off. See [Moving from the GitHub copy to the WordPress.org copy](#moving-from-the-github-copy-to-the-wordpressorg-copy).
+Auto-updates are optional for a GitHub install. See [Moving from the GitHub copy to the WordPress.org copy](#moving-from-the-github-copy-to-the-wordpressorg-copy).
 
 ## Moving a site from the old cqc-yoast-optimizer folder
 
@@ -59,9 +59,9 @@ Use these steps if you installed the plugin by hand from a `cqc-yoast-optimizer.
 
 ## Moving from the GitHub copy to the WordPress.org copy
 
-WordPress.org approved the plugin on 2026-12-15. Each release is published there from the same build as the GitHub release zip, and both install in the same folder, `cqc-ai-seo-optimizer`, so WordPress treats them as one plugin. A site in that folder gets updates from WordPress.org on the **Plugins** screen like any other plugin:
+The plugin was published on WordPress.org on 2026-12-15. Each release is published there from the same build as the GitHub release zip, and both install in the same folder, `cqc-ai-seo-optimizer`, so WordPress treats them as one plugin. A site in that folder gets updates from WordPress.org on the **Plugins** screen like any other plugin:
 
-1. Check that <https://wordpress.org/plugins/cqc-ai-seo-optimizer/> is a live plugin page (not a search page) that lists **Contributors** `frostbyte07`, the owner's account. The page goes live with the first release published there. Until then, treat any update WordPress offers for this plugin as hostile, and do not install it: the main file has no `Update URI` header, so WordPress asks WordPress.org for updates by folder name.
+1. Check that <https://wordpress.org/plugins/cqc-ai-seo-optimizer/> is a live plugin page (not a search page) that lists **Contributors** `frostbyte07`, the owner's account. The main file has no `Update URI` header, so WordPress asks WordPress.org for updates by folder name. If that page does not name `frostbyte07`, do not install an update WordPress offers for this plugin.
 2. Update from the **Plugins** screen. The update replaces the files in the same folder. There is no second copy to remove, and the settings and tracking table stay. You can turn **Enable auto-updates** on now if you want (on multisite, in **Network Admin > Plugins**).
 3. If this repository's release workflow deploys to the site, keep auto-updates off there and follow *A site this repository deploys* in [RELEASING.md](RELEASING.md#a-site-this-repository-deploys) instead.
 
@@ -73,9 +73,9 @@ WordPress.org offers only a higher version. To go back, use the GitHub zip of th
 
 Remove a stray copy over SFTP or SSH, never with **Delete** on the Plugins screen. Delete runs `uninstall.php`, which erases the settings and tracking table that the active copy shares. See [CONFIGURATION.md](CONFIGURATION.md#uninstall).
 
-## Upgrading past 1.8.1: the tracking table gets an `attempts` column
+## Upgrading to 1.8.2: the tracking table gets an `attempts` column
 
-The first release after 1.8.1 sets the table version (`CQC_YO_DB::DB_VERSION`) to `1.1.0`. On the first page load after the update, the plugin adds the column `attempts` to `{prefix}cqc_yo_tracking` (for example `wp_cqc_yo_tracking`). The column counts failed attempts, so a post that keeps failing is retried with a growing delay instead of on every sweep.
+Version 1.8.2 sets the table version (`CQC_YO_DB::DB_VERSION`) to `1.1.0`. On the first page load after the update, the plugin adds the column `attempts` to `{prefix}cqc_yo_tracking` (for example `wp_cqc_yo_tracking`). The column counts failed attempts, so a post that keeps failing is retried with a growing delay instead of on every sweep.
 
 If the database user may not alter tables, the column is not added. The plugin then leaves the stored version (the option `cqc_yo_db_version`) at `1.0.0` and tries again on every request. Each failed try writes `could not add the attempts column` to the PHP error log. Until the column exists, the plugin keeps working without the retry delay.
 
